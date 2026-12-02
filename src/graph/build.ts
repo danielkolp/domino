@@ -70,6 +70,8 @@ export function buildGraph(modules: DataModule[]): Graph {
       existing.qi ??= e.qi;
       existing.note ??= e.note;
       existing.objectAliases ??= e.objectAliases;
+      // A hand-checked source confirming an imported fact makes it hand-checked.
+      if (existing.src && !e.src) delete existing.src;
       return;
     }
     seen.set(k, e);
@@ -85,7 +87,7 @@ export function buildGraph(modules: DataModule[]): Graph {
 
   // Symmetric mirrors (borders).
   for (const e of edges.slice()) {
-    if (REL[e.rel].symmetric) add({ s: e.o, rel: e.rel, o: e.s, derived: true });
+    if (REL[e.rel].symmetric) add({ s: e.o, rel: e.rel, o: e.s, derived: true, ...(e.src && { src: e.src }) });
   }
 
   // A capital is a city in its country.
@@ -100,9 +102,9 @@ export function buildGraph(modules: DataModule[]): Graph {
   for (const e of edges.slice()) {
     const c = cityCountry.get(e.o);
     if (!c) continue;
-    if (e.rel === 'born_city') add({ s: e.s, rel: 'born_country', o: c, derived: true });
+    if (e.rel === 'born_city') add({ s: e.s, rel: 'born_country', o: c, derived: true, ...(e.src && { src: e.src }) });
     if (e.rel === 'hq_city' && entities.get(e.s)!.type === 'company')
-      add({ s: e.s, rel: 'hq_country', o: c, derived: true });
+      add({ s: e.s, rel: 'hq_country', o: c, derived: true, ...(e.src && { src: e.src }) });
   }
 
   const out = new Map<string, Edge[]>();

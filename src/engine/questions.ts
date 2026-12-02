@@ -90,7 +90,8 @@ function generate(g: Graph, node: string): Question[] {
       answers: [...new Set(es.map((e) => e.o))],
       ...(answerAliases.length && { answerAliases }),
       // A subject tagged `open:<rel>` has a partial list (e.g. regional official languages).
-      closed: !!def.fwdClosed && !me.tags.includes(`open:${def.id}`),
+      // Only hand-checked lists are complete: anything imported from Wikidata may be missing an answer.
+      closed: !!def.fwdClosed && !me.tags.includes(`open:${def.id}`) && !es.some((e) => e.src === 'wd'),
       base: def.fwd.base,
       label: def.label,
       answerTypes: def.obj,
@@ -122,7 +123,7 @@ function generate(g: Graph, node: string): Question[] {
     // A hand-written hub that now lives inside a bigger category must not ask a second, smaller version.
     if (rel === 'member_of' && me.tags.includes('merged')) continue;
     const subjects = [...new Set(es.map((e) => e.s))];
-    const closed = typeof def.invClosed === 'function' ? def.invClosed(me) : !!def.invClosed;
+    const closed = (typeof def.invClosed === 'function' ? def.invClosed(me) : !!def.invClosed) && !es.some((e) => e.src === 'wd');
     if (def.inv.group) {
       const groups = new Map<string, string[]>();
       for (const s of subjects) {

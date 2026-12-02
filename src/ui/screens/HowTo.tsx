@@ -7,7 +7,7 @@ import '../../styles/screens.css';
 const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Answer', body: <>Type your answer and press <strong>Enter</strong>.</> },
   { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
-  { head: 'Time', body: <>The run ends when you give a wrong answer or run out of time.</> },
+  { head: 'Time', body: <>The run ends when time runs out, or when you give an answer the game can <em>prove</em> wrong. An answer it just can’t confirm, or a near miss, gets another try.</> },
   {
     head: 'Spelling',
     body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game checks Wikidata for it while the clock runs.</>,

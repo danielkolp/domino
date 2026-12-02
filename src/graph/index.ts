@@ -15,6 +15,7 @@ import music from './data/music';
 import myth from './data/myth';
 import nature from './data/nature';
 import { knowledgeModule } from './data/knowledge';
+import { listsModule } from './data/lists';
 import { openDataModule } from './data/open-data';
 import philosophy from './data/philosophy';
 import pop from './data/pop';
@@ -52,7 +53,8 @@ export const CURATED: DataModule[] = [
 export function allModules(): DataModule[] {
   const existing = [...CURATED, wikidataModule(CURATED)];
   const withOpen = [...existing, openDataModule(existing)];
-  return [...withOpen, knowledgeModule(withOpen)];
+  const withLists = [...withOpen, listsModule(withOpen)];
+  return [...withLists, knowledgeModule(withLists)];
 }
 
 let cached: Graph | null = null;

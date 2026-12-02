@@ -2,6 +2,7 @@ import { key } from '../../engine/normalize';
 import { LEXICON, REFS, WD, type LexCat, type WdRow } from '../../knowledge';
 import { SPEC, type CatSpec, type FacetKind } from '../../knowledge/spec';
 import { nearDomain } from '../../config/difficulty';
+import qids from '../../knowledge/qids.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 
@@ -88,6 +89,10 @@ const compatible = (a: EType, b: EType) => a === b || (a === 'city' && b === 'pl
 export function knowledgeModule(existing: DataModule[]): DataModule {
   const ents = existing.flatMap((m) => m.entities);
   const oldEdges = existing.flatMap((m) => m.edges);
+  // Wikidata ids for curated and GeoNames entities (scripts/knowledge/link-qids.ts): they let the
+  // snapshot merge by id and let any question about these entities be checked live.
+  const linked = qids as Record<string, string>;
+  for (const e of ents) if (!e.qid && linked[e.id]) e.qid = linked[e.id];
 
   const byKey = new Map<string, Entity[]>();
   const byQid = new Map<string, Entity>();
@@ -120,7 +125,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     const k = `${s}|${rel}|${o}`;
     if (edgeKeys.has(k)) return false;
     edgeKeys.add(k);
-    edges.push({ s, rel, o, ...(topic && { topic }) });
+    edges.push({ s, rel, o, src: 'wd', ...(topic && { topic }) });
     return true;
   };
   /** `wd_Q42`, or `kg_Q42` when an older module already used that id for a differently typed entity. */

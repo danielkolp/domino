@@ -106,7 +106,7 @@ export function wikidataModule(curated: DataModule[]): DataModule {
       }
       const id = `wd_${s.qid}`;
       created.push(mk(s, id, 'city', 'geography'));
-      extraEdges.push({ s: id, rel: 'city_in', o: c });
+      extraEdges.push({ s: id, rel: 'city_in', o: c, src: 'wd' });
       idMap.set(s.qid, id);
       continue;
     }
@@ -147,7 +147,7 @@ export function wikidataModule(curated: DataModule[]): DataModule {
     const k = `${s}|${e.rel}|${o}`;
     if (exact.has(k)) continue;
     exact.add(k);
-    edges.push({ s, rel: e.rel, o });
+    edges.push({ s, rel: e.rel, o, src: 'wd' });
   }
   for (const [p, cs] of bornCountries) {
     if (cs.size !== 1 || has.has(`${p}|born_country`)) continue;
@@ -163,7 +163,7 @@ export function wikidataModule(curated: DataModule[]): DataModule {
       }
       if (cityC) continue;
     }
-    edges.push({ s: p, rel: 'born_country', o: c });
+    edges.push({ s: p, rel: 'born_country', o: c, src: 'wd' });
   }
 
   /* ---- prune created entities without edges ---- */

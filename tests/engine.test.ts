@@ -64,18 +64,27 @@ describe('run lifecycle', () => {
   });
 
   it('a provably wrong answer ends the run', () => {
-    let run = startRun(g, { mode: 'free', seed: 'WRONG', starters: STARTERS });
-    const q = run.active!.picked.question;
-    // Find an archive entity of the right type that the question can prove wrong.
-    const wrong = [...g.entities.values()].find(
-      (e) => !q.answers.includes(e.id) && judge(g, q, e.name, new Set(run.used)).kind === 'wrong',
-    );
-    expect(wrong).toBeTruthy();
-    const res = submit(g, run, wrong!.name, 1000);
+    // Germany's capital is a hand-checked, complete fact: Munich is provably wrong.
+    const base = startRun(g, { mode: 'free', seed: 'WRONG' });
+    const question = questionsFor(g, 'germany').find((x) => x.id === 'germany|capital|fwd')!;
+    let run: Run = {
+      ...base,
+      active: { ...base.active!, subject: 'germany', picked: { ...base.active!.picked, question, viable: question.answers, open: question.answers.length } },
+    };
+    const res = submit(g, run, 'Munich', 1000);
     run = res.run;
     expect(res.verdict.kind).toBe('wrong');
     expect(run.over?.reason).toBe('wrong');
-    expect(run.over?.typed).toBe(wrong!.name);
+    expect(run.over?.typed).toBe('Munich');
+  });
+
+  it('an open question never ends the run on an unconfirmed guess', () => {
+    const run = startRun(g, { mode: 'free', seed: 'OPEN-1' });
+    const q = run.active!.picked.question;
+    if (q.closed) return;
+    const res = submit(g, run, 'Definitely Not A Real Answer', 1000);
+    expect(['unverified', 'near']).toContain(res.verdict.kind);
+    expect(res.run.over).toBeUndefined();
   });
 
   it('explains the recorded birthplace when it contradicts the submitted answer', () => {

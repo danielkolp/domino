@@ -1,13 +1,16 @@
 import { surnamesOf, type Graph } from '../graph/build';
-import { REL } from '../graph/relations';
 import { GENERIC_WORDS, autoAliases, distance, key, singular, stemKey, tolerance, words } from './normalize';
 import type { Question } from './questions';
+import { REL } from '../graph/relations';
+import type { EType } from '../graph/schema';
 
 export type AcceptHow = 'exact' | 'variant' | 'surname' | 'partial' | 'fuzzy' | 'external';
 
 export type Verdict =
   | { kind: 'accept'; id: string; how: AcceptHow }
   | { kind: 'wrong'; id: string }
+  /** A real thing of a closely related kind ("Moon" for a planet): not an answer, but not a fatal one. */
+  | { kind: 'near'; id: string }
   | { kind: 'duplicate'; id: string }
   | { kind: 'unverified' }
   | { kind: 'empty' };
@@ -140,10 +143,15 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     }
   }
 
-  // 6. Exact archive entity that isn't an answer: wrong only if provably so.
+  // 6. Exact archive entity that isn't an answer: wrong only if provably so, and
+  // a near miss (a moon for "planet") never ends the run.
   if (exact.length) {
-    const wrong = exact.filter((id) => definitelyWrong(g, q, id));
-    if (wrong.length === exact.length) return { kind: 'wrong', id: wrong[0] };
+    const near = exact.find((id) => isNearMiss(g, q, id, k));
+    // "Ford" also names a person: when something of the right kind carries the name, that is what was meant.
+    const ofKind = exact.filter((id) => q.answerTypes.includes(g.entities.get(id)!.type));
+    const pool = ofKind.length ? ofKind : exact;
+    const wrong = pool.filter((id) => definitelyWrong(g, q, id));
+    if (wrong.length === pool.length) return near ? { kind: 'near', id: near } : { kind: 'wrong', id: wrong[0] };
     return { kind: 'unverified' };
   }
 
@@ -197,30 +205,59 @@ function isAdjacentSwap(input: string, candidate: string): boolean {
   return false;
 }
 
-/** Can the archive prove that entity `x` does not answer `q`? */
+/** Kinds of thing that are easy to confuse for one another. */
+const NEAR_TYPES: Partial<Record<EType, EType[]>> = {
+  planet: ['moon'],
+  moon: ['planet'],
+  country: ['state', 'team', 'continent', 'city'],
+  state: ['country'],
+  continent: ['country'],
+  city: ['country', 'place'],
+  element: ['concept'],
+};
+
+/** Typed something real, of a closely related kind or a known tempting miss, for a closed question. */
+export function isNearMiss(g: Graph, q: Question, x: string, typed = ''): boolean {
+  const e = g.entities.get(x);
+  if (!e || !q.closed) return false;
+  const subject = g.entities.get(q.subject);
+  // Complete hubs name their own tempting misses (Pluto for planets, Greenland for continents).
+  if (subject?.near?.some((n) => key(n) === typed || key(n) === key(e.name))) return true;
+  if (q.dir !== 'fwd' && q.dir !== 'inv') return false;
+  // A space object typed for "planet" is closer than most mistakes.
+  if (subject?.id === 'solar_system' && e.domain === 'space') return true;
+  // A category hub accepts every kind of thing, so its answer types say nothing about what is close.
+  if (q.rel === 'member_of') return false;
+  return q.answerTypes.some((t) => NEAR_TYPES[t]?.includes(e.type));
+}
+
+/**
+ * Can the archive *prove* that entity `x` does not answer `q`?
+ *
+ * Only an authoritative question can: a complete hub (planets, elements) or a hand-checked
+ * relation whose list is known to be complete. Anything imported from Wikidata, and every
+ * open category (footballers, films …), is never provably wrong: the answer is simply
+ * unconfirmed, and the live check may still accept it.
+ */
 export function definitelyWrong(g: Graph, q: Question, x: string): boolean {
   const e = g.entities.get(x);
   if (!e) return false;
   if (q.dir === 'edge' || q.dir === 'edgeInv') return true;
-  // Membership banks list examples. An entity's archive type doesn't prove it
-  // can't belong (a country and its national team can share the same name).
-  if (q.rel === 'member_of' && !q.closed) return false;
-  if (!q.answerTypes.includes(e.type)) return true;
   // x's own list for this relation is known to be partial: it can't be ruled out.
   if (q.dir === 'inv' && e.tags.includes(`open:${q.rel}`)) return false;
   if (q.closed) return true;
+  // An open question is still settled when x's own *hand-checked* record contradicts it
+  // ("Camus was born in Algeria, not Paris"). Imported records never settle anything.
   const def = REL[q.rel];
+  if (!def || !q.answerTypes.includes(e.type)) return false;
   if (q.dir === 'inv') {
-    // x's object list for this relation is complete and does not contain the subject.
     const mine = (g.out.get(x) ?? []).filter((ed) => ed.rel === q.rel);
-    const complete = def.fwdClosed && !e.tags.includes(`open:${q.rel}`);
-    if (complete && mine.length > 0 && !mine.some((ed) => ed.o === q.subject)) return true;
-  } else {
-    const theirs = (g.in.get(x) ?? []).filter((ed) => ed.rel === q.rel);
-    const invClosed = typeof def.invClosed === 'function' ? def.invClosed(e) : !!def.invClosed;
-    // An `open:<rel>` subject may hold this answer even if x's own list omits it.
-    const subjectOpen = g.entities.get(q.subject)?.tags.includes(`open:${q.rel}`);
-    if (invClosed && !subjectOpen && theirs.length > 0 && !theirs.some((ed) => ed.s === q.subject)) return true;
+    // Hand-checked edges settle it, provided no source (imported included) says otherwise.
+    const checked = mine.some((ed) => ed.src !== 'wd');
+    return !!def.fwdClosed && checked && !mine.some((ed) => ed.o === q.subject);
   }
-  return false;
+  const theirs = (g.in.get(x) ?? []).filter((ed) => ed.rel === q.rel);
+  const invClosed = typeof def.invClosed === 'function' ? def.invClosed(e) : !!def.invClosed;
+  const subjectOpen = g.entities.get(q.subject)?.tags.includes(`open:${q.rel}`);
+  return invClosed && !subjectOpen && theirs.some((ed) => ed.src !== 'wd') && !theirs.some((ed) => ed.s === q.subject);
 }

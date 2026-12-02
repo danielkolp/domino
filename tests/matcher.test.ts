@@ -112,10 +112,19 @@ describe('judge', () => {
     const germanCars = q('germany|hq_country|inv|automaker');
     // Ford is recorded as an American company → provably not German.
     expect(judge(g, germanCars, 'Ford', none)).toMatchObject({ kind: 'wrong', id: 'ford' });
-    // Wrong category entirely.
-    expect(judge(g, germanCars, 'Berlin', none)).toMatchObject({ kind: 'wrong' });
+    // Wrong category entirely: an open question never ends the run on it, the player just retries.
+    expect(judge(g, germanCars, 'Berlin', none)).toEqual({ kind: 'unverified' });
     // Closed set: Germany's capital.
     expect(judge(g, q('germany|capital|fwd'), 'Munich', none)).toMatchObject({ kind: 'wrong', id: 'munich' });
+  });
+
+  it('a near miss on a closed list gets a retry, not the end of the run', () => {
+    const planets = q('solar_system|member_of|inv');
+    for (const a of ['Moon', 'Pluto', 'Sun', 'Titan', 'Ceres'])
+      expect(judge(g, planets, a, none).kind, a).toBe('near');
+    // A real but unrelated thing is still provably wrong on a complete list.
+    expect(judge(g, planets, 'Paris', none).kind).toBe('wrong');
+    expect(judge(g, planets, 'Earth', none).kind).toBe('accept');
   });
 
   it('never kills a run for an uncatalogued answer', () => {

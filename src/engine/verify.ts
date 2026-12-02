@@ -1,5 +1,7 @@
 import type { Graph } from '../graph/build';
-import type { Entity } from '../graph/schema';
+import { COMPANY_NOUNS, PERSON_NOUNS, TYPE_NOUNS } from '../graph/relations';
+import type { Entity, EType } from '../graph/schema';
+import { CLASSES } from '../knowledge/classes';
 import type { Question } from './questions';
 
 /**
@@ -23,15 +25,43 @@ export interface ExternalAnswer {
   description?: string;
 }
 
-/** Wikidata property behind each relation, stored as `subject property object`. */
-export const WD_PROP: Record<string, string> = {
-  citizen_of: 'P27', plays_for: 'P54', in_country: 'P17', origin_country: 'P495', has_genre: 'P136', game_developer: 'P178',
-  manufacturer: 'P176', home_ground: 'P115', sport_of: 'P641', director: 'P57', starring: 'P161', author: 'P50',
-  performed_by: 'P175', born_city: 'P19', hq_country: 'P17', hq_city: 'P159', appears_in: 'P1441', mountain_in: 'P17',
-  river_country: 'P17', capital: 'P36', band_member: 'P463', studied_at: 'P69', worked_at: 'P108', founded_by: 'P112',
-  painted_by: 'P170', composer: 'P86', borders: 'P47', official_language: 'P37', in_continent: 'P30', owned_by: 'P127',
-  discovered_by: 'P61', native_to: 'P183', event_place: 'P276', designed_by: 'P84', city_in: 'P17',
+/**
+ * How to walk from a relation's subject to its object in Wikidata (`subject PATH object`).
+ * Paths follow the way Wikidata stores each fact: "born in" climbs the place hierarchy,
+ * "ruled" reads head of state backwards, and so on. Relations missing here (World Cup
+ * lineups, hand-written clues) are checked against the archive only.
+ */
+export const REL_PATH: Record<string, string> = {
+  // geography
+  in_continent: 'wdt:P30', capital: 'wdt:P36', city_in: 'wdt:P17', borders: 'wdt:P47', river_country: 'wdt:P17',
+  on_river: 'wdt:P206', highest_peak: 'wdt:P610', mountain_in: 'wdt:P17', official_language: 'wdt:P37', member_state: 'wdt:P463',
+  // people and places
+  born_city: 'wdt:P19/wdt:P131*', born_country: 'wdt:P19/wdt:P17', died_city: 'wdt:P20/wdt:P131*', studied_at: 'wdt:P69',
+  worked_at: 'wdt:P108', located_in: 'wdt:P131+', designed_by: '(wdt:P84|wdt:P287)',
+  // history
+  ruled: '(^wdt:P35|^wdt:P6)', capital_hist: 'wdt:P36', succeeded_by: '(wdt:P156|^wdt:P155)', participant: 'wdt:P1344',
+  event_place: '(wdt:P276|wdt:P17|wdt:P131)',
+  // organisations, products
+  founded_by: 'wdt:P112', hq_city: 'wdt:P159', hq_country: '(wdt:P17|wdt:P159/wdt:P17)', owned_by: 'wdt:P127',
+  product_of: '(wdt:P176|wdt:P178)',
+  // science, ideas
+  discovered_by: 'wdt:P61', invented_by: '(wdt:P61|wdt:P170)', formulated_by: 'wdt:P61', proved_by: 'wdt:P61',
+  developed_by: '(wdt:P178|wdt:P170)', named_after: 'wdt:P138', orbits: 'wdt:P397',
+  world_cup_host: '(wdt:P17|wdt:P276)', world_cup_winner: 'wdt:P1346', language_family: 'wdt:P279', script: 'wdt:P282',
+  // arts
+  author: 'wdt:P50', composer: 'wdt:P86', performed_by: '(wdt:P175|wdt:P86)', band_member: '(wdt:P463|^wdt:P527)', director: 'wdt:P57',
+  starring: 'wdt:P161', adapted_from: 'wdt:P144', painted_by: 'wdt:P170', sculpted_by: 'wdt:P170', held_in: '(wdt:P276|wdt:P195)',
+  movement: 'wdt:P135', student_of: 'wdt:P1066', based_on: 'wdt:P144', child_of: '(wdt:P22|wdt:P25)', roman_equiv: 'wdt:P460',
+  native_to: '(wdt:P183|wdt:P495)',
+  // imported facets
+  citizen_of: 'wdt:P27', plays_for: 'wdt:P54', in_country: 'wdt:P17', origin_country: 'wdt:P495', has_genre: 'wdt:P136',
+  game_developer: 'wdt:P178', manufacturer: 'wdt:P176', home_ground: 'wdt:P115', sport_of: 'wdt:P641', appears_in: 'wdt:P1441',
 };
+
+/** The Wikidata id of an archive entity, however it got one. */
+export function qidOf(e: Entity): string | undefined {
+  return e.qid ?? /^(?:wd|kg\d*)_(Q\d+)$/.exec(e.id)?.[1];
+}
 
 const ENDPOINT = 'https://query.wikidata.org/sparql';
 const API = 'https://www.wikidata.org/w/api.php';
@@ -56,21 +86,43 @@ function hubConditions(hub: Entity | undefined): string[] {
   });
 }
 
+/** The noun a question group is built around ("physicist", "car manufacturer"). */
+function groupNoun(group: string): string {
+  return PERSON_NOUNS[group] ?? COMPANY_NOUNS[group] ?? TYPE_NOUNS[group as EType] ?? group;
+}
+
+/** The kind of thing every answer must be, when the answer types map to Wikidata classes. */
+function typeCondition(types: EType[]): string | null {
+  const classes = types.map((t) => CLASSES[t]);
+  if (!classes.length || classes.some((c) => !c)) return null;
+  const all = [...new Set(classes.flat() as string[])];
+  return `?x wdt:P31/wdt:P279* ?kind . VALUES ?kind { ${all.map((c) => `wd:${c}`).join(' ')} }`;
+}
+
 /** The SPARQL group pattern (over ?x) that a correct answer to `q` must satisfy, or null if unknown. */
 export function checkPattern(g: Graph, q: Question): string | null {
   const subject = g.entities.get(q.subject);
   if (!subject) return null;
-  if (q.dir === 'edge' || q.dir === 'edgeInv') return null;
   if (q.rel === 'member_of' && q.dir === 'inv') {
     const conds = hubConditions(subject);
     return conds.length ? conds.join(' . ') : null;
   }
-  const p = WD_PROP[q.rel];
-  if (!p || !subject.qid) return null;
-  if (q.dir === 'fwd') return `wd:${subject.qid} wdt:${p} ?x`;
-  const conds = [`?x wdt:${p} wd:${subject.qid}`];
-  if (q.group) conds.push(...hubConditions(hubForNoun(g, q.group)));
-  return conds.join(' . ');
+  const path = REL_PATH[q.rel];
+  const qid = qidOf(subject);
+  if (!path || !qid) return null;
+  // The subject is the relation's subject for forward questions, and its object for inverse ones.
+  const forward = q.dir === 'fwd' || q.dir === 'edge';
+  const parts = [forward ? `wd:${qid} ${path} ?x` : `?x ${path} wd:${qid}`];
+  if (q.group) {
+    // "Name a physicist born in Paris" must also be a physicist: no category, no live check.
+    const conds = hubConditions(hubForNoun(g, groupNoun(q.group)));
+    if (!conds.length) return null;
+    parts.push(...conds);
+  } else {
+    const kind = typeCondition(q.answerTypes);
+    if (kind) parts.push(kind);
+  }
+  return parts.join(' . ');
 }
 
 /** Can this question be checked live at all? */

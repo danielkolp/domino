@@ -128,6 +128,10 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       case 'duplicate':
         reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
+      case 'near':
+        // A real thing of a related kind (Moon for a planet): not an answer, but the run continues.
+        reject(`Close, but ${source.entity(verdict.id)?.name ?? value} isn’t an answer here. Try again.`);
+        break;
       case 'unverified':
         if (source.canVerify(run)) void checkOnline(value);
         else reject('Couldn’t verify that answer. Try another.');

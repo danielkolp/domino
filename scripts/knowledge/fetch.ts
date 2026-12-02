@@ -94,8 +94,19 @@ async function labelsFor(ids: number[]): Promise<Map<number, { label: string; al
   return out;
 }
 
+export interface Coverage { minSl: number; limit: number; candidates: number; kept: number; capped: boolean; matching?: number }
+const coverage = new Map<string, Coverage>();
+
 async function fetchCategory(c: CatSpec): Promise<Row[]> {
   const cands = await sparql(`SELECT ?item ?sl WHERE { ${c.where} ?item wikibase:sitelinks ?sl . FILTER(?sl >= ${c.minSl}) } ORDER BY DESC(?sl) LIMIT ${c.limit}`);
+  // How many items match at this notability cut? (If more than we kept, the snapshot is truncated.)
+  let matching: number | undefined;
+  if (c.etype !== 'person') {
+    try {
+      const n = await sparql(`SELECT (COUNT(DISTINCT ?item) AS ?n) WHERE { ${c.where} ?item wikibase:sitelinks ?sl . FILTER(?sl >= ${c.minSl}) }`);
+      matching = Number(v(n[0] ?? {}, 'n')) || undefined;
+    } catch { /* a count that times out is simply unknown */ }
+  }
   const slOf = new Map<number, number>();
   for (const r of cands) slOf.set(num(v(r, 'item')), Number(v(r, 'sl')));
   let ids = [...slOf.keys()];
@@ -134,11 +145,13 @@ async function fetchCategory(c: CatSpec): Promise<Row[]> {
     }
   }
   const rows: Row[] = [];
+  coverage.set(c.id, { minSl: c.minSl, limit: c.limit, candidates: cands.length, kept: 0, capped: cands.length >= c.limit, ...(matching && { matching }) });
   for (const id of ids) {
     const l = labels.get(id);
     if (!l?.label || /^Q\d+$/.test(l.label)) continue;
     rows.push([id, l.label, slOf.get(id) ?? l.sl, l.aliases, facets.get(id) ?? {}]);
   }
+  coverage.get(c.id)!.kept = rows.length;
   return rows;
 }
 
@@ -159,6 +172,7 @@ async function main() {
       try {
         const rows = await fetchCategory(c);
         writeFileSync(file, JSON.stringify(rows));
+        writeFileSync(resolve(CACHE, `${c.id}.cov.json`), JSON.stringify(coverage.get(c.id)));
         console.log(`fetched  ${c.id.padEnd(24)} ${String(rows.length).padStart(5)} rows  ${((Date.now() - t0) / 1000).toFixed(0)}s  e.g. ${rows.slice(0, 3).map((r) => r[1]).join(', ')}`);
       } catch (e) {
         console.log(`FAILED   ${c.id}: ${(e as Error).message}`);
@@ -214,6 +228,16 @@ async function main() {
     const rows = JSON.parse(readFileSync(file, 'utf8')) as Row[];
     writeFileSync(resolve(OUT, `${c.id}.json`), JSON.stringify(rows));
   }
+  // Coverage ledger: what each category took, and whether it was cut off.
+  const ledger: Record<string, Coverage | { derived: true; rows: number }> = {};
+  for (const c of SPEC) {
+    const f = resolve(CACHE, `${c.id}.cov.json`);
+    if (existsSync(f)) ledger[c.id] = JSON.parse(readFileSync(f, 'utf8'));
+    else if (c.derive && existsSync(resolve(CACHE, `${c.id}.json`))) ledger[c.id] = { derived: true, rows: (JSON.parse(readFileSync(resolve(CACHE, `${c.id}.json`), 'utf8')) as Row[]).length };
+  }
+  writeFileSync(resolve(OUT, '_coverage.json'), JSON.stringify(ledger, null, 1));
+  const cut = Object.entries(ledger).filter(([, l]) => 'capped' in l && l.capped).map(([id]) => id);
+  console.log(cut.length ? `STILL TRUNCATED (raise the cap): ${cut.join(', ')}` : 'no category hit its cap');
   const used: typeof refs = {};
   for (const q of refIds) if (refs[q]) used[q] = refs[q];
   writeFileSync(resolve(OUT, 'refs.json'), JSON.stringify(used));

@@ -142,6 +142,8 @@ export interface Entity {
    * Assigned from the categories it belongs to.
    */
   kinds?: string[];
+  /** For complete hubs: tempting non-members that get a free retry instead of ending the run. */
+  near?: string[];
   /** Plural of `noun` for hubs ("Name 3 footballers."). */
   plural?: string;
   /** Wikidata check describing hub membership, for live verification. */
@@ -164,6 +166,11 @@ export interface Edge {
   topic?: Domain;
   /** Added by the builder (symmetric mirror or derived inference). */
   derived?: boolean;
+  /**
+   * Imported from Wikidata. Such lists are never treated as complete, so a guess missing from
+   * one can't end a run (see `closed` in engine/questions.ts).
+   */
+  src?: 'wd';
 }
 
 export interface DataModule {
