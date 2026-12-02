@@ -1,0 +1,956 @@
+{
+ "footballer": {
+  "minSl": 20,
+  "limit": 13000,
+  "candidates": 13000,
+  "kept": 12976,
+  "capped": true
+ },
+ "basketball_player": {
+  "minSl": 16,
+  "limit": 3500,
+  "candidates": 2031,
+  "kept": 1911,
+  "capped": false
+ },
+ "baseball_player": {
+  "minSl": 16,
+  "limit": 3500,
+  "candidates": 177,
+  "kept": 172,
+  "capped": false
+ },
+ "ice_hockey_player": {
+  "minSl": 16,
+  "limit": 3000,
+  "candidates": 1089,
+  "kept": 1087,
+  "capped": false
+ },
+ "american_football_player": {
+  "minSl": 14,
+  "limit": 3000,
+  "candidates": 296,
+  "kept": 287,
+  "capped": false
+ },
+ "rugby_player": {
+  "minSl": 12,
+  "limit": 1800,
+  "candidates": 283,
+  "kept": 280,
+  "capped": false
+ },
+ "cricketer": {
+  "minSl": 12,
+  "limit": 2200,
+  "candidates": 758,
+  "kept": 746,
+  "capped": false
+ },
+ "tennis_player": {
+  "minSl": 16,
+  "limit": 2400,
+  "candidates": 1750,
+  "kept": 1741,
+  "capped": false
+ },
+ "golfer": {
+  "minSl": 10,
+  "limit": 1000,
+  "candidates": 298,
+  "kept": 296,
+  "capped": false
+ },
+ "racing_driver": {
+  "minSl": 14,
+  "limit": 1400,
+  "candidates": 202,
+  "kept": 201,
+  "capped": false
+ },
+ "boxer": {
+  "minSl": 10,
+  "limit": 2200,
+  "candidates": 1953,
+  "kept": 1936,
+  "capped": false
+ },
+ "mma_fighter": {
+  "minSl": 6,
+  "limit": 900,
+  "candidates": 166,
+  "kept": 158,
+  "capped": false
+ },
+ "cyclist": {
+  "minSl": 10,
+  "limit": 2200,
+  "candidates": 2200,
+  "kept": 2195,
+  "capped": true
+ },
+ "swimmer": {
+  "minSl": 10,
+  "limit": 2000,
+  "candidates": 2000,
+  "kept": 1993,
+  "capped": true
+ },
+ "athlete": {
+  "minSl": 14,
+  "limit": 3400,
+  "candidates": 3400,
+  "kept": 3385,
+  "capped": true
+ },
+ "wrestler": {
+  "minSl": 12,
+  "limit": 1000,
+  "candidates": 817,
+  "kept": 808,
+  "capped": false
+ },
+ "chess_player": {
+  "minSl": 10,
+  "limit": 1100,
+  "candidates": 1100,
+  "kept": 1086,
+  "capped": true
+ },
+ "actor": {
+  "minSl": 40,
+  "limit": 9000,
+  "candidates": 3553,
+  "kept": 3049,
+  "capped": false
+ },
+ "film_director": {
+  "minSl": 28,
+  "limit": 3500,
+  "candidates": 2640,
+  "kept": 1473,
+  "capped": false
+ },
+ "singer": {
+  "minSl": 40,
+  "limit": 7000,
+  "candidates": 1670,
+  "kept": 1227,
+  "capped": false
+ },
+ "rapper": {
+  "minSl": 22,
+  "limit": 1400,
+  "candidates": 521,
+  "kept": 347,
+  "capped": false
+ },
+ "guitarist": {
+  "minSl": 22,
+  "limit": 1200,
+  "candidates": 1142,
+  "kept": 787,
+  "capped": false
+ },
+ "musician": {
+  "minSl": 45,
+  "limit": 5000,
+  "candidates": 1087,
+  "kept": 754,
+  "capped": false
+ },
+ "composer": {
+  "minSl": 30,
+  "limit": 3000,
+  "candidates": 2250,
+  "kept": 1134,
+  "capped": false
+ },
+ "comedian": {
+  "minSl": 26,
+  "limit": 2000,
+  "candidates": 691,
+  "kept": 482,
+  "capped": false
+ },
+ "model": {
+  "minSl": 22,
+  "limit": 2200,
+  "candidates": 2160,
+  "kept": 2022,
+  "capped": false
+ },
+ "tv_presenter": {
+  "minSl": 28,
+  "limit": 1800,
+  "candidates": 562,
+  "kept": 429,
+  "capped": false
+ },
+ "screenwriter": {
+  "minSl": 30,
+  "limit": 1800,
+  "candidates": 1800,
+  "kept": 904,
+  "capped": true
+ },
+ "youtuber": {
+  "minSl": 12,
+  "limit": 500,
+  "candidates": 454,
+  "kept": 410,
+  "capped": false
+ },
+ "politician": {
+  "minSl": 60,
+  "limit": 6000,
+  "candidates": 1568,
+  "kept": 1510,
+  "capped": false
+ },
+ "monarch": {
+  "minSl": 35,
+  "limit": 1400,
+  "candidates": 590,
+  "kept": 588,
+  "capped": false
+ },
+ "military_leader": {
+  "minSl": 45,
+  "limit": 2400,
+  "candidates": 398,
+  "kept": 359,
+  "capped": false
+ },
+ "scientist": {
+  "minSl": 40,
+  "limit": 2400,
+  "candidates": 143,
+  "kept": 139,
+  "capped": false
+ },
+ "inventor": {
+  "minSl": 30,
+  "limit": 1200,
+  "candidates": 462,
+  "kept": 447,
+  "capped": false
+ },
+ "astronaut": {
+  "minSl": 20,
+  "limit": 900,
+  "candidates": 528,
+  "kept": 519,
+  "capped": false
+ },
+ "painter": {
+  "minSl": 40,
+  "limit": 3000,
+  "candidates": 693,
+  "kept": 509,
+  "capped": false
+ },
+ "writer": {
+  "minSl": 60,
+  "limit": 6000,
+  "candidates": 1997,
+  "kept": 1506,
+  "capped": false
+ },
+ "poet": {
+  "minSl": 45,
+  "limit": 2400,
+  "candidates": 1214,
+  "kept": 1096,
+  "capped": false
+ },
+ "businessperson": {
+  "minSl": 45,
+  "limit": 2400,
+  "candidates": 310,
+  "kept": 249,
+  "capped": false
+ },
+ "fashion_designer": {
+  "minSl": 22,
+  "limit": 700,
+  "candidates": 215,
+  "kept": 156,
+  "capped": false
+ },
+ "photographer": {
+  "minSl": 30,
+  "limit": 900,
+  "candidates": 458,
+  "kept": 270,
+  "capped": false
+ },
+ "journalist": {
+  "minSl": 40,
+  "limit": 1400,
+  "candidates": 1039,
+  "kept": 828,
+  "capped": false
+ },
+ "philosopher": {
+  "minSl": 40,
+  "limit": 1600,
+  "candidates": 1039,
+  "kept": 993,
+  "capped": false
+ },
+ "economist": {
+  "minSl": 35,
+  "limit": 900,
+  "candidates": 640,
+  "kept": 611,
+  "capped": false
+ },
+ "explorer": {
+  "minSl": 28,
+  "limit": 800,
+  "candidates": 376,
+  "kept": 314,
+  "capped": false
+ },
+ "architect": {
+  "minSl": 30,
+  "limit": 1000,
+  "candidates": 341,
+  "kept": 300,
+  "capped": false
+ },
+ "mathematician": {
+  "minSl": 40,
+  "limit": 1400,
+  "candidates": 513,
+  "kept": 495,
+  "capped": false
+ },
+ "physicist": {
+  "minSl": 40,
+  "limit": 1400,
+  "candidates": 667,
+  "kept": 648,
+  "capped": false
+ },
+ "chemist": {
+  "minSl": 40,
+  "limit": 1000,
+  "candidates": 426,
+  "kept": 416,
+  "capped": false
+ },
+ "biologist": {
+  "minSl": 40,
+  "limit": 900,
+  "candidates": 138,
+  "kept": 131,
+  "capped": false
+ },
+ "woman": {
+  "derived": true,
+  "rows": 8990
+ },
+ "film": {
+  "minSl": 28,
+  "limit": 6000,
+  "candidates": 5313,
+  "kept": 4257,
+  "capped": false,
+  "matching": 5260
+ },
+ "tv_series": {
+  "minSl": 25,
+  "limit": 3200,
+  "candidates": 1117,
+  "kept": 1067,
+  "capped": false,
+  "matching": 1071
+ },
+ "video_game": {
+  "minSl": 10,
+  "limit": 6500,
+  "candidates": 5640,
+  "kept": 4991,
+  "capped": false,
+  "matching": 5576
+ },
+ "video_game_series": {
+  "minSl": 8,
+  "limit": 400,
+  "candidates": 400,
+  "kept": 313,
+  "capped": true,
+  "matching": 438
+ },
+ "board_game": {
+  "minSl": 6,
+  "limit": 600,
+  "candidates": 331,
+  "kept": 295,
+  "capped": false,
+  "matching": 300
+ },
+ "card_game": {
+  "minSl": 6,
+  "limit": 300,
+  "candidates": 187,
+  "kept": 159,
+  "capped": false,
+  "matching": 161
+ },
+ "album": {
+  "minSl": 22,
+  "limit": 3500,
+  "candidates": 1276,
+  "kept": 1270,
+  "capped": false,
+  "matching": 1273
+ },
+ "song": {
+  "minSl": 20,
+  "limit": 3500,
+  "candidates": 682,
+  "kept": 680,
+  "capped": false,
+  "matching": 682
+ },
+ "novel": {
+  "minSl": 24,
+  "limit": 3500,
+  "candidates": 671,
+  "kept": 668,
+  "capped": false,
+  "matching": 671
+ },
+ "fictional_character": {
+  "minSl": 30,
+  "limit": 3000,
+  "candidates": 1784,
+  "kept": 498,
+  "capped": false,
+  "matching": 500
+ },
+ "band": {
+  "minSl": 28,
+  "limit": 3500,
+  "candidates": 750,
+  "kept": 743,
+  "capped": false,
+  "matching": 750
+ },
+ "anime": {
+  "minSl": 8,
+  "limit": 1000,
+  "candidates": 656,
+  "kept": 655,
+  "capped": false,
+  "matching": 656
+ },
+ "comic": {
+  "minSl": 4,
+  "limit": 500,
+  "candidates": 500,
+  "kept": 472,
+  "capped": true,
+  "matching": 565
+ },
+ "company": {
+  "minSl": 20,
+  "limit": 4500,
+  "candidates": 4500,
+  "kept": 2526,
+  "capped": true,
+  "matching": 2600
+ },
+ "football_club": {
+  "minSl": 22,
+  "limit": 2600,
+  "candidates": 1899,
+  "kept": 1898,
+  "capped": false,
+  "matching": 1899
+ },
+ "sports_team": {
+  "minSl": 14,
+  "limit": 2600,
+  "candidates": 2600,
+  "kept": 2468,
+  "capped": true,
+  "matching": 7228
+ },
+ "university": {
+  "minSl": 34,
+  "limit": 1500,
+  "candidates": 690,
+  "kept": 455,
+  "capped": false,
+  "matching": 456
+ },
+ "airline": {
+  "minSl": 12,
+  "limit": 700,
+  "candidates": 700,
+  "kept": 678,
+  "capped": true,
+  "matching": 999
+ },
+ "car_maker": {
+  "minSl": 18,
+  "limit": 450,
+  "candidates": 347,
+  "kept": 314,
+  "capped": false,
+  "matching": 316
+ },
+ "brand": {
+  "minSl": 10,
+  "limit": 1600,
+  "candidates": 534,
+  "kept": 522,
+  "capped": false,
+  "matching": 534
+ },
+ "record_label": {
+  "minSl": 15,
+  "limit": 250,
+  "candidates": 225,
+  "kept": 224,
+  "capped": false,
+  "matching": 225
+ },
+ "newspaper": {
+  "minSl": 10,
+  "limit": 900,
+  "candidates": 358,
+  "kept": 352,
+  "capped": false,
+  "matching": 358
+ },
+ "museum": {
+  "minSl": 24,
+  "limit": 800,
+  "candidates": 261,
+  "kept": 261,
+  "capped": false,
+  "matching": 261
+ },
+ "party": {
+  "minSl": 30,
+  "limit": 400,
+  "candidates": 355,
+  "kept": 355,
+  "capped": false,
+  "matching": 355
+ },
+ "intl_org": {
+  "minSl": 10,
+  "limit": 400,
+  "candidates": 282,
+  "kept": 281,
+  "capped": false,
+  "matching": 282
+ },
+ "sports_venue": {
+  "minSl": 10,
+  "limit": 3200,
+  "candidates": 3200,
+  "kept": 2634,
+  "capped": true,
+  "matching": 3361
+ },
+ "attraction": {
+  "minSl": 35,
+  "limit": 1500,
+  "candidates": 109,
+  "kept": 105,
+  "capped": false,
+  "matching": 106
+ },
+ "skyscraper": {
+  "minSl": 20,
+  "limit": 500,
+  "candidates": 258,
+  "kept": 257,
+  "capped": false,
+  "matching": 258
+ },
+ "bridge": {
+  "minSl": 22,
+  "limit": 500,
+  "candidates": 500,
+  "kept": 172,
+  "capped": true,
+  "matching": 195
+ },
+ "castle": {
+  "minSl": 12,
+  "limit": 1500,
+  "candidates": 907,
+  "kept": 807,
+  "capped": false,
+  "matching": 808
+ },
+ "cathedral": {
+  "minSl": 26,
+  "limit": 500,
+  "candidates": 194,
+  "kept": 186,
+  "capped": false,
+  "matching": 186
+ },
+ "national_park": {
+  "minSl": 12,
+  "limit": 800,
+  "candidates": 800,
+  "kept": 800,
+  "capped": true,
+  "matching": 995
+ },
+ "island": {
+  "minSl": 20,
+  "limit": 1800,
+  "candidates": 1511,
+  "kept": 1509,
+  "capped": false,
+  "matching": 1511
+ },
+ "volcano": {
+  "minSl": 22,
+  "limit": 300,
+  "candidates": 300,
+  "kept": 255,
+  "capped": true,
+  "matching": 318
+ },
+ "lake": {
+  "minSl": 10,
+  "limit": 1600,
+  "candidates": 1600,
+  "kept": 1596,
+  "capped": true,
+  "matching": 1702
+ },
+ "desert": {
+  "minSl": 5,
+  "limit": 200,
+  "candidates": 157,
+  "kept": 153,
+  "capped": false,
+  "matching": 157
+ },
+ "mountain": {
+  "minSl": 12,
+  "limit": 3000,
+  "candidates": 3000,
+  "kept": 2995,
+  "capped": true,
+  "matching": 3428
+ },
+ "river": {
+  "minSl": 40,
+  "limit": 800,
+  "candidates": 476,
+  "kept": 476,
+  "capped": false,
+  "matching": 476
+ },
+ "airport": {
+  "minSl": 14,
+  "limit": 1800,
+  "candidates": 1800,
+  "kept": 1798,
+  "capped": true,
+  "matching": 1938
+ },
+ "heritage_site": {
+  "minSl": 24,
+  "limit": 1100,
+  "candidates": 817,
+  "kept": 809,
+  "capped": false,
+  "matching": 817
+ },
+ "theme_park": {
+  "minSl": 4,
+  "limit": 200,
+  "candidates": 145,
+  "kept": 145,
+  "capped": false,
+  "matching": 145
+ },
+ "sea": {
+  "minSl": 8,
+  "limit": 250,
+  "candidates": 101,
+  "kept": 101,
+  "capped": false,
+  "matching": 101
+ },
+ "zoo": {
+  "minSl": 6,
+  "limit": 450,
+  "candidates": 417,
+  "kept": 417,
+  "capped": false,
+  "matching": 417
+ },
+ "dish": {
+  "minSl": 16,
+  "limit": 1000,
+  "candidates": 436,
+  "kept": 396,
+  "capped": false,
+  "matching": 396
+ },
+ "cheese": {
+  "minSl": 3,
+  "limit": 600,
+  "candidates": 190,
+  "kept": 174,
+  "capped": false,
+  "matching": 175
+ },
+ "cocktail": {
+  "minSl": 2,
+  "limit": 300,
+  "candidates": 182,
+  "kept": 171,
+  "capped": false,
+  "matching": 174
+ },
+ "drink": {
+  "minSl": 6,
+  "limit": 900,
+  "candidates": 710,
+  "kept": 635,
+  "capped": false,
+  "matching": 637
+ },
+ "sport": {
+  "minSl": 8,
+  "limit": 1300,
+  "candidates": 1300,
+  "kept": 1276,
+  "capped": true,
+  "matching": 3468
+ },
+ "instrument": {
+  "minSl": 8,
+  "limit": 800,
+  "candidates": 800,
+  "kept": 799,
+  "capped": true,
+  "matching": 1053
+ },
+ "music_genre": {
+  "minSl": 10,
+  "limit": 1000,
+  "candidates": 1000,
+  "kept": 997,
+  "capped": true,
+  "matching": 1194
+ },
+ "currency": {
+  "minSl": 14,
+  "limit": 350,
+  "candidates": 281,
+  "kept": 281,
+  "capped": false,
+  "matching": 281
+ },
+ "religion": {
+  "minSl": 6,
+  "limit": 350,
+  "candidates": 144,
+  "kept": 144,
+  "capped": false,
+  "matching": 144
+ },
+ "programming_language": {
+  "minSl": 4,
+  "limit": 700,
+  "candidates": 700,
+  "kept": 336,
+  "capped": true,
+  "matching": 649
+ },
+ "website": {
+  "minSl": 15,
+  "limit": 800,
+  "candidates": 566,
+  "kept": 543,
+  "capped": false,
+  "matching": 566
+ },
+ "app": {
+  "minSl": 8,
+  "limit": 500,
+  "candidates": 224,
+  "kept": 213,
+  "capped": false,
+  "matching": 224
+ },
+ "car_model": {
+  "minSl": 14,
+  "limit": 1300,
+  "candidates": 1300,
+  "kept": 1280,
+  "capped": true,
+  "matching": 2020
+ },
+ "aircraft": {
+  "minSl": 10,
+  "limit": 900,
+  "candidates": 900,
+  "kept": 893,
+  "capped": true,
+  "matching": 1294
+ },
+ "spacecraft": {
+  "minSl": 20,
+  "limit": 300,
+  "candidates": 300,
+  "kept": 194,
+  "capped": true,
+  "matching": 485
+ },
+ "ship": {
+  "minSl": 12,
+  "limit": 900,
+  "candidates": 900,
+  "kept": 803,
+  "capped": true,
+  "matching": 1804
+ },
+ "disease": {
+  "minSl": 15,
+  "limit": 1100,
+  "candidates": 739,
+  "kept": 637,
+  "capped": false,
+  "matching": 637
+ },
+ "mineral": {
+  "minSl": 10,
+  "limit": 600,
+  "candidates": 600,
+  "kept": 600,
+  "capped": true,
+  "matching": 1124
+ },
+ "star": {
+  "minSl": 10,
+  "limit": 700,
+  "candidates": 700,
+  "kept": 683,
+  "capped": true,
+  "matching": 967
+ },
+ "constellation": {
+  "minSl": 0,
+  "limit": 150,
+  "candidates": 96,
+  "kept": 91,
+  "capped": false,
+  "matching": 96
+ },
+ "battle": {
+  "minSl": 32,
+  "limit": 600,
+  "candidates": 294,
+  "kept": 293,
+  "capped": false,
+  "matching": 293
+ },
+ "war": {
+  "minSl": 40,
+  "limit": 400,
+  "candidates": 240,
+  "kept": 226,
+  "capped": false,
+  "matching": 226
+ },
+ "ideology": {
+  "minSl": 28,
+  "limit": 200,
+  "candidates": 200,
+  "kept": 168,
+  "capped": true,
+  "matching": 453
+ },
+ "dog_breed": {
+  "minSl": 4,
+  "limit": 700,
+  "candidates": 668,
+  "kept": 666,
+  "capped": false,
+  "matching": 668
+ },
+ "cat_breed": {
+  "minSl": 2,
+  "limit": 150,
+  "candidates": 126,
+  "kept": 126,
+  "capped": false,
+  "matching": 126
+ },
+ "horse_breed": {
+  "minSl": 3,
+  "limit": 300,
+  "candidates": 300,
+  "kept": 299,
+  "capped": true,
+  "matching": 559
+ },
+ "animal": {
+  "minSl": 30,
+  "limit": 2500,
+  "candidates": 2500,
+  "kept": 113,
+  "capped": true,
+  "matching": 9504
+ },
+ "holiday": {
+  "minSl": 8,
+  "limit": 500,
+  "candidates": 307,
+  "kept": 295,
+  "capped": false,
+  "matching": 295
+ },
+ "award": {
+  "minSl": 10,
+  "limit": 1600,
+  "candidates": 496,
+  "kept": 496,
+  "capped": false,
+  "matching": 496
+ },
+ "sports_competition": {
+  "minSl": 24,
+  "limit": 500,
+  "candidates": 500,
+  "kept": 368,
+  "capped": true,
+  "matching": 4202
+ },
+ "country_wd": {
+  "minSl": 20,
+  "limit": 260,
+  "candidates": 211,
+  "kept": 210,
+  "capped": false,
+  "matching": 210
+ },
+ "capital_wd": {
+  "minSl": 20,
+  "limit": 300,
+  "candidates": 299,
+  "kept": 274,
+  "capped": false,
+  "matching": 274
+ }
+}
