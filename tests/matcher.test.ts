@@ -37,6 +37,17 @@ describe('normalize', () => {
 describe('judge', () => {
   const founded = q('porsche|founded_by|fwd');
 
+  it.each([
+    ['uk|city_in|inv', 'Wrexham'],
+    ['south_america|in_continent|inv', 'Suriname'],
+    ['canada|borders|fwd', 'Denmark'],
+    ['nobel_medicine|won|inv', 'Tu Youyou'],
+    ['soccer_2022_world_cup|scored_at|inv', 'Alphonso Davies'],
+    ['soccer_2022_world_cup|started_at|inv', 'Alphonso Davies'],
+  ])('credits %s with the expanded archive', (id, answer) => {
+    expect(judge(g, q(id), answer, none).kind).toBe('accept');
+  });
+
   it('accepts exact names and aliases', () => {
     expect(judge(g, founded, 'Ferdinand Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche' });
     const usa = q('usa|in_continent|fwd');

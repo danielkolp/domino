@@ -17,8 +17,9 @@ entities and typed relationships, and the entity you type becomes the subject of
 the next question. A run ends when the clock runs out or when the archive can
 *prove* your answer wrong.
 
-The bundled archive has about 3,850 entities and 7,050 connections across 23
-topics. It combines curated facts with an offline Wikidata snapshot. Answers
+The bundled archive has over 40,000 entities and 47,000 connections across 23
+topics. It combines curated facts with offline snapshots of GeoNames,
+OpenFootball, Nobel Prize Outreach and Wikidata. Answers
 outside the archive may come back **unverified**, so you can try another answer.
 
 Choose **Start run** to select Mixed topics or focus on one topic, including
@@ -194,7 +195,7 @@ shape:
 
 | | This prototype | Production |
 |---|---|---|
-| Archive | ~3.85k entities in the bundle | Full Wikidata-scale graph in a store |
+| Archive | 40,000+ entities in the bundle | Full Wikidata-scale graph in a store |
 | Source | `LocalGraphSource`, synchronous | `RemoteSource` with prefetch per viable answer |
 | Phrasing | Templates | Templates, optionally reworded by an LLM behind the proxy |
 | Unknown answers | Unverified, run continues | Same, plus logging to grow the archive |
@@ -211,6 +212,14 @@ and lives in `src/graph/data/wikidata.snapshot.json`. The merge rules are:
 - A person merges with a curated person only on their label or a full-name alias.
 - A place is imported only when its country resolves unambiguously.
 - Conflicting birth records are dropped rather than guessed.
+
+The [public source credits](public/data-sources.txt) cover the GeoNames cities
+and countries, Nobel laureates through 2025 and men's World Cup lineups and
+scorers through 2022. To regenerate the additional snapshots, run
+`npx tsx scripts/import-open-data.ts <dataset-directory>` with the downloaded
+`countryInfo.txt` and Nobel API `nobel.json`, the extracted GeoNames text in
+`cities/cities15000.txt`, and the OpenFootball archive extracted under
+`football/worldcup.json-master`.
 
 Public references for selected topic packs include [Riot's Worlds archive](https://lolesports.com/en-GB/news/worlds-2024),
 the [FIFA World Cup archive](https://www.archives.fifa.com/fifa_world_cup),

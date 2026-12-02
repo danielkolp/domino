@@ -39,7 +39,8 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   }
 
   // 2. Already in the chain.
-  const dup = exact.find((id) => used.has(id));
+  const dup = exact.find((id) => used.has(id) && q.answers.includes(id)) ??
+    exact.find((id) => used.has(id));
   if (dup) return { kind: 'duplicate', id: dup };
 
   // 3. Exact archive entity that isn't an answer: wrong only if provably so.
@@ -85,6 +86,9 @@ export function definitelyWrong(g: Graph, q: Question, x: string): boolean {
   const e = g.entities.get(x);
   if (!e) return false;
   if (q.dir === 'edge' || q.dir === 'edgeInv') return true;
+  // Membership banks list examples. An entity's archive type doesn't prove it
+  // can't belong (a country and its national team can share the same name).
+  if (q.rel === 'member_of' && !q.closed) return false;
   if (!q.answerTypes.includes(e.type)) return true;
   // x's own list for this relation is known to be partial: it can't be ruled out.
   if (q.dir === 'inv' && e.tags.includes(`open:${q.rel}`)) return false;

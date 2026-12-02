@@ -1,0 +1,18 @@
+Domino archive source credits
+
+GeoNames, https://www.geonames.org/
+Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+Used countryInfo and cities15000 extracts. Domino filters populated-place
+classes, deduplicates names by country, and normalizes the data for its graph.
+
+Nobel Prize Outreach, https://nobelprize.readme.io/reference/getting-started
+CC0 open data. Domino uses factual laureate names, prize categories and
+birthplace fields through 2025.
+
+OpenFootball, https://github.com/openfootball/worldcup.json
+CC0 1.0. Domino derives named starters and goalscorers from match records for
+the men's FIFA World Cup finals tournaments from 1930 through 2022.
+
+Wikidata, https://www.wikidata.org/
+CC0 1.0. Domino includes a curated import of births, prizes, discoveries,
+eponyms and moons.

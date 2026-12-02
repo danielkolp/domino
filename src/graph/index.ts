@@ -13,6 +13,7 @@ import math from './data/math';
 import music from './data/music';
 import myth from './data/myth';
 import nature from './data/nature';
+import { openDataModule } from './data/open-data';
 import philosophy from './data/philosophy';
 import pop from './data/pop';
 import science from './data/science';
@@ -46,7 +47,8 @@ export const CURATED: DataModule[] = [
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
 export function allModules(): DataModule[] {
-  return [...CURATED, wikidataModule(CURATED)];
+  const existing = [...CURATED, wikidataModule(CURATED)];
+  return [...existing, openDataModule(existing)];
 }
 
 let cached: Graph | null = null;
