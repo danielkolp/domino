@@ -44,8 +44,45 @@ describe('judge', () => {
     ['nobel_medicine|won|inv', 'Tu Youyou'],
     ['soccer_2022_world_cup|scored_at|inv', 'Alphonso Davies'],
     ['soccer_2022_world_cup|started_at|inv', 'Alphonso Davies'],
+    ['games_chess_pieces_and_rules|member_of|inv', 'en passant'],
+    ['games_chess_pieces_and_rules|member_of|inv', 'e.p.'],
+    ['food_coffee_drinks|member_of|inv', 'latte'],
+    ['food_coffee_drinks|member_of|inv', 'flat white'],
+    ['wd_Q1303|named_after|fwd', 'Moscow'],
+    ['wd_Q1303|named_after|fwd', 'Moscow region'],
+    ['paris|born_city|inv|philosopher', 'Simone Weil'],
+    ['paris|born_city|inv|philosopher', 'Gilles Deleuze'],
+    ['paris|born_city|inv|philosopher', 'Gabriel Marcel'],
+    ['mammals|member_of|inv', 'cat'],
+    ['birds|member_of|inv', 'penguin'],
+    ['soccer_world_cup_2026|world_cup_host|fwd', 'Canada'],
+    ['soccer_world_cup_2026|world_cup_host|fwd', 'Mexico'],
+    ['soccer_world_cup_2026|world_cup_host|fwd', 'United States'],
+    ['soccer_world_cup_2026|world_cup_winner|fwd', 'Spain'],
+    ['soccer_women_world_cup_2023|world_cup_winner|fwd', 'Spain'],
+    ['soccer_world_cup_1974|world_cup_winner|fwd', 'West Germany'],
   ])('credits %s with the expanded archive', (id, answer) => {
     expect(judge(g, q(id), answer, none).kind).toBe('accept');
+  });
+
+  it('credits short transpositions and ambiguous place names when the clue resolves them', () => {
+    expect(judge(g, q('games_chess_pieces_and_rules|member_of|inv'), 'panw', none)).toEqual({
+      kind: 'accept', how: 'fuzzy', id: 'games_pawn',
+    });
+    expect(judge(g, q('uk|city_in|inv'), 'Lnodon', none)).toEqual({ kind: 'accept', how: 'fuzzy', id: 'london' });
+    expect(judge(g, q('wd_Q1303|named_after|fwd'), 'Mosocw', none)).toEqual({
+      kind: 'accept', how: 'fuzzy', id: 'wd_Q1697',
+    });
+  });
+
+  it('keeps Moscow and the Moscow region distinct outside the naming clue', () => {
+    expect(judge(g, q('russia|capital|fwd'), 'Moscow', none)).toMatchObject({ kind: 'accept', id: 'moscow' });
+    expect(judge(g, q('russia|capital|fwd'), 'Moscow Oblast', none)).toMatchObject({ kind: 'wrong' });
+  });
+
+  it('distinguishes the birthplace of Albert Camus from the Paris answers', () => {
+    expect(judge(g, q('paris|born_city|inv|philosopher'), 'Albert Camus', none)).toEqual({ kind: 'wrong', id: 'camus' });
+    expect(judge(g, q('dreans|born_city|inv|philosopher'), 'Albert Camus', none)).toMatchObject({ kind: 'accept' });
   });
 
   it('accepts exact names and aliases', () => {

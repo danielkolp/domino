@@ -20,11 +20,7 @@ export function FallingDominoes({ className, style }: { className?: string; styl
 
   return (
     <figure className={className} style={style}>
-      <div ref={host} className="menu-dominoes-stage" role="img" aria-label="A run of twelve dominoes that falls and resets" />
-      <figcaption className="micro menu-dominoes-cap">
-        <span>Fig. 1</span>
-        <span>One push, twelve consequences</span>
-      </figcaption>
+      <div ref={host} className="menu-dominoes-stage" aria-hidden="true" />
     </figure>
   );
 }

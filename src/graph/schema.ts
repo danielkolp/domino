@@ -134,6 +134,8 @@ export interface Edge {
   qi?: string;
   /** Short factual explanation shown when a run ends on this edge. */
   note?: string;
+  /** Alternate ways to type the object when answering this forward relation. */
+  objectAliases?: string[];
   /** Topic of an authored clue that crosses entity domains. */
   topic?: Domain;
   /** Added by the builder (symmetric mirror or derived inference). */

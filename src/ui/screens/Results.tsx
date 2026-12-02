@@ -41,13 +41,10 @@ function Reveal({ i, children, className }: { i: number; children: ReactNode; cl
 }
 
 function verdictLine(run: Run): string {
-  const n = run.chain.length;
   const r = run.over?.reason;
-  if (r === 'exhausted') return 'The archive ran out before you did.';
-  if (n === 0) return 'Fell at the first tile.';
-  if (n >= 20) return 'Further than most.';
-  if (r === 'timeout') return 'The clock ran out first.';
-  return 'The chain broke.';
+  if (r === 'exhausted') return 'No more questions in this chain.';
+  if (r === 'timeout') return 'Time ran out.';
+  return 'Incorrect answer.';
 }
 
 export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props) {
@@ -236,7 +233,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
           <Reveal i={6} className="atlas-break">
             <div className="atlas-head atlas-rule">
               <span className="atlas-folio">03</span>
-              <span className="caps">{over?.reason === 'exhausted' ? 'The end of the archive' : 'The break'}</span>
+              <span className="caps">Last question</span>
               {over?.question && (
                 <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
                   Question {n + 1} · Tier {TIERS[over.tier]?.roman}
@@ -246,7 +243,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
 
             {over?.reason === 'exhausted' || !over?.question ? (
               <p className="serif atlas-explain">
-                {over?.explanation || 'The archive ran out of connections.'} Nobody broke this chain.
+                You answered every question the game could find for this chain.
               </p>
             ) : (
               <>
@@ -254,23 +251,18 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
                   <RichText text={over.question.text} />
                 </p>
                 <dl className="atlas-dl">
-                  <dt className="caps">You said</dt>
+                  <dt className="caps">{over.reason === 'timeout' ? 'Typed before time ran out' : 'Your answer'}</dt>
                   <dd>
-                    {over.typed ? (
-                      <s className="atlas-wrong">{over.typed}</s>
-                    ) : (
-                      <span className="atlas-wrong">
-                        {over.reason === 'timeout' ? 'Nothing. The clock ran out.' : 'No answer'}
-                      </span>
-                    )}
+                    {over.typed && over.reason === 'wrong' ? <s className="atlas-wrong">{over.typed}</s> : over.typed || 'No answer'}
                   </dd>
                   {over.examples.length > 0 && (
                     <>
-                      <dt className="caps">It would have taken</dt>
+                      <dt className="caps">{over.question.answers.length === 1 ? 'Answer' : 'Example answers'}</dt>
                       <dd>{over.examples.map(name).join(' · ')}</dd>
                     </>
                   )}
                 </dl>
+                {over.correction && <p className="serif atlas-explain"><RichText text={over.correction} /></p>}
                 {over.explanation && (
                   <p className="serif atlas-explain">
                     <RichText text={over.explanation} />

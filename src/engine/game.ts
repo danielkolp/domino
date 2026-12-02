@@ -2,7 +2,7 @@ import { SELECTOR, runTier, type Difficulty, type Tier } from '../config/difficu
 import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
 import { judge, type Verdict } from './matcher';
-import { explain, type Question } from './questions';
+import { explain, questionsFor, type Question } from './questions';
 import { rngFrom, shuffle } from './rng';
 import { pickQuestion, type Picked } from './selector';
 
@@ -53,6 +53,7 @@ export interface EndInfo {
   wrongId?: string;
   examples: string[];
   explanation: string;
+  correction?: string;
   tier: number;
 }
 
@@ -243,6 +244,9 @@ export function timeout(g: Graph, run: Run, typed: string): Run {
 function end(g: Graph, run: Run, reason: 'wrong' | 'timeout', typed: string, wrongId?: string): Run {
   const a = run.active!;
   const q = a.picked.question;
+  const birthplace = wrongId && q.rel === 'born_city' && q.dir === 'inv'
+    ? questionsFor(g, wrongId).find((candidate) => candidate.rel === 'born_city' && candidate.dir === 'fwd' && candidate.answers.length === 1)
+    : undefined;
   const used = new Set(run.used);
   const pool = q.answers.filter((id) => !used.has(id));
   const examples = (pool.length ? pool : q.answers)
@@ -259,6 +263,7 @@ function end(g: Graph, run: Run, reason: 'wrong' | 'timeout', typed: string, wro
       wrongId,
       examples,
       explanation: examples[0] ? explain(g, q, examples[0]) : '',
+      ...(birthplace && { correction: explain(g, birthplace, birthplace.answers[0]) }),
       tier: a.tier.index,
     },
   };

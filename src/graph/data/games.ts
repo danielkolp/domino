@@ -11,14 +11,16 @@ export default topicPack('games', [
     [['Mahjong', 5, 'Mah-jongg|Mah jong'], ['Chow', 3, 'Chi'], 'In common English mahjong terminology, what is a meld of three consecutive tiles in one suit called?', 'A chow is a suited sequence of three tiles.'],
     [['Scrabble', 5], ['Bingo', 4], 'In North American Scrabble, what is a play using all seven tiles from the rack called?', 'A bingo earns a 50-point bonus in standard Scrabble.'],
   ]],
-  ['Chess pieces and rules', 'chess piece or named chess move', [
+  ['Chess pieces and rules', 'chess piece or special move', [
     [['Rook', 5, 'Castle'], 'Castling', 'What special move repositions both the rook and the king in a single turn?', 'Castling is the only standard chess move in which both pieces are moved.'],
-    [['Pawn', 5], ['En passant', 4], 'What is the special pawn capture allowed immediately after an adjacent enemy pawn advances two squares?', 'En passant must be played on the turn immediately after the two-square advance.', 'Which chess piece makes an en passant capture?'],
+    [['Pawn', 5], ['En passant', 4, 'En passant capture|E.p.'], 'What is the special pawn capture allowed immediately after an adjacent enemy pawn advances two squares?', 'En passant must be played on the turn immediately after the two-square advance.', 'Which chess piece makes an en passant capture?'],
     [['Knight', 5, 'Horse'], 'Chess', 'In which game does the knight move in an L shape?', 'A chess knight moves two squares along one axis and one along the other.'],
     [['Bishop', 5], 'Chess', 'In which board game is a bishop always confined to one color of square?', 'A chess bishop moves only along diagonals.'],
     [['Queen', 5], 'Pawn', 'When a chess piece reaches the far rank and is promoted to a queen, what was it originally?', 'Only a pawn can be promoted in standard chess.'],
     [['King', 5], ['Stalemate', 4], 'What is the drawn position in which the player to move has no legal move but their king is not in check?', 'A stalemate draws the game.'],
     [['Castling', 4], 'King', 'Which chess piece moves two squares in standard castling?', 'The king moves two squares and the rook is placed on the crossed square.'],
+    ['En passant', 'Chess', 'In which board game can a pawn capture en passant?', 'En passant is a special pawn capture in chess.'],
+    [['Pawn promotion', 4, 'Promotion|Promoting a pawn|Underpromotion'], 'Pawn', 'Which chess piece must be promoted when it reaches the farthest rank?', 'A pawn that reaches the farthest rank becomes a queen, rook, bishop or knight.'],
   ]],
   ['Card games', 'card game', [
     [['Bridge', 5, 'Contract bridge'], ['Dummy', 3], 'In contract bridge, what is the declarer’s partner called once their cards are laid face up?', 'The dummy’s cards are visible and played under the declarer’s direction.'],

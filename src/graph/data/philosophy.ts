@@ -1,4 +1,4 @@
-import { entities, links, module } from '../dsl';
+import { entities, facts, links, module } from '../dsl';
 
 const philosophers = entities('philosophy', [
   ['socrates', 'Socrates', 'person', 5, { t: 'philosopher' }],
@@ -16,6 +16,9 @@ const philosophers = entities('philosophy', [
   ['sartre', 'Jean-Paul Sartre', 'person', 5, { t: 'philosopher writer', a: 'Sartre' }],
   ['beauvoir', 'Simone de Beauvoir', 'person', 4, { t: 'philosopher writer', a: 'de Beauvoir|Beauvoir' }],
   ['camus', 'Albert Camus', 'person', 5, { t: 'philosopher writer', a: 'Camus' }],
+  ['gilles_deleuze', 'Gilles Deleuze', 'person', 4, { t: 'philosopher', a: 'Deleuze' }],
+  ['simone_weil', 'Simone Weil', 'person', 4, { t: 'philosopher writer', a: 'Simone Adolphine Weil' }],
+  ['gabriel_marcel', 'Gabriel Marcel', 'person', 3, { t: 'philosopher playwright', a: 'Gabriel Honoré Marcel' }],
   ['voltaire', 'Voltaire', 'person', 5, { t: 'philosopher writer', a: 'Francois-Marie Arouet' }],
   ['rousseau', 'Jean-Jacques Rousseau', 'person', 5, { t: 'philosopher writer', a: 'Rousseau' }],
   ['locke', 'John Locke', 'person', 4, { t: 'philosopher', a: 'Locke' }],
@@ -125,7 +128,7 @@ const placesP = entities('geography', [
   ['sinope', 'Sinop', 'city', 1, { a: 'Sinope' }],
   ['wuppertal', 'Wuppertal', 'city', 2, { a: 'Barmen' }],
   ['rocken', 'Röcken', 'city', 1, { a: 'Röcken' }],
-  ['dreans', 'Drean', 'city', 1, { a: 'Mondovi' }],
+  ['dreans', 'Dréan', 'city', 1, { a: 'Mondovi' }],
   ['kirkcaldy', 'Kirkcaldy', 'city', 1],
   ['messkirch', 'Messkirch', 'city', 1, { a: 'Meßkirch' }],
   ['cordoba', 'Cordoba', 'city', 3, { a: 'Córdoba' }],
@@ -169,6 +172,9 @@ kierkegaard born_city copenhagen
 sartre born_city paris
 beauvoir born_city paris
 camus born_city dreans
+gilles_deleuze born_city paris
+simone_weil born_city paris
+gabriel_marcel born_city paris
 voltaire born_city paris
 rousseau born_city geneva
 locke born_city wrington
@@ -303,4 +309,6 @@ const whitehead = entities('math', [
   ['whitehead', 'Alfred North Whitehead', 'person', 2, { t: 'mathematician philosopher', a: 'Whitehead' }],
 ]);
 
-export default module(philosophers, works, ideas, movements, placesP, whitehead, philLinks);
+export default module(philosophers, works, ideas, movements, placesP, whitehead, philLinks, facts([
+  ['camus', 'born_city', 'dreans', { note: 'Albert Camus was born in Mondovi (now Dréan), Algeria.' }],
+]));

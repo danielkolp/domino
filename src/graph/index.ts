@@ -1,6 +1,7 @@
 import { buildGraph, type Graph } from './build';
 import art from './data/art';
 import architecture from './data/architecture';
+import coverage from './data/coverage';
 import film from './data/film';
 import food from './data/food';
 import games from './data/games';
@@ -43,6 +44,7 @@ export const CURATED: DataModule[] = [
   language,
   nature,
   ...topicPacks.map((pack) => pack.data),
+  coverage,
 ];
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */

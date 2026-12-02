@@ -14,6 +14,7 @@ export interface Question {
   /** May contain *Title* markers for italic rendering. */
   text: string;
   answers: string[];
+  answerAliases?: { name: string; id: string }[];
   closed: boolean;
   base: number;
   label: string;
@@ -69,6 +70,7 @@ function generate(g: Graph, node: string): Question[] {
           dir: 'edge',
           text: e.q,
           answers: [e.o],
+          ...(e.objectAliases && { answerAliases: e.objectAliases.map((name) => ({ name, id: e.o })) }),
           closed: true,
           base: def.fwd?.base ?? def.inv?.base ?? 2,
           label: def.label,
@@ -78,6 +80,7 @@ function generate(g: Graph, node: string): Question[] {
       }
     }
     if (!def.fwd) continue;
+    const answerAliases = es.flatMap((e) => e.objectAliases?.map((name) => ({ name, id: e.o })) ?? []);
     qs.push({
       id: `${node}|${rel}|fwd`,
       subject: node,
@@ -85,6 +88,7 @@ function generate(g: Graph, node: string): Question[] {
       dir: 'fwd',
       text: tidy(cap(def.fwd.text(me))),
       answers: [...new Set(es.map((e) => e.o))],
+      ...(answerAliases.length && { answerAliases }),
       // A subject tagged `open:<rel>` has a partial list (e.g. regional official languages).
       closed: !!def.fwdClosed && !me.tags.includes(`open:${def.id}`),
       base: def.fwd.base,

@@ -117,7 +117,7 @@ function Chain3D({ items, best, compact, collapsed, tier = 0, events, onFail }: 
           className="micro pointer-events-none absolute"
           style={{ color: 'var(--muted)', left: compact ? '30%' : '12%', top: '42%', maxWidth: 320 }}
         >
-          Your first answer stands here.
+          Your first correct answer goes here.
         </span>
       )}
     </div>
@@ -145,7 +145,7 @@ function Chain2D({ items, best, compact, collapsed, broken }: Props) {
       <div className="flex items-end" style={{ gap, paddingLeft: 2, paddingRight: 24, minHeight: compact ? 80 : 118 }}>
         {items.length === 0 && !broken && (
           <span className="micro" style={{ color: 'var(--muted)', alignSelf: 'center' }}>
-            Your chain is empty. It will not stay that way for long — or it will.
+            Your first correct answer goes here.
           </span>
         )}
         {items.map((it, i) => (

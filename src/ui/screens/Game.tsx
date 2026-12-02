@@ -106,7 +106,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     }
     sound.unlock();
     if (!value.trim()) {
-      reject('Type an answer first. The clock is still running.');
+      reject('Type an answer first.');
       return;
     }
     sound.click();
@@ -126,10 +126,10 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         breakChain(next);
         break;
       case 'duplicate':
-        reject(`Already used: ${source.entity(verdict.id)?.name ?? value}. Try another answer.`);
+        reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
       case 'unverified':
-        reject('Not in the archive. Try another answer — the clock is still running.');
+        reject('Couldn’t verify that answer. Try another.');
         break;
       case 'empty':
         reject('Type an answer first.');
@@ -361,8 +361,8 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
               <p id="feedback" className="micro" role="status" style={{ color: feedback ? 'var(--signal)' : 'var(--muted)' }}>
                 {collapsing
                   ? run.over?.reason === 'timeout'
-                    ? 'Time. The chain collapses.'
-                    : 'Wrong. The chain collapses.'
+                    ? 'Time’s up.'
+                    : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className="inline-block shake">{feedback.msg}</span>
                     : prev?.spellingCorrected && prevName

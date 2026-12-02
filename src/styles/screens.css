@@ -98,15 +98,6 @@
   flex: 1;
   min-height: 0;
 }
-.menu-dominoes-cap {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
-  color: var(--muted);
-}
-
 .menu-tagline {
   position: absolute;
   right: var(--pad);
@@ -140,13 +131,7 @@
   position: absolute;
   left: var(--pad);
   bottom: calc(var(--pad) + 26px);
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 22px;
   z-index: 6;
-}
-.menu-actions-meta {
-  padding-top: 6px;
 }
 .menu-actions ul {
   list-style: none;
@@ -219,11 +204,6 @@
   z-index: 5;
   pointer-events: none;
 }
-.menu-quote {
-  margin-left: auto;
-  text-align: right;
-  max-width: 40ch;
-}
 
 @media (max-width: 767px) {
   .menu {
@@ -264,7 +244,6 @@
   .menu-tagline { order: 3; }
   .menu-actions { order: 4; }
   .menu-foot { order: 5; }
-  .menu-actions-meta { display: none; }
   .menu-tagline {
     position: relative;
     top: 0;
@@ -281,8 +260,6 @@
     left: auto;
     bottom: auto;
     margin: 22px var(--pad) 0;
-    grid-template-columns: 1fr;
-    row-gap: 6px;
   }
   .menu-action {
     min-height: 40px;
@@ -298,10 +275,6 @@
     bottom: auto;
     left: auto;
     right: auto;
-  }
-  .menu-quote {
-    text-align: left;
-    margin-left: 0;
   }
 }
 

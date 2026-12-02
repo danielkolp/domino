@@ -17,11 +17,5 @@ export function scorecard(run: Run): string {
   const chain = (groups.join(' ') + (groups.length && blocks.length % 5 === 0 ? ' ' : '') + tail).trim();
   const tier = TIERS[highestTier(run)];
   const avg = (averageMs(run) / 1000).toFixed(1);
-  const line =
-    run.over?.reason === 'exhausted'
-      ? '"The archive ran out before I did."'
-      : n >= 20
-        ? '"Further than most."'
-        : '"The chain broke."';
-  return [`${head}`, `CHAIN ${n} · TIER ${tier.roman} · ${avg}s avg`, chain, line].join('\n');
+  return [head, `CHAIN ${n} · TIER ${tier.roman} · ${avg}s avg`, chain].join('\n');
 }

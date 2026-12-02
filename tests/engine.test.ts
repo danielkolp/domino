@@ -78,6 +78,15 @@ describe('run lifecycle', () => {
     expect(run.over?.typed).toBe(wrong!.name);
   });
 
+  it('explains the recorded birthplace when it contradicts the submitted answer', () => {
+    const run = startRun(g, { mode: 'free', seed: 'PARIS', starters: ['paris'] });
+    const active = run.active!;
+    const question = questionsFor(g, 'paris').find((q) => q.id === 'paris|born_city|inv|philosopher')!;
+    const result = submit(g, { ...run, active: { ...active, picked: { ...active.picked, question } } }, 'Albert Camus', 2000);
+    expect(result.verdict.kind).toBe('wrong');
+    expect(result.run.over?.correction).toBe('Albert Camus was born in Mondovi (now Dréan), Algeria.');
+  });
+
   it('unverified answers keep the run alive', () => {
     const run = startRun(g, { mode: 'free', seed: 'UNV', starters: STARTERS });
     const res = submit(g, run, 'Zzyzx Qwertyuiop', 500);

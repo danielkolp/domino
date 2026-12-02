@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
@@ -23,17 +23,6 @@ interface Props {
   onToggleSound(): void;
 }
 
-const LINES = [
-  'You know less than you think.',
-  'Knowledge has consequences.',
-  'Every answer is a mistake waiting to happen.',
-  'The further you go, the less you know.',
-  'One wrong answer changes everything.',
-  'Your favourite subject will not save you.',
-  'Certainty is a short-lived condition.',
-  'The archive does not grade on a curve.',
-];
-
 /** The four phases of every turn — the column rules light up as the dominoes fall. */
 const PHASES = ['Answer', 'Consequence', 'Chain', 'Collapse'];
 
@@ -42,15 +31,9 @@ const isTyping = (el: Element | null) =>
 
 export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onToggleSound }: Props) {
   const reduce = useReducedMotion();
-  const [line, setLine] = useState(() => Math.floor(Math.random() * LINES.length));
   const [phase, setPhase] = useState(0);
   const [setup, setSetup] = useState(false);
   const actions = useRef<Array<HTMLButtonElement | null>>([]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setLine((l) => (l + 1) % LINES.length), 4200);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Phase marker steps in time with the domino cycle (7.2s / 4).
   useEffect(() => {
@@ -62,7 +45,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
   useEffect(() => {
     if (setup) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement) || document.activeElement?.matches('a[href]')) return;
       const focusIdx = actions.current.findIndex((b) => b === document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -87,7 +70,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
   const items: Array<{ label: string; key: string; onClick(): void; primary?: boolean; aria?: string }> = [
     { label: 'Start run', key: '↵', onClick: () => setSetup(true), primary: true },
     {
-      label: daily ? `Daily #${pad3(dailyNumber)} — chain ${daily.chain}` : `Daily #${pad3(dailyNumber)}`,
+      label: daily ? `Daily #${pad3(dailyNumber)} · ${daily.chain} answers` : `Daily #${pad3(dailyNumber)}`,
       key: 'D',
       onClick: onDaily,
       aria: daily ? `Daily challenge ${dailyNumber}, played, chain ${daily.chain}. View result.` : undefined,
@@ -143,22 +126,14 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         </h2>
         <div className="menu-byline">
           <div>
-            <div className="text-[15px] font-bold uppercase tracking-[-0.02em]" style={{ color: 'var(--accent)' }}>
-              One chain. No second chances.
-            </div>
-            <div className="micro" style={{ color: 'var(--ink)' }}>
-              Each answer picks your next question
+            <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
+              Your answer becomes the next question’s subject.
             </div>
           </div>
         </div>
       </section>
 
       <nav className="menu-actions" aria-label="Main menu">
-        <div className="menu-actions-meta micro" style={{ color: 'var(--muted)' }}>
-          IDX/DM
-          <br />
-          <span style={{ color: 'var(--accent)' }}>2026</span>
-        </div>
         <ul>
           {items.map((it, i) => (
             <li key={it.key}>
@@ -184,22 +159,8 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
       <footer className="menu-foot">
         <span className="micro" style={{ color: 'var(--muted)' }}>
           Local archive · {n(stats.entities)} entries · {n(stats.edges)} links
-          {stats.wikidata ? ' · incl. Wikidata (CC0)' : ''}
         </span>
-        <div className="menu-quote" aria-live="polite">
-          <AnimatePresence mode="wait">
-            <motion.p
-              key={line}
-              className="serif m-0 text-[clamp(18px,1.5vw,24px)] leading-tight"
-              initial={reduce ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -6 }}
-              transition={{ duration: 0.35 }}
-            >
-              {LINES[line]}
-            </motion.p>
-          </AnimatePresence>
-        </div>
+        <a className="micro underline pointer-events-auto" href={`${import.meta.env.BASE_URL}data-sources.txt`}>Data sources</a>
       </footer>
       {setup && (
         <RunSetup

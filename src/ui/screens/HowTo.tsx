@@ -5,12 +5,12 @@ import { Pips } from '../components/DominoTile';
 import '../../styles/screens.css';
 
 const RULES: Array<{ head: string; body: ReactNode }> = [
-  { head: 'Answer', body: <>Answer the question. Type it, press <strong>Enter</strong>.</> },
-  { head: 'Consequence', body: <>Your answer becomes the <strong>subject</strong> of the next question.</> },
-  { head: 'Collapse', body: <>One wrong answer or an empty clock ends the run. No skips, no lives.</> },
+  { head: 'Answer', body: <>Type your answer and press <strong>Enter</strong>.</> },
+  { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
+  { head: 'Time', body: <>The run ends when you give a wrong answer or run out of time.</> },
   {
-    head: 'Leniency',
-    body: <>A close spelling match counts and shows “Did you mean…?” Try a different answer if the archive can’t verify yours.</>,
+    head: 'Spelling',
+    body: <>Close spellings count. If the game can’t verify your answer, you can try another while the clock runs.</>,
   },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];
@@ -83,7 +83,7 @@ export function HowTo({ onClose }: { onClose(): void }) {
       <div className="howto-inner">
         <header className="howto-head">
           <span className="micro" style={{ color: 'var(--muted)' }}>
-            DOMINO / Field manual
+            DOMINO
           </span>
           <button ref={closeRef} className="howto-close" onClick={onClose} aria-label="Close how to play">
             Close · Esc
@@ -153,7 +153,7 @@ export function HowTo({ onClose }: { onClose(): void }) {
         </table>
 
         <button className="howto-go" onClick={onClose}>
-          Understood ↵
+          Back to menu
         </button>
       </div>
     </motion.div>

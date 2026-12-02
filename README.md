@@ -215,7 +215,8 @@ and lives in `src/graph/data/wikidata.snapshot.json`. The merge rules are:
 
 The [public source credits](public/data-sources.txt) cover the GeoNames cities
 and countries, Nobel laureates through 2025 and men's World Cup lineups and
-scorers through 2022. To regenerate the additional snapshots, run
+scorers through 2026. The archive also includes winners and hosts for both the
+men's and women's World Cups. To regenerate the additional snapshots, run
 `npx tsx scripts/import-open-data.ts <dataset-directory>` with the downloaded
 `countryInfo.txt` and Nobel API `nobel.json`, the extracted GeoNames text in
 `cities/cities15000.txt`, and the OpenFootball archive extracted under

@@ -22,6 +22,19 @@ const footballNames: Record<string, string> = {
   'Diego Armando Maradona': 'Diego Maradona',
   'Edson Arantes do Nascimento': 'Pelé',
 };
+const mensResults: [number, string, string[]][] = [
+  [1930, 'UY', ['UY']], [1934, 'IT', ['IT']], [1938, 'IT', ['FR']], [1950, 'UY', ['BR']],
+  [1954, 'DE', ['CH']], [1958, 'BR', ['SE']], [1962, 'BR', ['CL']], [1966, 'England', ['England']],
+  [1970, 'BR', ['MX']], [1974, 'DE', ['DE']], [1978, 'AR', ['AR']], [1982, 'IT', ['ES']],
+  [1986, 'AR', ['MX']], [1990, 'DE', ['IT']], [1994, 'BR', ['US']], [1998, 'FR', ['FR']],
+  [2002, 'BR', ['KR', 'JP']], [2006, 'IT', ['DE']], [2010, 'ES', ['ZA']], [2014, 'DE', ['BR']],
+  [2018, 'FR', ['RU']], [2022, 'AR', ['QA']], [2026, 'ES', ['CA', 'MX', 'US']],
+];
+const womensResults: [number, string, string[]][] = [
+  [1991, 'US', ['CN']], [1995, 'NO', ['SE']], [1999, 'US', ['US']], [2003, 'DE', ['US']],
+  [2007, 'DE', ['CN']], [2011, 'JP', ['DE']], [2015, 'US', ['CA']], [2019, 'US', ['FR']],
+  [2023, 'ES', ['AU', 'NZ']],
+];
 
 export function openDataModule(existing: DataModule[]): DataModule {
   const imported: Entity[] = [];
@@ -109,6 +122,15 @@ export function openDataModule(existing: DataModule[]): DataModule {
   }
   link('canada', 'borders', 'denmark');
 
+  // IUPAC calls this the Moscow region. Allow its short name only on this clue.
+  if (edgeKeys.has('wd_Q1303|named_after|wd_Q1697')) {
+    edges.push({
+      s: 'wd_Q1303', rel: 'named_after', o: 'wd_Q1697',
+      objectAliases: ['Moscow', 'Moscow region', 'Moscow province'],
+      note: 'Moscovium honors the Moscow region, home to the institute in Dubna where the experiments ran.',
+    });
+  }
+
   add('history', ['nobel_peace', 'Nobel Peace Prize', 'hub', 5, { the: true }]);
   add('history', ['nobel_economics', 'Nobel Memorial Prize in Economic Sciences', 'hub', 4,
     { the: true, a: 'Economics Nobel|Nobel Prize in Economics' }]);
@@ -150,6 +172,30 @@ export function openDataModule(existing: DataModule[]): DataModule {
         allPlayers.set(id, player);
         link(player.id, relation, edition.id);
       }
+    }
+  }
+
+  const westGermany = add('history', ['world_cup_west_germany', 'West Germany', 'state', 4, { a: 'Federal Republic of Germany' }]);
+  const resolveTeam = (code: string) =>
+    countryByCode.get(code) ?? find(code, 'concept', (e) => e.domain === 'soccer');
+  for (const [division, results] of [['men', mensResults], ['women', womensResults]] as const) {
+    for (const [year, championCode, hostCodes] of results) {
+      const suffix = division === 'women' ? ' Women’s World Cup' : ' World Cup';
+      const editionName = `${year}${suffix}`;
+      const edition = find(editionName, 'concept') ?? add('soccer', [
+        `soccer_${division}_world_cup_${year}`, editionName, 'concept', 4,
+        { a: division === 'women' ? `${year} FIFA Women’s World Cup|${year} WWC` : `${year} FIFA World Cup|${year}` },
+      ]);
+      const champion = resolveTeam(championCode);
+      if (champion) link(edition.id, 'world_cup_winner', champion.id);
+      if (division === 'men' && [1954, 1974, 1990].includes(year)) {
+        link(edition.id, 'world_cup_winner', westGermany.id);
+      }
+      for (const code of hostCodes) {
+        const host = resolveTeam(code);
+        if (host) link(edition.id, 'world_cup_host', host.id);
+      }
+      if (division === 'men' && year === 1974) link(edition.id, 'world_cup_host', westGermany.id);
     }
   }
   return module(imported, edges);

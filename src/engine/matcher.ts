@@ -22,7 +22,9 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   if (!k) return { kind: 'empty' };
 
   const open = q.answers.filter((id) => !used.has(id));
-  const exact = g.alias.get(k) ?? [];
+  const aliases = q.answerAliases ?? [];
+  const scoped = aliases.filter(({ name }) => key(name) === k).map(({ id }) => id);
+  const exact = [...scoped, ...(g.alias.get(k) ?? [])];
 
   // 1. Exact alias hit on a live answer.
   const hit = exact.find((id) => open.includes(id));
@@ -51,12 +53,17 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   }
 
   // 4. Conservative fuzzy match, only if nothing outside the set is closer.
-  const tol = tolerance(k.length);
+  const short = /^[a-z]{4}$/.test(k);
+  const tol = short ? 1 : tolerance(k.length);
   if (tol > 0) {
     let bestDistance = tol + 1;
     const bestIds = new Set<string>();
+    const answerKeys = new Set<string>();
     for (const id of open) {
-      for (const cand of [...(g.keys.get(id) ?? []), ...surnamesOf(g, id)]) {
+      const scopedKeys = aliases.filter((alias) => alias.id === id).map((alias) => key(alias.name));
+      for (const cand of [...(g.keys.get(id) ?? []), ...surnamesOf(g, id), ...scopedKeys]) {
+        answerKeys.add(cand);
+        if (short && !isAdjacentSwap(k, cand)) continue;
         const d = distance(k, cand, tol);
         if (d > tol || d > bestDistance) continue;
         if (d < bestDistance) {
@@ -71,6 +78,8 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
       for (const [id, ks] of g.keys) {
         if (openSet.has(id)) continue;
         for (const cand of [...ks, ...surnamesOf(g, id)]) {
+          // A name shared by multiple places can still be clear in the clue's context.
+          if (answerKeys.has(cand)) continue;
           if (distance(k, cand, bestDistance) <= bestDistance) return { kind: 'unverified' };
         }
       }
@@ -79,6 +88,14 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     }
   }
   return { kind: 'unverified' };
+}
+
+function isAdjacentSwap(input: string, candidate: string): boolean {
+  if (input.length !== candidate.length) return false;
+  for (let i = 0; i < input.length - 1; i++) {
+    if (input.slice(0, i) + input[i + 1] + input[i] + input.slice(i + 2) === candidate) return true;
+  }
+  return false;
 }
 
 /** Can the archive prove that entity `x` does not answer `q`? */
