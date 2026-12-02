@@ -83,6 +83,37 @@ export function canVerify(g: Graph, q: Question): boolean {
 
 type Fetcher = typeof fetch;
 
+type Checks = NonNullable<Entity['wd']>;
+
+function directChecks(g: Graph, q: Question): Checks {
+  const subject = g.entities.get(q.subject);
+  if (!subject || q.dir !== 'inv') return [];
+  if (q.rel === 'member_of') return subject.wd ?? [];
+  const property = WD_PROP[q.rel];
+  const scope = q.group ? hubForNoun(g, q.group)?.wd ?? [] : [];
+  return property && subject.qid ? [{ p: property, v: [subject.qid] }, ...scope] : [];
+}
+
+interface Statement {
+  rank?: string;
+  mainsnak?: { datavalue?: { value?: { id?: string } } };
+}
+
+async function hasDirectProof(fetcher: Fetcher, init: RequestInit, id: string, checks: Checks): Promise<boolean> {
+  const url = new URL(API);
+  url.search = new URLSearchParams({ action: 'wbgetentities', ids: id, props: 'claims', format: 'json', origin: '*' }).toString();
+  const response = await fetcher(url, init);
+  if (!response.ok) return false;
+  const body = await response.json() as { entities?: Record<string, { claims?: Record<string, Statement[]> }> };
+  const claims = body.entities?.[id]?.claims;
+  if (!claims) return false;
+  return checks.every(({ p, v }) => {
+    const rows = claims[p] ?? [];
+    const rank = rows.some((row) => row.rank === 'preferred') ? 'preferred' : 'normal';
+    return rows.some((row) => row.rank === rank && v.includes(row.mainsnak?.datavalue?.value?.id ?? ''));
+  });
+}
+
 export async function verifyOnline(
   g: Graph,
   q: Question,
@@ -114,14 +145,36 @@ export async function verifyOnline(
     const sparql = new URL(ENDPOINT);
     sparql.searchParams.set('format', 'json');
     sparql.searchParams.set('query', `SELECT DISTINCT ?x WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd:${id}`).join(' ')} } ${pattern} . }`);
-    const checked = await f(sparql, { ...init, headers: { Accept: 'application/sparql-results+json' } });
-    if (!checked.ok || signal.aborted) return null;
-    const rows = (await checked.json() as {
-      results?: { bindings: { x: { value: string } }[] };
-    }).results?.bindings ?? [];
-    const ok = new Set(rows.map((r) => r.x.value.replace(/^.*\//, '')).filter((id) => hits.has(id)));
-    if (signal.aborted || ok.size !== 1) return null;
-    const [qid] = ok;
+    const proofController = new AbortController();
+    const proofInit = { ...init, signal: AbortSignal.any([signal, proofController.signal]) };
+    const byQuery = async () => {
+      const checked = await f(sparql, { ...proofInit, headers: { Accept: 'application/sparql-results+json' } });
+      if (!checked.ok) throw new Error('Wikidata query unavailable');
+      const rows = (await checked.json() as {
+        results?: { bindings: { x: { value: string } }[] };
+      }).results?.bindings ?? [];
+      const ok = new Set(rows.map((r) => r.x.value.replace(/^.*\//, '')).filter((id) => hits.has(id)));
+      if (ok.size !== 1) throw new Error('No unique match');
+      return [...ok][0];
+    };
+    const checks = directChecks(g, q);
+    const [candidate] = hits.keys();
+    // With one exact name match, direct Wikidata statements can answer faster
+    // than the query service. Subclass cases still get the full query.
+    const paths = [byQuery()];
+    if (hits.size === 1 && checks.length) {
+      paths.push(hasDirectProof(f, proofInit, candidate, checks).then((ok) => {
+        if (!ok) throw new Error('No direct match');
+        return candidate;
+      }));
+    }
+    let qid: string;
+    try {
+      qid = await Promise.any(paths);
+    } finally {
+      proofController.abort();
+    }
+    if (signal.aborted) return null;
     const hit = hits.get(qid)!;
     return { qid, label: hit.label ?? text, description: hit.description };
   } catch {

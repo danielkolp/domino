@@ -7,6 +7,8 @@ import { dailyNumber, pad3 } from '../../engine/daily';
 import { roundSeconds, type Run } from '../../engine/game';
 import { key } from '../../engine/normalize';
 import { LIVE_BUDGET_MS } from '../../engine/verify';
+import { promptKey } from '../../engine/selector';
+import { rememberPrompt } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import type { StageEvents } from '../three/ChainStage';
@@ -44,14 +46,19 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const breaking = useRef(false);
   const finishTimer = useRef<number | undefined>(undefined);
   const reduce = useReducedMotion();
-  const compact = useMedia('(max-width: 767px)');
+  const narrow = useMedia('(max-width: 767px)');
   const short = useShortViewport();
+  const compact = narrow || short;
 
   const active = run.active;
   const n = active?.n ?? (initial.active?.n ?? 1) + run.chain.length;
   const tier = active?.tier ?? runTier(n, run.difficulty);
   const tension = tensionFor(n);
   const qid = active ? `${active.n}:${active.picked.question.id}` : 'none';
+  const visiblePrompt = active && run.mode === 'free' ? promptKey(active.picked.question) : undefined;
+  useEffect(() => {
+    if (visiblePrompt) rememberPrompt(visiblePrompt);
+  }, [visiblePrompt]);
 
   // A fresh deadline for every question; the clock starts the moment it renders.
   const duration = roundSeconds(tier, active?.need) * 1000;
@@ -235,6 +242,8 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   return (
     <div
       className="game-root relative flex flex-col overflow-hidden"
+      data-compact={compact}
+      data-short={short}
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) input.current?.focus({ preventScroll: true });
@@ -297,9 +306,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       )}
 
       {/* Stage */}
-      <main className="relative z-10 grid flex-1 grid-cols-12 gap-x-4 px-4 md:px-8" style={{ minHeight: 0 }}>
+      <main className="game-main relative z-10 grid flex-1 grid-cols-12 gap-x-4 px-4 md:px-8" style={{ minHeight: 0 }}>
         {/* Chain length — the score is the size of the thing you built. */}
-        <section className="col-span-12 flex items-end justify-between md:col-span-4 md:flex-col md:items-start md:justify-center">
+        <section className="game-score col-span-12 flex items-end justify-between md:col-span-4 md:flex-col md:items-start md:justify-center">
           <div>
             <div className="micro" style={{ color: 'var(--muted)' }}>
               CHAIN
@@ -333,65 +342,69 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         </section>
 
         {/* Question */}
-        <section className="col-span-12 flex flex-col justify-center pb-4 md:col-span-8 md:pl-6 md:pb-0">
-          <div className="micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
-            {prevName ? (
-              <>
-                <span>
-                  FROM ▸ <span style={{ color: 'var(--ink)' }}>{prevName}</span>
-                </span>
-                {viaName && (
+        <section className="game-question col-span-12 flex flex-col justify-center pb-4 md:col-span-8 md:pl-6 md:pb-0">
+          <div className="game-prompt">
+            <div className="micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
+              {active?.topicPivot ? (
+                <span>NEW TOPIC ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span></span>
+              ) : prevName ? (
+                <>
                   <span>
-                    {active?.topicPivot ? 'TOPIC PIVOT' : 'VIA'} ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                    FROM ▸ <span style={{ color: 'var(--ink)' }}>{prevName}</span>
                   </span>
-                )}
-              </>
-            ) : (
-              <span>
-                ORIGIN ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
-              </span>
-            )}
-            {q && <span>— {q.label}</span>}
-            <span className="ml-auto hidden md:inline">Q/{pad3(n)}</span>
-          </div>
-
-          <div aria-live="polite" className="relative" style={{ minHeight: compact ? (short ? 52 : 90) : '2.3em' }}>
-            <AnimatePresence mode="popLayout" initial={false}>
-              {q && (
-                <motion.h1
-                  key={qid}
-                  className={urgent && !reduce ? 'disturb' : undefined}
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, transition: { duration: 0.09 } }}
-                  transition={{ duration: 0.18, ease: [0.2, 0.7, 0.1, 1] }}
-                  style={{
-                    fontSize: qSize,
-                    fontWeight: tension > 0.5 ? 800 : 700,
-                    letterSpacing: `${-0.02 - tension * 0.03}em`,
-                    lineHeight: 0.98,
-                    maxWidth: '22ch',
-                    textWrap: 'balance' as never,
-                  }}
-                >
-                  <RichText text={prompt} />
-                </motion.h1>
+                  {viaName && (
+                    <span>
+                      VIA ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>
+                  ORIGIN ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                </span>
               )}
-            </AnimatePresence>
-          </div>
+              {q && <span>— {q.label}</span>}
+              <span className="ml-auto hidden md:inline">Q/{pad3(n)}</span>
+            </div>
 
-          {active?.need ? (
-            <ol className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
-              {Array.from({ length: active.need }, (_, i) => (
-                <li key={i} data-filled={i < got.length}>
-                  {got[i] ? source.entity(got[i])?.name ?? '' : <span aria-hidden>{i + 1}</span>}
-                </li>
-              ))}
-            </ol>
-          ) : null}
+            <div aria-live="polite" className="relative" style={{ minHeight: compact ? (short ? 52 : 90) : '2.3em' }}>
+              <AnimatePresence mode="popLayout" initial={false}>
+                {q && (
+                  <motion.h1
+                    key={qid}
+                    className={urgent && !reduce ? 'disturb' : undefined}
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, transition: { duration: 0.09 } }}
+                    transition={{ duration: 0.18, ease: [0.2, 0.7, 0.1, 1] }}
+                    style={{
+                      fontSize: qSize,
+                      fontWeight: tension > 0.5 ? 800 : 700,
+                      letterSpacing: `${-0.02 - tension * 0.03}em`,
+                      lineHeight: 0.98,
+                      maxWidth: '22ch',
+                      textWrap: 'balance' as never,
+                    }}
+                  >
+                    <RichText text={prompt} />
+                  </motion.h1>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {active?.need ? (
+              <ol className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
+                {Array.from({ length: active.need }, (_, i) => (
+                  <li key={i} data-filled={i < got.length} aria-label={got[i] ? source.entity(got[i])?.name : `Answer ${i + 1} pending`}>
+                    {got[i] && !short ? source.entity(got[i])?.name ?? '' : <span aria-hidden>{got[i] ? '✓' : i + 1}</span>}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
 
           <form
-            className={short ? 'mt-2' : 'mt-6 md:mt-10'}
+            className={short ? 'game-answer-form mt-2' : 'game-answer-form mt-6 md:mt-10'}
             onSubmit={(e) => {
               e.preventDefault();
               submitAnswer();
@@ -412,6 +425,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                 onChange={(e) => {
                   setValue(e.target.value);
                   if (feedback) setFeedback(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
                 }}
                 autoComplete="off"
                 autoCorrect="off"
@@ -438,10 +454,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                       : prev?.verified && prevName
                       ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.</span>
                       : active?.need ? `${got.length} of ${active.need} · every correct answer counts`
+                      : run.multi ? 'Single-answer round'
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
               {compact && !collapsing && (
-                <button type="submit" className="micro px-3 py-2" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                <button type="submit" disabled={checking || !active} className="game-submit micro px-3 py-2" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
                   Submit ↵
                 </button>
               )}

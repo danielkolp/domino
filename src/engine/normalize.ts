@@ -74,7 +74,7 @@ export function words(input: string): string[] {
     ? input.toLowerCase()
     : input
         .normalize('NFKD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/\p{M}/gu, '')
         .toLowerCase()
         .replace(/[ßæœøłđðþıħŧŋəĸƒɑʻʼʿʾĳǆǉǌƶʒɛɔʃɡꜱᴀ]/g, (c) => FOLD[c] ?? c))
     .replace(/[’‘`´']/g, '')

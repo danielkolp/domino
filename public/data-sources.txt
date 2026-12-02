@@ -12,6 +12,13 @@ birthplace fields through 2025.
 OpenFootball, https://github.com/openfootball/worldcup.json
 CC0 1.0. Domino derives named starters and goalscorers from match records for
 the men's FIFA World Cup finals tournaments from 1930 through 2026.
+Recorded starters and goalscorers also qualify for footballer and athlete clues.
+
+Robert Griffin, Olympic history, CC0. Domino includes public names of medalists
+at the 1896–2016 Summer and Winter Games, with category membership for football
+and women's Olympic events.
+https://github.com/rgriff23/Olympic_history
+https://www.kaggle.com/datasets/heesoo37/120-years-of-olympic-history-athletes-and-results
 
 FIFA tournament records for winners and hosts.
 https://www.fifa.com/en/tournaments/mens/worldcup
@@ -61,3 +68,15 @@ shared under the same license.
 
 Live verification in Free Play sends an unresolved submitted guess to Wikidata
 when the clue has a verifiable condition. Daily uses the bundled archive.
+
+Verified conventional names and film cast additions use BC Place, Hasbro, and Lucasfilm.
+https://www.bcplace.com/about-us/
+https://instructions.hasbro.com/en-us/instruction/chutes-and-ladders-board-game-instructions
+https://www.lucasfilm.com/productions/indiana-jones-and-the-kingdom-of-the-crystal-skull/
+https://www.lucasfilm.com/productions/indiana-jones-and-the-dial-of-destiny/
+
+Riot Data Dragon supplies the names of playable League of Legends champions.
+https://developer.riotgames.com/docs/lol#data-dragon
+
+The World Meteorological Organization’s International Cloud Atlas supplies the ten standard cloud genera.
+https://cloudatlas.wmo.int/en/cloud-genera.html

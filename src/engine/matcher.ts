@@ -101,8 +101,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
 
   const exact = g.alias.get(k) ?? [];
   const canonical = idx.canonical.get(k) ?? [];
-  const local = (canonical.length === 1 ? resolve(canonical, 'exact') : undefined) ??
-    resolve(idx.preferred.get(k) ?? [], 'exact') ??
+  const local = resolve(idx.preferred.get(k) ?? [], 'exact') ??
     resolve(canonical, 'exact') ??
     resolve(idx.exact.get(k) ?? [], 'exact') ??
     resolve(idx.stem.get(stemKey(input)) ?? [], 'variant');

@@ -4,6 +4,7 @@ export default topicPack('sports', [
   ['Court and field sports', 'court or field sport', [
     [['Basketball', 5, 'Hoops'], 'Free throw', 'In basketball, what is an uncontested shot from the foul line called?', 'A free throw is worth one point in basketball.'],
     [['Soccer', 5, 'Football|Association football'], 'Hat trick', 'What is scoring three goals in a single soccer match called?', 'Three goals by the same player in one match is a hat trick.'],
+    [['American football', 5, 'Gridiron|Gridiron football|American rules football'], 'Touchdown', 'What is a six-point score in American football called?', 'A touchdown is worth six points.'],
     [['Tennis', 5], 'Love', 'What word means zero in a tennis score?', 'A score of zero is called love in tennis.', 'In what racket sport does love mean a score of zero?'],
     [['Badminton', 4], ['Shuttlecock', 4, 'Shuttle|Birdie'], 'What feathered or synthetic projectile is used in badminton?', 'Players hit a shuttlecock across the net.', 'In which racket sport is the shuttlecock struck over a net?'],
     [['Volleyball', 4], ['Libero', 3], 'What is the volleyball defensive specialist who wears a contrasting jersey called?', 'The libero is a back-row defensive specialist.'],

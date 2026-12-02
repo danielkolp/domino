@@ -1,4 +1,5 @@
 import { key } from '../../engine/normalize';
+import champions from '../../knowledge/lol-champions.json';
 import { entities } from '../dsl';
 import type { DataModule, Domain, Edge, EType, Entity } from '../schema';
 
@@ -88,6 +89,8 @@ export function answerBanks(curated: DataModule[]): DataModule {
     games_minecraft: { qid: 'Q49740' },
     games_scrabble: { qid: 'Q170436' },
     games_chess: { qid: 'Q718' },
+    marie_curie: { qid: 'Q7186', tags: ['physicist', 'chemist', 'woman'] },
+    pop_beyonce: { qid: 'Q36153', type: 'person', tags: ['musician', 'woman'] },
     games_pac_man: { qid: 'Q173626', preferredAliases: ['Pac-Man'] },
     games_tetris: { qid: 'Q71910', preferredAliases: ['Tetris'] },
     games_among_us: { qid: 'Q96417649' },
@@ -97,7 +100,8 @@ export function answerBanks(curated: DataModule[]): DataModule {
     sports_fenway_park: { qid: 'Q49136' },
     soccer_lionel_messi: { qid: 'Q615', preferredAliases: ['Messi'] },
     soccer_wembley_stadium: { qid: 'Q43279', name: 'Original Wembley Stadium', aliases: ['Wembley', 'Wembley Stadium', 'Wembley Stadium (1923)', 'Empire Stadium'] },
-    sports_soccer: { qid: 'Q2736' },
+    sports_american_football: { qid: 'Q41323' },
+    sports_soccer: { qid: 'Q2736', preferredAliases: ['Football', 'Soccer'] },
     sports_ice_hockey: { qid: 'Q41466' },
     sports_baseball: { qid: 'Q5369' },
     sports_basketball: { qid: 'Q5372' },
@@ -110,10 +114,11 @@ export function answerBanks(curated: DataModule[]): DataModule {
   const added: Entity[] = [];
   const edges: Edge[] = [];
 
-  function bank(id: string, name: string, noun: string, domain: Domain, type: EType, source: string, entries: Entry[], complete = true) {
+  function bank(id: string, name: string, noun: string, domain: Domain, type: EType, source: string, entries: Entry[], complete = true, plural?: string) {
     const hub = archive.get(id);
-    if (hub) Object.assign(hub, { complete, answerSource: source });
-    else added.push(...entities(domain, [[id, name, 'hub', 5, { noun, complete, answerSource: source }]]));
+    const category = hub ?? entities(domain, [[id, name, 'hub', 5, { noun }]])[0];
+    Object.assign(category, { complete, answerSource: source, plural });
+    if (!hub) added.push(category);
     for (const [label, aliases, knownId, qid] of entries) {
       const matching = [...archive.values()].filter((e) => e.type === type && key(e.name) === key(label));
       const member = knownId ? archive.get(knownId) : matching.length === 1 ? matching[0] : undefined;
@@ -139,6 +144,27 @@ export function answerBanks(curated: DataModule[]): DataModule {
   bank('pop_animated_oscar_winners', 'Animated Feature Oscar winners, 2002–2026', 'film that won the Oscar for Best Animated Feature from 2002 through 2026', 'pop', 'film', academy, animatedWinners);
   bank('games_chess_pieces_and_rules', 'Chess pieces and rules', 'chess piece or special move', 'games', 'concept', 'https://handbook.fide.com/chapter/E012023', []);
   bank('food_coffee_drinks', 'Coffee drinks', 'coffee drink', 'food', 'concept', 'https://www.ncausa.org/About-Coffee', coffee, false);
+
+  bank('lol_playable_champions', 'League of Legends champions', 'playable champion in League of Legends', 'lol', 'concept',
+    `https://ddragon.leagueoflegends.com/cdn/${champions.version}/data/en_US/champion.json`,
+    champions.names.map((name) => [name]), true, 'playable champions in League of Legends');
+
+  const primes = Array.from({ length: 98 }, (_, i) => i + 2).filter(
+    (n) => !Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).some((factor) => n % factor === 0),
+  );
+  bank('math_primes_under_100', 'Primes below 100', 'prime number below 100', 'math', 'concept',
+    'https://oeis.org/A000040', primes.map((n) => [String(n)]), true, 'prime numbers below 100');
+  bank('math_squares_under_200', 'Square numbers below 200', 'square number below 200', 'math', 'concept',
+    'https://oeis.org/A000290', Array.from({ length: 15 }, (_, n) => [String(n * n)]), true, 'square numbers below 200');
+
+  bank('weather_cloud_families', 'Cloud genera', 'cloud genus', 'weather', 'concept', 'https://cloudatlas.wmo.int/en/cloud-genera.html',
+    ['Cirrocumulus', 'Altocumulus', 'Altostratus', 'Stratocumulus'].map((name) => [name]), true, 'cloud genera');
+  bank('weather_measurements', 'Weather observations', 'quantity measured in a standard weather observation', 'weather', 'concept',
+    'https://www.noaa.gov/education/resource-collections/weather-atmosphere/weather-observations',
+    [['Temperature', 'Air temperature', 'weather_temperature'], ['Humidity', 'Relative humidity', 'weather_humidity'],
+      ['Rainfall', 'Precipitation', 'weather_rainfall'], ['Air pressure', 'Atmospheric pressure', 'weather_air_pressure'],
+      ['Wind speed', undefined, 'weather_wind_speed'], ['Wind direction', undefined, 'weather_wind_direction']],
+    false, 'quantities measured in a standard weather observation');
 
   return { entities: added, edges };
 }

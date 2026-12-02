@@ -68,7 +68,7 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                 <span>
                   <Pips count={multi ? 3 : 1} size={20} />
                   <strong id={`answers-${multi ? 'multi' : 'single'}`}>{multi ? 'Several' : 'One'}</strong>
-                  <small>{multi ? 'Name 3 footballers…' : 'Name a footballer'}</small>
+                  <small>{multi ? 'Up to 7 answers' : 'Name a footballer'}</small>
                 </span>
               </label>
             ))}
