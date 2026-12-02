@@ -257,7 +257,7 @@ shape:
 ## Deploying
 
 Pushing to `main` publishes the game to GitHub Pages through `.github/workflows/pages.yml`
-(tests, build, upload, deploy). In the repository settings, **Pages → Source** must be
+(build, upload, deploy; run `npm test` locally before pushing). In the repository settings, **Pages → Source** must be
 **GitHub Actions**. The site is served at `https://<user>.github.io/domino/`; the build uses
 a relative base (`base: './'`), so the same output works under any path.
 
