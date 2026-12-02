@@ -2,6 +2,7 @@ import type { Graph } from '../graph/build';
 import { getGraph } from '../graph/index';
 import type { Entity } from '../graph/schema';
 import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
+import { judge, type Verdict } from './matcher';
 import { key } from './normalize';
 import { canVerify, verifyOnline, type ExternalAnswer } from './verify';
 
@@ -30,7 +31,9 @@ export interface QuestionSource {
   entity(id: string): Entity | undefined;
   /** Can the active question be checked live against Wikidata? */
   canVerify(run: Run): boolean;
-  /** Ask Wikidata whether `input` answers the active question. Resolves null on no match or no network. */
+  /** What the archive alone says about `input`, without changing the run. */
+  peek(run: Run, input: string): Verdict['kind'];
+  /** Ask Wikidata whether `input` answers the active question. Cached; resolves null on no match or no network. */
   verify(run: Run, input: string): Promise<ExternalAnswer | null>;
   /** Credit an answer the live check confirmed. */
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult;
@@ -67,8 +70,24 @@ export class LocalGraphSource implements QuestionSource {
   canVerify(run: Run): boolean {
     return !!run.active && canVerify(this.g, run.active.picked.question);
   }
+  peek(run: Run, input: string): Verdict['kind'] {
+    return run.active ? judge(this.g, run.active.picked.question, input, new Set(run.used)).kind : 'empty';
+  }
+  /** Lookups are cached per question and answer text, so a check started while typing is ready on Enter. */
+  private checks = new Map<string, Promise<ExternalAnswer | null>>();
   verify(run: Run, input: string): Promise<ExternalAnswer | null> {
-    return run.active ? verifyOnline(this.g, run.active.picked.question, input) : Promise.resolve(null);
+    if (!run.active) return Promise.resolve(null);
+    const q = run.active.picked.question;
+    const k = `${q.id}|${key(input)}`;
+    let hit = this.checks.get(k);
+    if (!hit) {
+      hit = verifyOnline(this.g, q, input);
+      this.checks.set(k, hit);
+      // A failed lookup (offline, timeout) is not remembered: the next try may work.
+      void hit.then((r) => { if (!r) this.checks.delete(k); });
+      if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
+    }
+    return hit;
   }
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
     const g = this.g;

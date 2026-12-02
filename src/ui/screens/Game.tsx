@@ -51,7 +51,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
 
   // A fresh deadline for every question; the clock starts the moment it renders.
   const duration = roundSeconds(tier, active?.need) * 1000;
-  const deadline = useMemo(() => performance.now() + duration, [qid, duration]);
+  const baseDeadline = useMemo(() => performance.now() + duration, [qid, duration]);
+  // The clock is held while Wikidata is being asked, so a slow lookup never costs the player time.
+  const [held, setHeld] = useState({ qid, ms: 0 });
+  const heldMs = held.qid === qid ? held.ms : 0;
+  const deadline = baseDeadline + heldMs;
 
   // Environment follows the tier.
   useEffect(() => {
@@ -91,7 +95,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     breakChain(source.timeout(run, value));
   }, [collapsing, run, value, source, breakChain]);
 
-  const left = useCountdown({ deadline, running: !!active && !collapsing, onExpire });
+  const left = useCountdown({ deadline, running: !!active && !collapsing && !checking, onExpire });
 
   const reject = (msg: string) => {
     sound.reject();
@@ -149,23 +153,32 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     if (!active) return;
     setChecking(true);
     setFeedback(null);
+    const t0 = performance.now();
+    // Usually already answered: the lookup starts while the player is still typing.
     const ext = await source.verify(run, typed);
+    const waited = performance.now() - t0;
+    setHeld({ qid, ms: heldMs + waited });
     setChecking(false);
     if (breaking.current || ended.current) return;
-    const now = performance.now();
-    if (now >= deadline) {
-      onExpire();
-      return;
-    }
     if (!ext) {
       reject('Couldn’t verify that answer. Try another.');
       return;
     }
-    const res = source.acceptExternal(run, ext, typed, now - (deadline - duration));
+    const res = source.acceptExternal(run, ext, typed, performance.now() - (baseDeadline + heldMs + waited - duration));
     if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
     else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
     else reject('Couldn’t verify that answer. Try another.');
   };
+
+  // Start the Wikidata lookup while the player types: by Enter the answer is usually already in.
+  useEffect(() => {
+    const text = value.trim();
+    if (!active || collapsing || checking || text.length < 3 || !source.canVerify(run)) return;
+    const id = window.setTimeout(() => {
+      if (source.peek(run, text) === 'unverified') void source.verify(run, text);
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [value, active, collapsing, checking, run, source]);
 
   // Keyboard: Enter submits (or skips the collapse), Esc abandons the run.
   useEffect(() => {
@@ -271,7 +284,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       </header>
 
       {compact && !short && (
-        <div className="relative z-10" style={{ height: 'clamp(110px, 27%, 230px)', flex: 'none' }}>
+        <div className="relative z-10" style={{ height: 'clamp(150px, 33%, 300px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
       )}

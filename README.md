@@ -165,8 +165,10 @@ Validation is deterministic and conservative; it only ends a run when the archiv
 a label/alias search finds candidate items and one SPARQL query keeps those satisfying the
 question's own condition ("instance of video game", "country of citizenship: Brazil and
 occupation: footballer"). If one does, the answer is credited, labelled "Verified on
-Wikidata", and added to the run. Only the typed answer text is sent; offline, slow or
-no match all fall back to plain *unverified*. This is what closes the gaps in the bundled
+Wikidata", and added to the run. The lookup starts while you are still typing (after a short pause, for text the archive
+doesn't recognise), so by the time you press Enter the result is usually already in; results
+are cached, and the clock is held for any wait that remains. Only the typed answer text is
+sent; offline, slow or no match all fall back to plain *unverified*. This is what closes the gaps in the bundled
 snapshot: the snapshot covers the notable long tail, Wikidata covers the rest.
 
 Some subjects' lists are known to be partial, such as regional official languages

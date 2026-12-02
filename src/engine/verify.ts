@@ -90,7 +90,7 @@ export async function verifyOnline(
   const text = input.trim();
   if (!pattern || text.length < 2 || text.length > 80) return null;
   const f = opts.fetchFn ?? fetch;
-  const signal = AbortSignal.timeout(opts.timeoutMs ?? 5000);
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? 3500);
   try {
     const search = new URL(API);
     for (const [k, v] of Object.entries({

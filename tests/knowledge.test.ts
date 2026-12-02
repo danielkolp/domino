@@ -7,6 +7,7 @@ import { questionsFor } from '../src/engine/questions';
 import { mulberry32 } from '../src/engine/rng';
 import { canVerify, checkPattern, verifyOnline } from '../src/engine/verify';
 import { runTier } from '../src/config/difficulty';
+import { getSource } from '../src/engine/source';
 import { g, none } from './helpers';
 
 /** The "Name a …" question of a category hub, by hub id. */
@@ -347,5 +348,31 @@ describe('live verification against Wikidata', () => {
     expect(run.chain[0].verified).toBe('external');
     expect(run.chain[0].answer).toBe(id);
     g.entities.delete(id);
+  });
+});
+
+describe('live checks are prefetched and cached so Enter feels instant', () => {
+  it('asks Wikidata once per answer text, and peek never changes the run', async () => {
+    const source = getSource();
+    const run = source.start({ mode: 'free', seed: 'CACHE-1' });
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async (input: URL | RequestInfo) => {
+      calls++;
+      const url = String(input);
+      if (url.includes('wbsearchentities')) return new Response(JSON.stringify({ search: [{ id: 'Q9', label: 'Zzyzx Test' }] }));
+      return new Response(JSON.stringify({ results: { bindings: [{ x: { value: 'http://www.wikidata.org/entity/Q9' } }] } }));
+    }) as unknown as typeof fetch;
+    try {
+      if (!source.canVerify(run)) return; // this opening has no machine-checkable condition
+      expect(source.peek(run, 'zzyzx test')).toBe('unverified');
+      const first = await source.verify(run, 'zzyzx test');
+      const again = await source.verify(run, 'Zzyzx  Test');
+      expect(first?.qid).toBe('Q9');
+      expect(again).toBe(first);
+      expect(calls).toBe(2); // one search + one check, however often it is asked
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });

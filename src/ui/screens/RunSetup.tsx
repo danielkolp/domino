@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { DIFFICULTIES, runTier, type Difficulty } from '../../config/difficulty';
-import { isTopic, topicLabel } from '../../config/topics';
+import { topicLabel } from '../../config/topics';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
 import { Pips } from '../components/DominoTile';
+import { TopicPicker } from '../components/TopicPicker';
 
 const featured: Domain[] = ['lol', 'soccer', 'pop'];
 const otherTopics = DOMAINS.filter((topic) => !featured.includes(topic))
@@ -19,13 +20,12 @@ interface Props {
 
 export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const topicInput = useRef<HTMLSelectElement>(null);
   const difficulty = settings.difficulty ?? 'classic';
 
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    topicInput.current?.focus();
+    element.querySelector<HTMLElement>('.topic-button')?.focus();
     return () => element.close();
   }, []);
 
@@ -41,24 +41,16 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
           <h2 id="run-setup-title">Set up a run</h2>
           <button type="button" onClick={onClose}>Back <kbd>Esc</kbd></button>
         </header>
-        <label className="setup-label" htmlFor="run-topic">Topic</label>
-        <select
-          id="run-topic"
-          ref={topicInput}
-          value={settings.topic ?? ''}
-          onChange={(e) => {
-            const topic = e.currentTarget.value;
-            onSettings({ ...settings, topic: isTopic(topic) ? topic : undefined });
-          }}
-        >
-          <option value="">Mixed topics</option>
-          <optgroup label="Featured topics">
-            {featured.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
-          </optgroup>
-          <optgroup label="More topics">
-            {otherTopics.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
-          </optgroup>
-        </select>
+        <span className="setup-label" id="run-topic-label">Topic</span>
+        <TopicPicker
+          value={settings.topic}
+          labelledBy="run-topic-label"
+          groups={[
+            { label: 'Featured topics', topics: featured },
+            { label: 'More topics', topics: otherTopics },
+          ]}
+          onChange={(topic) => onSettings({ ...settings, topic })}
+        />
         <fieldset className="setup-difficulty">
           <legend className="setup-label">Answers per question</legend>
           <div className="difficulty-options">
