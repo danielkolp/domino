@@ -127,7 +127,8 @@ async function main() {
         if (!key(n)) continue;
         (labels.get(n) ?? labels.set(n, []).get(n)!).push(e);
       }
-      const values = [...labels.keys()].map((l) => `"${escape(l)}"@en`).join(' ');
+      // Names identical in every language live under Wikidata's shared "mul" label, not "en".
+      const values = [...labels.keys()].map((l) => `"${escape(l)}"@en "${escape(l)}"@mul`).join(' ');
       const rows = await sparql(`SELECT ?l ?item ?sl WHERE {
         VALUES ?l { ${values} }
         VALUES ?cls { ${classes.map((c) => `wd:${c}`).join(' ')} }

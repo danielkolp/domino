@@ -3,7 +3,7 @@ import { COMPANY_NOUNS, PERSON_NOUNS, TYPE_NOUNS } from '../graph/relations';
 import type { Entity, EType } from '../graph/schema';
 import { CLASSES } from '../knowledge/classes';
 import type { Question } from './questions';
-import { key } from './normalize';
+import { distance, tolerance, words } from './normalize';
 
 /**
  * Live verification against Wikidata, used only when the bundled archive can
@@ -76,6 +76,32 @@ export const WD_PROP: Record<string, string> = {
 
 export const LIVE_BUDGET_MS = 2000;
 const ITEM = /^Q[1-9]\d*$/;
+
+/**
+ * Does a search hit plausibly *name* what was typed? Wikidata's own labels have typos
+ * ("Billie Eillish") and aliases are often fuller ("Billie Eilish Pirate Baird O'Connell"),
+ * so besides an exact key we allow a whole-word prefix/suffix and a small edit distance.
+ * This is safe to be loose: the hit must still satisfy the question's SPARQL pattern.
+ */
+export function nameMatches(names: (string | undefined)[], text: string): boolean {
+  const tw = words(text);
+  const typed = tw.join('');
+  if (!typed) return false;
+  const tol = typed.length >= 5 ? tolerance(typed.length) : 0;
+  return names.some((raw) => {
+    const nw = raw ? words(raw) : [];
+    const n = nw.join('');
+    if (!n) return false;
+    if (n === typed) return true;
+    if (tw.length >= 2 && nw.length > tw.length) {
+      const head = nw.slice(0, tw.length).join('');
+      const tail = nw.slice(-tw.length).join('');
+      if (head === typed || tail === typed) return true;
+    }
+    return tol > 0 && Math.abs(n.length - typed.length) <= tol && distance(typed, n, tol) <= tol;
+  });
+}
+
 const ENDPOINT = 'https://query.wikidata.org/sparql';
 const API = 'https://www.wikidata.org/w/api.php';
 
@@ -93,7 +119,8 @@ function hubForNoun(g: Graph, noun: string): Entity | undefined {
 function hubConditions(hub: Entity | undefined): string[] {
   return (hub?.wd ?? []).map((c, i) => {
     // "Instance of" always follows subclasses: an action RPG is a video game.
-    const path = c.p === 'P279' && c.closure ? 'wdt:P279+' : c.closure || c.p === 'P31' ? `wdt:${c.p}/wdt:P279*` : `wdt:${c.p}`;
+    // Occupations follow subclasses too: a singer is a musician, a nuclear physicist a physicist.
+    const path = c.p === 'P279' && c.closure ? 'wdt:P279+' : c.closure || c.p === 'P31' || c.p === 'P106' ? `wdt:${c.p}/wdt:P279*` : `wdt:${c.p}`;
     if (c.v.length === 1) return `?x ${path} wd:${c.v[0]}`;
     return `?x ${path} ?c${i} . VALUES ?c${i} { ${c.v.map((v) => `wd:${v}`).join(' ')} }`;
   });
@@ -200,9 +227,8 @@ export async function verifyOnline(
     const result = await response.json() as {
       search?: { id: string; label?: string; description?: string; match?: { text?: string }; aliases?: string[] }[];
     };
-    const typed = key(text);
     const hits = new Map((result.search ?? [])
-      .filter((h) => ITEM.test(h.id) && [h.label, h.match?.text, ...(h.aliases ?? [])].some((name) => name && key(name) === typed))
+      .filter((h) => ITEM.test(h.id) && nameMatches([h.label, h.match?.text, ...(h.aliases ?? [])], text))
       .map((h) => [h.id, h]));
     if (!hits.size || signal.aborted) return null;
     const sparql = new URL(ENDPOINT);

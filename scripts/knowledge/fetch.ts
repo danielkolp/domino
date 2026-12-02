@@ -66,28 +66,31 @@ function fixCase(label: string): string {
     .join(' ');
 }
 
+/** en beats a regional English label beats "mul" (Wikidata's shared multilingual label). */
+const rankOf = (lg: string) => (lg === 'en' ? 0 : lg === 'mul' ? 2 : 1);
+
 async function labelsFor(ids: number[]): Promise<Map<number, { label: string; aliases: string[]; sl: number }>> {
-  const out = new Map<number, { label: string; aliases: string[]; sl: number }>();
+  const out = new Map<number, { label: string; aliases: string[]; sl: number; rank: number }>();
   for (const batch of chunk(ids, 400)) {
-    // Any English variant (en, en-gb, en-ca …): many items carry only a regional label.
+    // Any English variant (en, en-gb, en-ca …) or the shared "mul" label: Wikidata keeps a single
+    // "mul" label for names identical in every language, which is how Avatar, Pink Floyd, IKEA,
+    // Netflix and Iceland are stored, with no "en" label at all.
     const rows = await sparql(`SELECT ?item ?label (LANG(?label) AS ?lg) ?sl (GROUP_CONCAT(DISTINCT ?alt; separator="|") AS ?alts) WHERE {
       VALUES ?item { ${values(batch)} }
-      ?item rdfs:label ?label . FILTER(LANGMATCHES(LANG(?label), "en"))
+      ?item rdfs:label ?label . FILTER(LANGMATCHES(LANG(?label), "en") || LANG(?label) = "mul")
       OPTIONAL { ?item wikibase:sitelinks ?sl }
-      OPTIONAL { ?item skos:altLabel ?alt . FILTER(LANGMATCHES(LANG(?alt), "en")) }
+      OPTIONAL { ?item skos:altLabel ?alt . FILTER(LANGMATCHES(LANG(?alt), "en") || LANG(?alt) = "mul") }
     } GROUP BY ?item ?label ?lg ?sl`);
     for (const r of rows) {
       const id = num(v(r, 'item'));
-      const plain = v(r, 'lg') === 'en';
+      const rank = rankOf(v(r, 'lg'));
       const have = out.get(id);
-      if (have && (!plain || have.label)) {
-        // keep the plain "en" label when both exist
-        if (!plain) continue;
-      }
+      if (have && have.rank <= rank) continue;
       out.set(id, {
         label: fixCase(v(r, 'label')),
         sl: Number(v(r, 'sl')) || 0,
         aliases: v(r, 'alts') ? v(r, 'alts').split('|').filter(Boolean) : [],
+        rank,
       });
     }
   }
