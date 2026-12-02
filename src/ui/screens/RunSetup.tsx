@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DIFFICULTIES, runTier, type Difficulty } from '../../config/difficulty';
+import { DIFFICULTIES, type Difficulty } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
@@ -92,7 +92,7 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                 <span>
                   <Pips count={index + 1} size={20} />
                   <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
-                  <small id={`clock-${id}`}>{runTier(1, id).seconds}s to start</small>
+                  <small id={`clock-${id}`}>{DIFFICULTIES[id].blurb}</small>
                 </span>
               </label>
             ))}

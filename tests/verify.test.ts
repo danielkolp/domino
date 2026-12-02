@@ -7,16 +7,13 @@ describe('live check name matching', () => {
     expect(nameMatches(['Billie Eillish'], 'billie eilish')).toBe(true);
   });
 
-  it('accepts a fuller alias that starts with the typed name', () => {
-    expect(nameMatches(['Billie Eilish Pirate Baird O\'Connell'], 'Billie Eilish')).toBe(true);
-  });
-
   it('accepts exact and accent-insensitive names', () => {
     expect(nameMatches(['Wyatt Sanford'], 'wyatt sanford')).toBe(true);
     expect(nameMatches(['Beyoncé'], 'beyonce')).toBe(true);
   });
 
-  it('rejects unrelated names and very short typos', () => {
+  it('rejects partial names, unrelated names and very short typos', () => {
+    expect(nameMatches(['Game Number One'], 'Game Number')).toBe(false);
     expect(nameMatches(['Billie Eilish discography'], 'Billie Jean')).toBe(false);
     expect(nameMatches(['Cat'], 'cut')).toBe(false);
   });

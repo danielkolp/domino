@@ -279,8 +279,9 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const ti = ctx.tier.index;
   const avoid = ctx.avoidText ? key(ctx.avoidText) : '';
   const recentText = ctx.avoidText ? ` ${words(ctx.avoidText).join(' ')} ` : '';
-  const minAnswerFame = QUALITY.answerFame[Math.min(ti, 5)];
-  const minSubjectFame = QUALITY.subjectFame[Math.min(ti, 5)];
+  const shift = ctx.tier.fameShift ?? 0;
+  const minAnswerFame = Math.max(1, Math.min(4, QUALITY.answerFame[Math.min(ti, 5)] + shift));
+  const minSubjectFame = Math.max(1, Math.min(4, QUALITY.subjectFame[Math.min(ti, 5)] + shift));
   // An obscure subject is only acceptable when the question asks for something familiar.
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;

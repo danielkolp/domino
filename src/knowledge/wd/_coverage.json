@@ -3,56 +3,56 @@
   "minSl": 20,
   "limit": 13000,
   "candidates": 13000,
-  "kept": 12976,
+  "kept": 12992,
   "capped": true
  },
  "basketball_player": {
   "minSl": 16,
   "limit": 3500,
   "candidates": 2031,
-  "kept": 1911,
+  "kept": 2023,
   "capped": false
  },
  "baseball_player": {
   "minSl": 16,
   "limit": 3500,
   "candidates": 177,
-  "kept": 172,
+  "kept": 175,
   "capped": false
  },
  "ice_hockey_player": {
   "minSl": 16,
   "limit": 3000,
   "candidates": 1089,
-  "kept": 1087,
+  "kept": 1089,
   "capped": false
  },
  "american_football_player": {
   "minSl": 14,
   "limit": 3000,
   "candidates": 296,
-  "kept": 287,
+  "kept": 290,
   "capped": false
  },
  "rugby_player": {
   "minSl": 12,
   "limit": 1800,
   "candidates": 283,
-  "kept": 280,
+  "kept": 282,
   "capped": false
  },
  "cricketer": {
   "minSl": 12,
   "limit": 2200,
   "candidates": 758,
-  "kept": 746,
+  "kept": 755,
   "capped": false
  },
  "tennis_player": {
   "minSl": 16,
   "limit": 2400,
   "candidates": 1750,
-  "kept": 1741,
+  "kept": 1747,
   "capped": false
  },
  "golfer": {
@@ -66,298 +66,298 @@
   "minSl": 14,
   "limit": 1400,
   "candidates": 202,
-  "kept": 201,
+  "kept": 202,
   "capped": false
  },
  "boxer": {
   "minSl": 10,
   "limit": 2200,
   "candidates": 1953,
-  "kept": 1936,
+  "kept": 1940,
   "capped": false
  },
  "mma_fighter": {
   "minSl": 6,
   "limit": 900,
   "candidates": 166,
-  "kept": 158,
+  "kept": 160,
   "capped": false
  },
  "cyclist": {
   "minSl": 10,
   "limit": 2200,
   "candidates": 2200,
-  "kept": 2195,
+  "kept": 2199,
   "capped": true
  },
  "swimmer": {
   "minSl": 10,
   "limit": 2000,
   "candidates": 2000,
-  "kept": 1993,
+  "kept": 1996,
   "capped": true
  },
  "athlete": {
   "minSl": 14,
   "limit": 3400,
   "candidates": 3400,
-  "kept": 3385,
+  "kept": 3390,
   "capped": true
  },
  "wrestler": {
   "minSl": 12,
   "limit": 1000,
   "candidates": 817,
-  "kept": 808,
+  "kept": 810,
   "capped": false
  },
  "chess_player": {
   "minSl": 10,
   "limit": 1100,
   "candidates": 1100,
-  "kept": 1086,
+  "kept": 1089,
   "capped": true
  },
  "actor": {
   "minSl": 40,
   "limit": 9000,
   "candidates": 3553,
-  "kept": 3049,
+  "kept": 3130,
   "capped": false
  },
  "film_director": {
   "minSl": 28,
   "limit": 3500,
   "candidates": 2640,
-  "kept": 1473,
+  "kept": 1486,
   "capped": false
  },
  "singer": {
   "minSl": 40,
   "limit": 7000,
   "candidates": 1670,
-  "kept": 1227,
+  "kept": 1301,
   "capped": false
  },
  "rapper": {
   "minSl": 22,
   "limit": 1400,
   "candidates": 521,
-  "kept": 347,
+  "kept": 413,
   "capped": false
  },
  "guitarist": {
   "minSl": 22,
   "limit": 1200,
   "candidates": 1142,
-  "kept": 787,
+  "kept": 804,
   "capped": false
  },
  "musician": {
   "minSl": 45,
   "limit": 5000,
   "candidates": 1087,
-  "kept": 754,
+  "kept": 807,
   "capped": false
  },
  "composer": {
   "minSl": 30,
   "limit": 3000,
   "candidates": 2250,
-  "kept": 1134,
+  "kept": 1170,
   "capped": false
  },
  "comedian": {
   "minSl": 26,
   "limit": 2000,
   "candidates": 691,
-  "kept": 482,
+  "kept": 488,
   "capped": false
  },
  "model": {
   "minSl": 22,
   "limit": 2200,
   "candidates": 2160,
-  "kept": 2022,
+  "kept": 2058,
   "capped": false
  },
  "tv_presenter": {
   "minSl": 28,
   "limit": 1800,
   "candidates": 562,
-  "kept": 429,
+  "kept": 436,
   "capped": false
  },
  "screenwriter": {
   "minSl": 30,
   "limit": 1800,
   "candidates": 1800,
-  "kept": 904,
+  "kept": 914,
   "capped": true
  },
  "youtuber": {
   "minSl": 12,
   "limit": 500,
   "candidates": 454,
-  "kept": 410,
+  "kept": 420,
   "capped": false
  },
  "politician": {
   "minSl": 60,
   "limit": 6000,
   "candidates": 1568,
-  "kept": 1510,
+  "kept": 1539,
   "capped": false
  },
  "monarch": {
   "minSl": 35,
   "limit": 1400,
   "candidates": 590,
-  "kept": 588,
+  "kept": 589,
   "capped": false
  },
  "military_leader": {
   "minSl": 45,
   "limit": 2400,
   "candidates": 398,
-  "kept": 359,
+  "kept": 362,
   "capped": false
  },
  "scientist": {
   "minSl": 40,
   "limit": 2400,
   "candidates": 143,
-  "kept": 139,
+  "kept": 140,
   "capped": false
  },
  "inventor": {
   "minSl": 30,
   "limit": 1200,
   "candidates": 462,
-  "kept": 447,
+  "kept": 451,
   "capped": false
  },
  "astronaut": {
   "minSl": 20,
   "limit": 900,
   "candidates": 528,
-  "kept": 519,
+  "kept": 526,
   "capped": false
  },
  "painter": {
   "minSl": 40,
   "limit": 3000,
   "candidates": 693,
-  "kept": 509,
+  "kept": 521,
   "capped": false
  },
  "writer": {
   "minSl": 60,
   "limit": 6000,
   "candidates": 1997,
-  "kept": 1506,
+  "kept": 1533,
   "capped": false
  },
  "poet": {
   "minSl": 45,
   "limit": 2400,
   "candidates": 1214,
-  "kept": 1096,
+  "kept": 1110,
   "capped": false
  },
  "businessperson": {
   "minSl": 45,
   "limit": 2400,
   "candidates": 310,
-  "kept": 249,
+  "kept": 257,
   "capped": false
  },
  "fashion_designer": {
   "minSl": 22,
   "limit": 700,
   "candidates": 215,
-  "kept": 156,
+  "kept": 161,
   "capped": false
  },
  "photographer": {
   "minSl": 30,
   "limit": 900,
   "candidates": 458,
-  "kept": 270,
+  "kept": 274,
   "capped": false
  },
  "journalist": {
   "minSl": 40,
   "limit": 1400,
   "candidates": 1039,
-  "kept": 828,
+  "kept": 847,
   "capped": false
  },
  "philosopher": {
   "minSl": 40,
   "limit": 1600,
   "candidates": 1039,
-  "kept": 993,
+  "kept": 1007,
   "capped": false
  },
  "economist": {
   "minSl": 35,
   "limit": 900,
   "candidates": 640,
-  "kept": 611,
+  "kept": 624,
   "capped": false
  },
  "explorer": {
   "minSl": 28,
   "limit": 800,
   "candidates": 376,
-  "kept": 314,
+  "kept": 318,
   "capped": false
  },
  "architect": {
   "minSl": 30,
   "limit": 1000,
   "candidates": 341,
-  "kept": 300,
+  "kept": 302,
   "capped": false
  },
  "mathematician": {
   "minSl": 40,
   "limit": 1400,
   "candidates": 513,
-  "kept": 495,
+  "kept": 504,
   "capped": false
  },
  "physicist": {
   "minSl": 40,
   "limit": 1400,
   "candidates": 667,
-  "kept": 648,
+  "kept": 657,
   "capped": false
  },
  "chemist": {
   "minSl": 40,
   "limit": 1000,
   "candidates": 426,
-  "kept": 416,
+  "kept": 421,
   "capped": false
  },
  "biologist": {
   "minSl": 40,
   "limit": 900,
   "candidates": 138,
-  "kept": 131,
+  "kept": 135,
   "capped": false
  },
  "woman": {
   "derived": true,
-  "rows": 8990
+  "rows": 9095
  },
  "film": {
   "minSl": 28,
   "limit": 6000,
   "candidates": 5313,
-  "kept": 4257,
+  "kept": 5259,
   "capped": false,
   "matching": 5260
  },
@@ -365,7 +365,7 @@
   "minSl": 25,
   "limit": 3200,
   "candidates": 1117,
-  "kept": 1067,
+  "kept": 1071,
   "capped": false,
   "matching": 1071
  },
@@ -373,7 +373,7 @@
   "minSl": 10,
   "limit": 6500,
   "candidates": 5640,
-  "kept": 4991,
+  "kept": 5576,
   "capped": false,
   "matching": 5576
  },
@@ -381,7 +381,7 @@
   "minSl": 8,
   "limit": 400,
   "candidates": 400,
-  "kept": 313,
+  "kept": 400,
   "capped": true,
   "matching": 438
  },
@@ -389,7 +389,7 @@
   "minSl": 6,
   "limit": 600,
   "candidates": 331,
-  "kept": 295,
+  "kept": 300,
   "capped": false,
   "matching": 300
  },
@@ -397,7 +397,7 @@
   "minSl": 6,
   "limit": 300,
   "candidates": 187,
-  "kept": 159,
+  "kept": 161,
   "capped": false,
   "matching": 161
  },
@@ -405,7 +405,7 @@
   "minSl": 22,
   "limit": 3500,
   "candidates": 1276,
-  "kept": 1270,
+  "kept": 1273,
   "capped": false,
   "matching": 1273
  },
@@ -413,7 +413,7 @@
   "minSl": 20,
   "limit": 3500,
   "candidates": 682,
-  "kept": 680,
+  "kept": 682,
   "capped": false,
   "matching": 682
  },
@@ -421,7 +421,7 @@
   "minSl": 24,
   "limit": 3500,
   "candidates": 671,
-  "kept": 668,
+  "kept": 671,
   "capped": false,
   "matching": 671
  },
@@ -429,7 +429,7 @@
   "minSl": 30,
   "limit": 3000,
   "candidates": 1784,
-  "kept": 498,
+  "kept": 500,
   "capped": false,
   "matching": 500
  },
@@ -437,7 +437,7 @@
   "minSl": 28,
   "limit": 3500,
   "candidates": 750,
-  "kept": 743,
+  "kept": 750,
   "capped": false,
   "matching": 750
  },
@@ -453,7 +453,7 @@
   "minSl": 4,
   "limit": 500,
   "candidates": 500,
-  "kept": 472,
+  "kept": 477,
   "capped": true,
   "matching": 565
  },
@@ -461,7 +461,7 @@
   "minSl": 20,
   "limit": 4500,
   "candidates": 4500,
-  "kept": 2526,
+  "kept": 2591,
   "capped": true,
   "matching": 2600
  },
@@ -469,7 +469,7 @@
   "minSl": 22,
   "limit": 2600,
   "candidates": 1899,
-  "kept": 1898,
+  "kept": 1899,
   "capped": false,
   "matching": 1899
  },
@@ -477,7 +477,7 @@
   "minSl": 14,
   "limit": 2600,
   "candidates": 2600,
-  "kept": 2468,
+  "kept": 2473,
   "capped": true,
   "matching": 7228
  },
@@ -485,7 +485,7 @@
   "minSl": 34,
   "limit": 1500,
   "candidates": 690,
-  "kept": 455,
+  "kept": 456,
   "capped": false,
   "matching": 456
  },
@@ -493,7 +493,7 @@
   "minSl": 12,
   "limit": 700,
   "candidates": 700,
-  "kept": 678,
+  "kept": 700,
   "capped": true,
   "matching": 999
  },
@@ -501,7 +501,7 @@
   "minSl": 18,
   "limit": 450,
   "candidates": 347,
-  "kept": 314,
+  "kept": 316,
   "capped": false,
   "matching": 316
  },
@@ -509,7 +509,7 @@
   "minSl": 10,
   "limit": 1600,
   "candidates": 534,
-  "kept": 522,
+  "kept": 534,
   "capped": false,
   "matching": 534
  },
@@ -517,7 +517,7 @@
   "minSl": 15,
   "limit": 250,
   "candidates": 225,
-  "kept": 224,
+  "kept": 225,
   "capped": false,
   "matching": 225
  },
@@ -525,7 +525,7 @@
   "minSl": 10,
   "limit": 900,
   "candidates": 358,
-  "kept": 352,
+  "kept": 358,
   "capped": false,
   "matching": 358
  },
@@ -549,7 +549,7 @@
   "minSl": 10,
   "limit": 400,
   "candidates": 282,
-  "kept": 281,
+  "kept": 282,
   "capped": false,
   "matching": 282
  },
@@ -557,7 +557,7 @@
   "minSl": 10,
   "limit": 3200,
   "candidates": 3200,
-  "kept": 2634,
+  "kept": 2641,
   "capped": true,
   "matching": 3361
  },
@@ -565,7 +565,7 @@
   "minSl": 35,
   "limit": 1500,
   "candidates": 109,
-  "kept": 105,
+  "kept": 106,
   "capped": false,
   "matching": 106
  },
@@ -573,7 +573,7 @@
   "minSl": 20,
   "limit": 500,
   "candidates": 258,
-  "kept": 257,
+  "kept": 258,
   "capped": false,
   "matching": 258
  },
@@ -589,7 +589,7 @@
   "minSl": 12,
   "limit": 1500,
   "candidates": 907,
-  "kept": 807,
+  "kept": 808,
   "capped": false,
   "matching": 808
  },
@@ -613,7 +613,7 @@
   "minSl": 20,
   "limit": 1800,
   "candidates": 1511,
-  "kept": 1509,
+  "kept": 1511,
   "capped": false,
   "matching": 1511
  },
@@ -629,7 +629,7 @@
   "minSl": 10,
   "limit": 1600,
   "candidates": 1600,
-  "kept": 1596,
+  "kept": 1599,
   "capped": true,
   "matching": 1702
  },
@@ -645,7 +645,7 @@
   "minSl": 12,
   "limit": 3000,
   "candidates": 3000,
-  "kept": 2995,
+  "kept": 3000,
   "capped": true,
   "matching": 3428
  },
@@ -661,7 +661,7 @@
   "minSl": 14,
   "limit": 1800,
   "candidates": 1800,
-  "kept": 1798,
+  "kept": 1799,
   "capped": true,
   "matching": 1938
  },
@@ -669,7 +669,7 @@
   "minSl": 24,
   "limit": 1100,
   "candidates": 817,
-  "kept": 809,
+  "kept": 817,
   "capped": false,
   "matching": 817
  },
@@ -725,7 +725,7 @@
   "minSl": 6,
   "limit": 900,
   "candidates": 710,
-  "kept": 635,
+  "kept": 636,
   "capped": false,
   "matching": 637
  },
@@ -741,7 +741,7 @@
   "minSl": 8,
   "limit": 800,
   "candidates": 800,
-  "kept": 799,
+  "kept": 800,
   "capped": true,
   "matching": 1053
  },
@@ -749,7 +749,7 @@
   "minSl": 10,
   "limit": 1000,
   "candidates": 1000,
-  "kept": 997,
+  "kept": 998,
   "capped": true,
   "matching": 1194
  },
@@ -773,7 +773,7 @@
   "minSl": 4,
   "limit": 700,
   "candidates": 700,
-  "kept": 336,
+  "kept": 345,
   "capped": true,
   "matching": 649
  },
@@ -781,7 +781,7 @@
   "minSl": 15,
   "limit": 800,
   "candidates": 566,
-  "kept": 543,
+  "kept": 566,
   "capped": false,
   "matching": 566
  },
@@ -789,7 +789,7 @@
   "minSl": 8,
   "limit": 500,
   "candidates": 224,
-  "kept": 213,
+  "kept": 224,
   "capped": false,
   "matching": 224
  },
@@ -797,7 +797,7 @@
   "minSl": 14,
   "limit": 1300,
   "candidates": 1300,
-  "kept": 1280,
+  "kept": 1300,
   "capped": true,
   "matching": 2020
  },
@@ -805,7 +805,7 @@
   "minSl": 10,
   "limit": 900,
   "candidates": 900,
-  "kept": 893,
+  "kept": 900,
   "capped": true,
   "matching": 1294
  },
@@ -813,7 +813,7 @@
   "minSl": 20,
   "limit": 300,
   "candidates": 300,
-  "kept": 194,
+  "kept": 195,
   "capped": true,
   "matching": 485
  },
@@ -821,7 +821,7 @@
   "minSl": 12,
   "limit": 900,
   "candidates": 900,
-  "kept": 803,
+  "kept": 806,
   "capped": true,
   "matching": 1804
  },
@@ -845,7 +845,7 @@
   "minSl": 10,
   "limit": 700,
   "candidates": 700,
-  "kept": 683,
+  "kept": 700,
   "capped": true,
   "matching": 967
  },
@@ -853,7 +853,7 @@
   "minSl": 0,
   "limit": 150,
   "candidates": 96,
-  "kept": 91,
+  "kept": 93,
   "capped": false,
   "matching": 96
  },
@@ -909,7 +909,7 @@
   "minSl": 30,
   "limit": 2500,
   "candidates": 2500,
-  "kept": 113,
+  "kept": 118,
   "capped": true,
   "matching": 9504
  },
@@ -933,7 +933,7 @@
   "minSl": 24,
   "limit": 500,
   "candidates": 500,
-  "kept": 368,
+  "kept": 371,
   "capped": true,
   "matching": 4202
  },

@@ -80,8 +80,8 @@ const ITEM = /^Q[1-9]\d*$/;
 /**
  * Does a search hit plausibly *name* what was typed? Wikidata's own labels have typos
  * ("Billie Eillish") and aliases are often fuller ("Billie Eilish Pirate Baird O'Connell"),
- * so besides an exact key we allow a whole-word prefix/suffix and a small edit distance.
- * This is safe to be loose: the hit must still satisfy the question's SPARQL pattern.
+ * so besides an exact key we allow a small edit distance. A *partial* name ("Game Number" for
+ * "Game Number One") is deliberately not enough. The hit must also satisfy the question's pattern.
  */
 export function nameMatches(names: (string | undefined)[], text: string): boolean {
   const tw = words(text);
@@ -93,11 +93,6 @@ export function nameMatches(names: (string | undefined)[], text: string): boolea
     const n = nw.join('');
     if (!n) return false;
     if (n === typed) return true;
-    if (tw.length >= 2 && nw.length > tw.length) {
-      const head = nw.slice(0, tw.length).join('');
-      const tail = nw.slice(-tw.length).join('');
-      if (head === typed || tail === typed) return true;
-    }
     return tol > 0 && Math.abs(n.length - typed.length) <= tol && distance(typed, n, tol) <= tol;
   });
 }

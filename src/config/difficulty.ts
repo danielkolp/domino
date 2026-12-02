@@ -11,6 +11,8 @@ export interface Tier {
   to: number; // inclusive; Infinity for the last tier
   seconds: number;
   target: number;
+  /** Added to the quality floors of the selected difficulty (+ = only better-known answers). */
+  fameShift?: number;
 }
 
 export const TIERS: Tier[] = [
@@ -26,10 +28,17 @@ export function tierFor(questionNumber: number): Tier {
   return TIERS.find((t) => questionNumber >= t.from && questionNumber <= t.to) ?? TIERS[TIERS.length - 1];
 }
 
+/**
+ * Difficulty is about the *prompts*, never the clock: every profile gets the same time per
+ * tier. Relaxed asks broad, familiar prompts with plenty of answers ("Name a woman"); Expert
+ * asks narrower ones whose answers take real thought ("Name a Canadian boxer").
+ * `targetShift` moves the question-difficulty target; `fameShift` raises or lowers how famous
+ * the best-known answer must be before a prompt is asked at all.
+ */
 export const DIFFICULTIES = {
-  relaxed: { label: 'Relaxed', timeScale: 1.5, targetShift: -0.4 },
-  classic: { label: 'Classic', timeScale: 1, targetShift: 0 },
-  expert: { label: 'Expert', timeScale: 0.6, targetShift: 1.2 },
+  relaxed: { label: 'Relaxed', blurb: 'Broad, familiar prompts', targetShift: -1.0, fameShift: 1 },
+  classic: { label: 'Classic', blurb: 'A balanced mix', targetShift: 0, fameShift: 0 },
+  expert: { label: 'Expert', blurb: 'Narrow prompts that take thought', targetShift: 1.3, fameShift: -1 },
 } as const;
 
 export type Difficulty = keyof typeof DIFFICULTIES;
@@ -44,8 +53,8 @@ export function runTier(questionNumber: number, difficulty: Difficulty = 'classi
   const profile = DIFFICULTIES[difficulty];
   return {
     ...tier,
-    seconds: Math.round(tier.seconds * profile.timeScale),
     target: Math.max(1, Math.min(6, tier.target + profile.targetShift)),
+    fameShift: profile.fameShift,
   };
 }
 

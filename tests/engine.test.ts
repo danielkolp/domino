@@ -120,14 +120,15 @@ describe('run lifecycle', () => {
 });
 
 describe('run setup', () => {
-  it('changes opening time and question targets between profiles', () => {
+  it('changes the question targets, not the time, between profiles', () => {
     const play = (difficulty: Difficulty) => startRun(g, {
       mode: 'free', difficulty, seed: 'PROFILES', starters: FREE_STARTERS,
     }).active!;
     const relaxed = play('relaxed');
     const classic = play('classic');
     const expert = play('expert');
-    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([90, 60, 36]);
+    // Difficulty changes the prompts, not the clock.
+    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([60, 60, 60]);
     expect(relaxed.picked.difficulty).toBeLessThan(expert.picked.difficulty);
   });
 

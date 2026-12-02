@@ -34,8 +34,10 @@ can *prove* your answer wrong.
 Choose **Start run** to pick a topic, a difficulty and **One** or **Several** answers per
 question. In *Several* mode a question asks for a list ("Name 3 footballers.", "Name 4
 Brazilian footballers.", "Name 7 women."): every correct answer counts, in any order, and the
-clock grows with the number of answers. Relaxed, Classic and Expert start at 90, 60 and 36
-seconds respectively. The daily challenge uses the Classic clock.
+clock grows with the number of answers. Difficulty changes the *prompts*, not the clock:
+Relaxed asks broad, familiar prompts with many answers ("Name a woman."), Classic is a balanced
+mix, and Expert asks narrower prompts whose answers take thought ("Name a Canadian boxer.").
+All three use the same time per tier. The daily challenge uses Classic.
 
 ---
 
@@ -210,8 +212,9 @@ what the archive actually offers. With 60 runs of 60 questions:
 - measured difficulty rises from about 1.3 in tier I to about 2.4 in tier VI. The archive can
   ask harder questions, but the floors above deliberately stop it.
 
-Relaxed gives 50% more time and lowers the target. Expert gives 60% of Classic time and
-raises the target. In Several mode a question with N answers gets `1 + 0.55 × (N − 1)` times
+Difficulty never changes the clock. Relaxed lowers the question-difficulty target by 1.0 and
+requires better-known answers (+1 on the fame floors); Expert raises the target by 1.3 and
+allows less famous ones (−1). In Several mode a question with N answers gets `1 + 0.55 × (N − 1)` times
 the tier clock.
 
 ## Daily challenge
