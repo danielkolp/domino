@@ -166,6 +166,24 @@ export function autoAliases(name: string, kind?: string): string[] {
     if (t.length >= 3) add(`${t[0]} ${t[t.length - 1]}`);
     if (t.length !== toks.length && t.length >= 2) add(t.join(' '));
   }
+  // National teams: "Guatemala men's national association football team" is also
+  // "Guatemala national team", "Guatemala men's national team", "Guatemala soccer team" and "Guatemala".
+  const nat = /^(.+?)\s+(men['’]s\s+|women['’]s\s+)?national\s+((?:association football|football|soccer|basketball|baseball|softball|ice hockey|field hockey|rugby union|rugby league|rugby sevens|volleyball|beach volleyball|handball|water polo|cricket|futsal|beach soccer|lacrosse)\s+)?team$/i.exec(base);
+  if (nat && !/under-?\d|\bU-?\d{2}\b|olympic/i.test(base)) {
+    const [, country, genderRaw = '', sportRaw = ''] = nat;
+    const gender = genderRaw.trim();
+    const sport = sportRaw.trim();
+    const sports = /football|soccer/i.test(sport) ? ['football', 'soccer', 'association football'] : sport ? [sport] : [''];
+    for (const g of ['', gender]) {
+      add(`${country} ${g ? `${g} ` : ''}national team`);
+      for (const sp of sports) {
+        add(`${country} ${g ? `${g} ` : ''}national ${sp ? `${sp} ` : ''}team`);
+        if (!g && sp) add(`${country} ${sp} team`);
+      }
+    }
+    // The bare country name stands for the men's / unqualified side only.
+    if (!/^women/i.test(gender)) add(country);
+  }
   // Initialisms of titles and names: "Grand Theft Auto V" → "GTA V", "League of Legends" → "LoL".
   if (kind !== 'person') {
     const sig = base.split(/[\s-]+/).filter((w) => /\p{L}/u.test(w) && !/^(of|the|and|a|an|in|on|for|to)$/i.test(w));

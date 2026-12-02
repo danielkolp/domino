@@ -585,8 +585,6 @@
   inset: 0;
   z-index: 80;
   background: rgba(13, 13, 12, 0.985);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   color: var(--ink);
   overflow-y: auto;
 }
@@ -746,7 +744,7 @@
   box-shadow: 0 24px 90px rgba(0, 0, 0, .68);
   color-scheme: dark;
 }
-.run-setup::backdrop { background: rgba(7, 7, 6, .78); backdrop-filter: blur(7px); }
+.run-setup::backdrop { background: rgba(7, 7, 6, .9); }
 .run-setup form { display: flex; flex-direction: column; }
 .run-setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
 .run-setup-head h2 { margin: 0; font-size: clamp(30px, 6vw, 46px); font-weight: 850; line-height: .9; letter-spacing: -.06em; text-transform: uppercase; }
@@ -824,3 +822,7 @@
 .topic-check { margin-left: auto; font-size: 15px; }
 @media (max-height: 560px) { .topic-list { max-height: 34vh; } }
 .run-setup .setup-difficulty { margin-top: 6px; }
+
+/* Scrolling lists stay on the compositor: no layout or paint outside their own box. */
+.topic-list { contain: content; will-change: scroll-position; transform: translateZ(0); }
+.topic-option { contain: layout paint; }

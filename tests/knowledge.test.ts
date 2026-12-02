@@ -75,6 +75,17 @@ describe('category coverage: every reasonable answer is accepted', () => {
   });
 });
 
+describe('national teams are accepted however people name them', () => {
+  it('Guatemala men\'s national team = Guatemala national football team', () => {
+    const team = [...g.entities.values()].find((e) => e.type === 'team' && /^Guatemala men.s national (association )?football team$/.test(e.name));
+    expect(team, 'the team exists').toBeTruthy();
+    const player = (g.in.get(team!.id) ?? []).find((e) => e.rel === 'plays_for')!.s;
+    const q = questionsFor(g, player).find((x) => x.rel === 'plays_for' && x.dir === 'fwd')!;
+    for (const a of ['guatemala mens national team', "Guatemala men's national team", 'Guatemala national football team', 'Guatemala national team', 'Guatemala soccer team', 'Guatemala'])
+      expect(judge(g, q, a, none).kind, a).toBe('accept');
+  });
+});
+
 describe('type questions list types, not models', () => {
   it('"Name a type of road vehicle" accepts car, truck, bus and no car model is an answer', () => {
     const q = hubQ('lex_road_vehicle');

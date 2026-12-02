@@ -148,7 +148,7 @@ export function TopicPicker({ value, groups, onChange, labelledBy }: Props) {
                     aria-selected={i === selected}
                     className="topic-option"
                     data-active={i === active}
-                    onPointerEnter={() => setActive(i)}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
                     onClick={() => choose(i)}
                   >
                     <i className="topic-dot" style={{ background: o.color ?? 'var(--accent)' }} aria-hidden />

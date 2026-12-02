@@ -188,3 +188,9 @@ button {
     transition: none;
   }
 }
+
+/* The grain is a full-screen blended layer: on phones, or whenever a dialog is open, keep it still and cheap. */
+@media (pointer: coarse), (max-width: 767px) {
+  .grain { inset: 0; mix-blend-mode: normal; animation: none; opacity: calc(var(--grain) * 0.45); }
+}
+body:has(dialog[open]) .grain { animation: none; mix-blend-mode: normal; }
