@@ -51,6 +51,11 @@ const ADJACENT: [string, string][] = [
   ['award', 'actor'], ['award', 'film'], ['award', 'scientist'], ['chess_player', 'board_game'], ['explorer', 'island'], ['explorer', 'ship'],
 ];
 
+const conventionalNames: Record<string, string[]> = {
+  Q179687: ['Cross country'],
+  Q28967995: ['Haaland'],
+};
+
 function fameBands(n: number, i: number): number {
   const p = i / Math.max(1, n);
   return p < 0.06 ? 5 : p < 0.2 ? 4 : p < 0.45 ? 3 : p < 0.75 ? 2 : 1;
@@ -66,7 +71,7 @@ const MERGED_HUBS: Record<string, string | null> = {
   sports_sports_venues: 'kg_sports_venue', soccer_football_grounds: 'kg_sports_venue',
   sports_winter_sports: 'kg_sport', sports_court_and_field_sports: 'kg_sport', sports_individual_sports: 'kg_sport',
   games_video_games: 'kg_video_game', games_card_games: 'kg_card_game', games_classic_board_games: 'kg_board_game',
-  food_dishes_around_the_world: 'kg_dish', food_bread_and_pastries: 'lex_bread', food_coffee_drinks: 'kg_drink',
+  food_dishes_around_the_world: 'kg_dish', food_bread_and_pastries: 'lex_bread',
   soccer_football_greats: 'kg_footballer', pop_blockbuster_films: 'kg_film', pop_animated_films: 'kg_film',
   pop_television_favorites: 'kg_tv_series', pop_pop_music_artists: 'kg_band',
   mammals: 'lex_mammal', birds: 'lex_bird', reptiles: 'lex_reptile', weather_storms_and_precipitation: 'lex_weather',
@@ -74,6 +79,9 @@ const MERGED_HUBS: Record<string, string | null> = {
 };
 
 function parseChecks(where: string): Entity['wd'] {
+  // The compact format represents property tests only. Keep more complex
+  // category conditions offline rather than verifying an easier question.
+  if (/\b(?:UNION|OPTIONAL|MINUS|FILTER\s+NOT|BIND)\b/i.test(where)) return undefined;
   const out: NonNullable<Entity['wd']> = [];
   const values = /VALUES \?c \{([^}]*)\}\s*\?item wdt:(P\d+)(\/wdt:P279\*)? \?c/.exec(where);
   if (values) return [{ p: values[2], v: [...values[1].matchAll(/wd:(Q\d+)/g)].map((m) => m[1]), closure: !!values[3] }];
@@ -190,6 +198,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
       r[1] = cleanLabel(r[1]);
       // Names that reduce to nothing typeable (symbols, other scripts) cannot be answers.
       if (!key(r[1])) continue;
+      if (spec.id === 'sport' && / at the \d{4} (?:summer|winter) olympics\b/i.test(r[1])) continue;
       const qid = `Q${r[0]}`;
       const fame = fameBands(rows.length, rank.get(r[0])!);
       let e = byQid.get(qid);
@@ -210,10 +219,14 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
           .filter((c) => spec.etype !== 'person' || nearDomain(c.domain, spec.domain));
         // A person or work sharing a name with a curated one is the same thing only when the
         // curated entity has no Wikidata id of its own to contradict it.
-        if (cands.length >= 1) e = cands[0];
+        const exact = [...new Set(cands.filter((c) => key(c.name) === key(r[1])))];
+        const unique = [...new Set(cands)];
+        if (exact.length === 1) e = exact[0];
+        else if (unique.length === 1) e = unique[0];
       }
       if (e) {
         e.qid ??= qid;
+        e.preferredAliases ??= conventionalNames[qid];
         e.fame = Math.max(e.fame, fame);
         if (spec.group && spec.noun) (e.kinds ??= []).includes(spec.noun) || e.kinds.push(spec.noun);
         const tag = spec.tag;
@@ -226,6 +239,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
         const ne = addEntity({
           id: freshId(qid), name: r[1], type: spec.etype, domain: spec.domain, fame, aliases,
           tags: spec.tag ? [spec.tag] : [], qid, kinds: spec.group ? [spec.noun] : undefined,
+          preferredAliases: conventionalNames[qid],
         });
         idOf.set(r[0], ne.id);
       }
@@ -318,6 +332,11 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     if (!old.tags.includes('merged')) old.tags.push('merged');
     if (!newId || !hubs.has(newId)) continue;
     for (const e of oldEdges) if (e.rel === 'member_of' && e.o === oldId) addEdge(e.s, 'member_of', newId, hubs.get(newId)!.domain);
+  }
+
+  // Keep the coffee-specific clue as well as supplying its drinks to the broad bank.
+  for (const e of oldEdges) {
+    if (e.rel === 'member_of' && e.o === 'food_coffee_drinks') addEdge(e.s, 'member_of', 'kg_drink', 'food');
   }
 
   /* ---------- topical adjacency between hubs ---------- */

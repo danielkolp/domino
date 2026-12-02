@@ -1,6 +1,6 @@
 import { SELECTOR, nearDomain, runTier, type Difficulty, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
-import type { Domain } from '../graph/schema';
+import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
 import { explain, questionsFor, type Question } from './questions';
@@ -192,7 +192,7 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number)
   }
 
   const rng = transitionRng(run, 'pivot');
-  const fromDomain = g.entities.get(from)!.domain;
+  const fromDomain = g.entities.get(from)?.domain ?? run.chain.at(-1)?.domain ?? 'pop';
   const near = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
   const facts = shuffle(rng, factNeighbours(g, from));
   const hubs = shuffle(rng, hubPivots(g, from));
@@ -334,7 +334,7 @@ export function submit(g: Graph, run: Run, input: string, ms: number): SubmitRes
 }
 
 /** Credit `id` as the player's answer to the active question (also used for live-verified answers). */
-export function accept(g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow): SubmitResult {
+export function accept(g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow, external?: Entity): SubmitResult {
   const a = run.active!;
   const verdict: Verdict = { kind: 'accept', id, how };
   const link: Link = {
@@ -347,7 +347,7 @@ export function accept(g: Graph, run: Run, id: string, typed: string, ms: number
     typed,
     ms,
     tier: a.tier.index,
-    domain: g.entities.get(id)!.domain,
+    domain: (g.entities.get(id) ?? external)!.domain,
     difficulty: a.picked.difficulty,
     ...(how === 'fuzzy' && { spellingCorrected: true }),
     ...(how === 'external' && { verified: 'external' as const }),

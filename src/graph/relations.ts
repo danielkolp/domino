@@ -667,8 +667,8 @@ export const RELATIONS: RelationDef[] = [
   R({
     id: 'archive_fact',
     label: 'CONNECTION',
-    subj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album'],
-    obj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
+    subj: ['concept', 'team', 'dish', 'game', 'sport', 'venue', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album'],
+    obj: ['concept', 'team', 'dish', 'game', 'sport', 'venue', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
     explain: (s, o) => `${cap(nm(s))} connects to ${nm(o)}.`,
   }),
   R({

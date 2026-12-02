@@ -34,7 +34,7 @@ export interface QuestionSource {
   /** What the archive alone says about `input`, without changing the run. */
   peek(run: Run, input: string): Verdict['kind'];
   /** Ask Wikidata whether `input` answers the active question. Cached; resolves null on no match or no network. */
-  verify(run: Run, input: string): Promise<ExternalAnswer | null>;
+  verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null>;
   /** Credit an answer the live check confirmed. */
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult;
   /** Warm caches for upcoming questions. A no-op locally. */
@@ -44,6 +44,7 @@ export interface QuestionSource {
 export class LocalGraphSource implements QuestionSource {
   readonly kind = 'local' as const;
   private g: Graph;
+  private external = new Map<string, Entity>();
   readonly stats: QuestionSource['stats'];
 
   constructor(graph = getGraph()) {
@@ -65,51 +66,43 @@ export class LocalGraphSource implements QuestionSource {
     return timeout(this.g, run, typed);
   }
   entity(id: string): Entity | undefined {
-    return this.g.entities.get(id);
+    return this.g.entities.get(id) ?? this.external.get(id);
   }
   canVerify(run: Run): boolean {
-    return !!run.active && canVerify(this.g, run.active.picked.question);
+    return run.mode === 'free' && !!run.active && canVerify(this.g, run.active.picked.question);
   }
   peek(run: Run, input: string): Verdict['kind'] {
     return run.active ? judge(this.g, run.active.picked.question, input, new Set(run.used)).kind : 'empty';
   }
-  /** Lookups are cached per question and answer text, so a check started while typing is ready on Enter. */
-  private checks = new Map<string, Promise<ExternalAnswer | null>>();
-  verify(run: Run, input: string): Promise<ExternalAnswer | null> {
-    if (!run.active) return Promise.resolve(null);
+  private checks = new Map<string, ExternalAnswer>();
+
+  async verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null> {
+    if (!run.active || !this.canVerify(run) || signal?.aborted) return null;
     const q = run.active.picked.question;
     const k = `${q.id}|${key(input)}`;
-    let hit = this.checks.get(k);
-    if (!hit) {
-      hit = verifyOnline(this.g, q, input);
-      this.checks.set(k, hit);
-      // A failed lookup (offline, timeout) is not remembered: the next try may work.
-      void hit.then((r) => { if (!r) this.checks.delete(k); });
-      if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
-    }
-    return hit;
+    const cached = this.checks.get(k);
+    if (cached) return cached;
+    const verified = await verifyOnline(this.g, q, input, { signal, timeoutMs: budget });
+    if (!verified || signal?.aborted) return null;
+    this.checks.set(k, verified);
+    if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
+    return verified;
   }
+
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
-    const g = this.g;
-    const q = run.active!.picked.question;
-    let id = this.byQid(ext.qid);
-    if (!id) {
-      id = `ext_${ext.qid}`;
-      const subject = g.entities.get(q.subject);
-      const e: Entity = {
-        id, name: ext.label, type: q.answerTypes[0] ?? 'concept', domain: q.domain ?? subject?.domain ?? 'pop',
-        fame: 3, aliases: [], tags: [], qid: ext.qid,
-      };
-      g.entities.set(id, e);
-      const k = key(ext.label);
-      if (k) {
-        g.alias.set(k, [...(g.alias.get(k) ?? []), id]);
-        g.keys.set(id, [k]);
-      }
-      this.qids?.set(ext.qid, id);
-    }
+    if (!run.active || run.mode !== 'free') return { run, verdict: { kind: 'unverified' } };
+    const q = run.active.picked.question;
+    const id = this.byQid(ext.qid) ?? `ext_${ext.qid}`;
     if (run.used.includes(id)) return { run, verdict: { kind: 'duplicate', id } };
-    return accept(g, run, id, typed, ms, 'external');
+    const subject = this.g.entities.get(q.subject);
+    const entity = this.entity(id) ?? {
+      id, name: ext.label, type: q.answerTypes[0] ?? 'concept',
+      domain: q.domain ?? subject?.domain ?? 'pop',
+      fame: 3, aliases: [], tags: [], qid: ext.qid,
+    };
+    const result = accept(this.g, run, id, typed, ms, 'external', entity);
+    if (!this.g.entities.has(id)) this.external.set(id, entity);
+    return result;
   }
   private qids?: Map<string, string>;
   private byQid(qid: string): string | undefined {

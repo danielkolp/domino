@@ -65,6 +65,48 @@ describe('judge', () => {
     expect(judge(g, q(id), answer, none).kind).toBe('accept');
   });
 
+  it.each([
+    ['soccer_la_liga_2026', 20],
+    ['soccer_premier_league_2026', 20],
+    ['lol_worlds_champions', 11],
+    ['lol_worlds_finalists', 20],
+    ['pop_animated_oscar_winners', 25],
+    ['games_chess_pieces_and_rules', 9],
+  ])('serves the full reviewed set for %s', (hub, count) => {
+    const question = q(`${hub}|member_of|inv`);
+    expect(question.closed).toBe(true);
+    expect(question.answerSource).toMatch(/^https:\/\//);
+    expect(question.answers).toHaveLength(count);
+    for (const id of question.answers) expect(judge(g, question, g.entities.get(id)!.name, none)).toMatchObject({ kind: 'accept', id });
+  });
+
+  it('credits Barcelona aliases and a clear typo as one club, scoped to the clue', () => {
+    const league = q('soccer_la_liga_2026|member_of|inv');
+    for (const name of ['Barcelona', 'Barça', 'FCB', 'F.C. Barcelona', 'Fútbol Club Barcelona']) {
+      expect(judge(g, league, name, none)).toEqual({ kind: 'accept', id: 'soccer_fc_barcelona', how: 'exact' });
+    }
+    expect(judge(g, league, 'Barcelna', none)).toEqual({ kind: 'accept', id: 'soccer_fc_barcelona', how: 'fuzzy' });
+    expect(judge(g, league, 'Barça', new Set(['soccer_fc_barcelona']))).toEqual({ kind: 'duplicate', id: 'soccer_fc_barcelona' });
+    expect(judge(g, league, 'Barcelona Atlètic', none).kind).not.toBe('accept');
+  });
+
+  it('asks for a qualifier without choosing a different club after one was used', () => {
+    const league = q('soccer_premier_league_2026|member_of|inv');
+    expect(judge(g, league, 'Manchester', none)).toEqual({ kind: 'ambiguous' });
+    expect(judge(g, league, 'Manchester', new Set(['soccer_manchester_united']))).toEqual({ kind: 'ambiguous' });
+    expect(judge(g, league, 'Man Utd', none)).toMatchObject({ kind: 'accept', id: 'soccer_manchester_united' });
+    expect(judge(g, league, 'MCFC', none)).toMatchObject({ kind: 'accept', id: 'soccer_bank_manchestercity' });
+  });
+
+  it('credits common coffee drinks under alternate names and treats the list as open', () => {
+    const coffee = q('food_coffee_drinks|member_of|inv');
+    expect(coffee.closed).toBe(false);
+    for (const name of ['Latte', 'flat white', 'frappe', 'Cafe au lait', 'cafe con leche', 'iced coffee', 'Dalgona coffee']) {
+      expect(judge(g, coffee, name, none).kind).toBe('accept');
+    }
+    expect(judge(g, coffee, 'Borgward', none).kind).toBe('unverified');
+  });
+
   it('credits short transpositions and ambiguous place names when the clue resolves them', () => {
     expect(judge(g, q('games_chess_pieces_and_rules|member_of|inv'), 'pwan', none)).toEqual({
       kind: 'accept', how: 'fuzzy', id: 'games_pawn',
@@ -95,8 +137,9 @@ describe('judge', () => {
     }
   });
 
-  it('accepts a unique surname inside the answer set', () => {
-    expect(judge(g, founded, 'Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche', how: 'surname' });
+  it('accepts unique surnames and asks for clarification when founders share one', () => {
+    expect(judge(g, { ...founded, answers: ['ferdinand_porsche'] }, 'Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche', how: 'surname' });
+    expect(judge(g, founded, 'Porsche', none)).toEqual({ kind: 'ambiguous' });
   });
 
   it('accepts diacritic-free and lightly misspelled answers', () => {
@@ -112,8 +155,8 @@ describe('judge', () => {
     const germanCars = q('germany|hq_country|inv|automaker');
     // Ford is recorded as an American company → provably not German.
     expect(judge(g, germanCars, 'Ford', none)).toMatchObject({ kind: 'wrong', id: 'ford' });
-    // Wrong category entirely.
-    expect(judge(g, germanCars, 'Berlin', none)).toMatchObject({ kind: 'wrong' });
+    // The city's existence does not disprove a manufacturer with the same name.
+    expect(judge(g, germanCars, 'Berlin', none)).toEqual({ kind: 'unverified' });
     // Closed set: Germany's capital.
     expect(judge(g, q('germany|capital|fwd'), 'Munich', none)).toMatchObject({ kind: 'wrong', id: 'munich' });
   });

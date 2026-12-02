@@ -119,6 +119,22 @@ function mentions(g: Graph, q: Question, id: string): boolean {
   return k.length >= 4 && tk.includes(k);
 }
 
+const sharedNames = new WeakMap<Question, Set<string>>();
+
+function ambiguousNames(g: Graph, q: Question): Set<string> {
+  const cached = sharedNames.get(q);
+  if (cached) return cached;
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const id of q.answers) {
+    const name = key(g.entities.get(id)!.name);
+    if (seen.has(name)) shared.add(name);
+    seen.add(name);
+  }
+  sharedNames.set(q, shared);
+  return shared;
+}
+
 function availableAnswers(
   g: Graph,
   q: Question,
@@ -135,7 +151,9 @@ function availableAnswers(
   // The generated "Name …" templates explicitly ask for an example. With a
   // direct clue such as "Who founded X?", don't demand a less obvious answer
   // after taking away one of the answers that the wording points to.
-  return open.length < q.answers.length && !q.text.startsWith('Name ') ? [] : open;
+  if (open.length < q.answers.length && !q.text.startsWith('Name ')) return [];
+  const shared = ambiguousNames(g, q);
+  return shared.size ? open.filter((id) => !shared.has(key(g.entities.get(id)!.name))) : open;
 }
 
 /** Does `node` have at least one question with an answer outside `used`? */
@@ -240,7 +258,8 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const res: Picked[] = [];
   const usedPlus = new Set(ctx.used);
   usedPlus.add(node);
-  const subject = g.entities.get(node)!;
+  const subject = g.entities.get(node);
+  if (!subject) return res;
   const ti = ctx.tier.index;
   const avoid = ctx.avoidText ? key(ctx.avoidText) : '';
   const minAnswerFame = QUALITY.answerFame[Math.min(ti, 5)];

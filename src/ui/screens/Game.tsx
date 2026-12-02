@@ -5,6 +5,8 @@ import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficult
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import { roundSeconds, type Run } from '../../engine/game';
+import { key } from '../../engine/normalize';
+import { LIVE_BUDGET_MS } from '../../engine/verify';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import type { StageEvents } from '../three/ChainStage';
@@ -35,6 +37,8 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const [collapsing, setCollapsing] = useState(false);
   const [impact, setImpact] = useState(0);
   const [checking, setChecking] = useState(false);
+  const lookup = useRef<AbortController | null>(null);
+  const attempts = useRef({ qid: '', keys: new Set<string>() });
   const input = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
   const breaking = useRef(false);
@@ -63,6 +67,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     if (!breaking.current) sound.setTension(tension);
   }, [tier.index, tension]);
   useEffect(() => () => {
+    lookup.current?.abort();
     sound.stopTension();
     window.clearTimeout(finishTimer.current);
   }, []);
@@ -91,7 +96,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   );
 
   const onExpire = useCallback(() => {
-    if (collapsing || !run.active) return;
+    if (collapsing || !run.active || lookup.current) return;
     breakChain(source.timeout(run, value));
   }, [collapsing, run, value, source, breakChain]);
 
@@ -104,7 +109,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   };
 
   const submitAnswer = () => {
-    if (!active || breaking.current || ended.current || checking) return;
+    if (!active || breaking.current || ended.current || lookup.current) return;
     const now = performance.now();
     if (now >= deadline) {
       onExpire();
@@ -129,8 +134,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
       case 'unverified':
-        if (source.canVerify(run)) void checkOnline(value);
+        if (source.canVerify(run)) void checkOnline(value, ms);
         else reject('Couldn’t verify that answer. Try another.');
+        break;
+      case 'ambiguous':
+        reject('That name fits more than one answer. Be more specific.');
         break;
       case 'empty':
         reject('Type an answer first.');
@@ -148,37 +156,36 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     if (next.over) finish(next); // archive exhausted: a win of sorts
   };
 
-  /** The archive can't settle it: ask Wikidata. The clock keeps running. */
-  const checkOnline = async (typed: string) => {
+  const checkOnline = async (typed: string, ms: number) => {
     if (!active) return;
+    const budget = LIVE_BUDGET_MS - heldMs;
+    if (attempts.current.qid !== qid) attempts.current = { qid, keys: new Set() };
+    const normalized = key(typed);
+    if (budget < 1 || attempts.current.keys.has(normalized)) {
+      reject('Couldn’t verify that answer. Try another.');
+      return;
+    }
+    const controller = new AbortController();
+    lookup.current = controller;
+    attempts.current.keys.add(normalized);
     setChecking(true);
     setFeedback(null);
-    const t0 = performance.now();
-    // Usually already answered: the lookup starts while the player is still typing.
-    const ext = await source.verify(run, typed);
-    const waited = performance.now() - t0;
-    setHeld({ qid, ms: heldMs + waited });
+    const started = performance.now();
+    const ext = await source.verify(run, typed, controller.signal, budget).catch(() => null);
+    if (lookup.current !== controller || controller.signal.aborted) return;
+    lookup.current = null;
+    setHeld({ qid, ms: heldMs + Math.min(budget, performance.now() - started) });
     setChecking(false);
     if (breaking.current || ended.current) return;
     if (!ext) {
       reject('Couldn’t verify that answer. Try another.');
       return;
     }
-    const res = source.acceptExternal(run, ext, typed, performance.now() - (baseDeadline + heldMs + waited - duration));
+    const res = source.acceptExternal(run, ext, typed, ms);
     if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
     else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
     else reject('Couldn’t verify that answer. Try another.');
   };
-
-  // Start the Wikidata lookup while the player types: by Enter the answer is usually already in.
-  useEffect(() => {
-    const text = value.trim();
-    if (!active || collapsing || checking || text.length < 3 || !source.canVerify(run)) return;
-    const id = window.setTimeout(() => {
-      if (source.peek(run, text) === 'unverified') void source.verify(run, text);
-    }, 350);
-    return () => window.clearTimeout(id);
-  }, [value, active, collapsing, checking, run, source]);
 
   // Keyboard: Enter submits (or skips the collapse), Esc abandons the run.
   useEffect(() => {
@@ -419,7 +426,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
             <div className="mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
               <p id="feedback" className="micro" role="status" style={{ color: feedback ? 'var(--signal)' : 'var(--muted)' }}>
                 {checking
-                  ? 'Checking Wikidata…'
+                  ? 'Checking answer…'
                   : collapsing
                   ? run.over?.reason === 'timeout'
                     ? 'Time’s up.'

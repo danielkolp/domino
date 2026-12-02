@@ -21,6 +21,19 @@ Riot Games official Worlds brackets for 2025 and 2026.
 https://lolesports.com/en-US/tournament/113475452383887518/stage/113475493521227939
 https://lolesports.com/en-US/tournament/115660540725177488/stage/115660540725570707
 
+Worlds finalists and champions, 2011–2026, cross-checked against tournament history.
+https://www.strafe.com/articles/read/league-of-legends-worlds-winners-list/
+
+Official club lists for the 2026–27 La Liga and Premier League seasons.
+https://www.laliga.com/en-ES/laliga-easports/standing
+https://www.premierleague.com/en/news/4365156
+
+Academy Awards Database, Animated Feature winners at the 2002–2026 ceremonies.
+https://awardsdatabase.oscars.org/
+
+FIDE Laws of Chess, Articles 2 and 3 for the pieces and special moves.
+https://handbook.fide.com/chapter/E012023
+
 IUPAC's naming announcement for Moscovium and BnF's Camus bibliography.
 https://iupac.org/iupac-announces-the-names-of-the-elements-113-115-117-and-118/
 https://www.bnf.fr/sites/default/files/2019-07/biblio_albert_camus.pdf
@@ -44,3 +57,7 @@ Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/license
 Domino uses English IsA and Synonym relations to add members and aliases to
 those everyday categories. The derived lexicon (src/knowledge/lexicon.json) is
 shared under the same license.
+
+
+Live verification in Free Play sends an unresolved submitted guess to Wikidata
+when the clue has a verifiable condition. Daily uses the bundled archive.

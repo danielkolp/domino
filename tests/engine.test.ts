@@ -65,17 +65,14 @@ describe('run lifecycle', () => {
 
   it('a provably wrong answer ends the run', () => {
     let run = startRun(g, { mode: 'free', seed: 'WRONG', starters: STARTERS });
-    const q = run.active!.picked.question;
-    // Find an archive entity of the right type that the question can prove wrong.
-    const wrong = [...g.entities.values()].find(
-      (e) => !q.answers.includes(e.id) && judge(g, q, e.name, new Set(run.used)).kind === 'wrong',
-    );
-    expect(wrong).toBeTruthy();
-    const res = submit(g, run, wrong!.name, 1000);
+    const question = questionsFor(g, 'germany').find((q) => q.id === 'germany|capital|fwd')!;
+    const active = run.active!;
+    run = { ...run, active: { ...active, subject: 'germany', picked: { ...active.picked, question } }, used: ['germany'] };
+    const res = submit(g, run, 'Munich', 1000);
     run = res.run;
     expect(res.verdict.kind).toBe('wrong');
     expect(run.over?.reason).toBe('wrong');
-    expect(run.over?.typed).toBe(wrong!.name);
+    expect(run.over?.typed).toBe('Munich');
   });
 
   it('explains the recorded birthplace when it contradicts the submitted answer', () => {

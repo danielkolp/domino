@@ -41,9 +41,11 @@ describe('category coverage: every reasonable answer is accepted', () => {
     expect(judge(g, q, 'football', none).kind).toBe('accept');
   });
 
-  it('treats soccer and football as the same word', () => {
-    expect(key('soccer player')).toBe(key('football player'));
-    expect(key('Soccer')).toBe(key('football'));
+  it('keeps soccer distinct from other football codes', () => {
+    const q = hubQ('kg_sport');
+    const soccer = judge(g, q, 'Soccer', none);
+    expect(soccer).toMatchObject({ kind: 'accept', id: 'sports_soccer' });
+    expect(judge(g, q, 'Australian rules football', none)).toMatchObject({ kind: 'accept', id: 'wd_Q50776' });
   });
 
   it('folds accents and unusual letters people cannot type', () => {
@@ -341,6 +343,20 @@ describe('live verification against Wikidata', () => {
     expect(miss).toBeNull();
   });
 
+  it('checks documented aliases and refuses search-only or ambiguous matches', async () => {
+    const q = hubQ('kg_video_game');
+    const hits = [
+      { id: 'Q1', label: 'Game Number One', match: { text: 'Common Alias' } },
+      { id: 'Q2', label: 'Game Number Two', match: { text: 'Common Alias' } },
+    ];
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1']) })).toMatchObject({ qid: 'Q1' });
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1', 'Q2']) })).toBeNull();
+    expect(await verifyOnline(g, q, 'Game Number', { fetchFn: fake(hits, ['Q1']) })).toBeNull();
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1']), signal: AbortSignal.abort() })).toBeNull();
+    expect(checkPattern(g, { ...q, closed: true })).toBeNull();
+    expect(checkPattern(g, { ...q, subject: 'paris', dir: 'inv', rel: 'born_city', group: 'missing group' })).toBeNull();
+  });
+
   it('fails closed on network trouble', async () => {
     const boom = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     expect(await verifyOnline(g, hubQ('kg_video_game'), 'Fortnite', { fetchFn: boom })).toBeNull();
@@ -362,7 +378,23 @@ describe('live verification against Wikidata', () => {
   });
 });
 
-describe('live checks are prefetched and cached so Enter feels instant', () => {
+describe('submitted answer checks', () => {
+  it('keeps live answers out of the bundled archive and daily rounds', async () => {
+    const source = getSource();
+    const run = source.start({ mode: 'free', seed: 'EXT-2' });
+    const daily = source.start({ mode: 'daily', seed: 'DAILY-CHECK' });
+    const size = g.entities.size;
+    const answer = { qid: 'Q999999999', label: 'Previously unlisted answer' };
+    expect(source.canVerify(daily)).toBe(false);
+    expect(await source.verify(daily, answer.label)).toBeNull();
+    expect(source.acceptExternal(daily, answer, answer.label, 1000).verdict.kind).toBe('unverified');
+    const result = source.acceptExternal(run, answer, answer.label, 1000);
+    expect(result.verdict.kind).toBe('accept');
+    expect(result.run.active).toBeTruthy();
+    expect(source.entity('ext_Q999999999')?.name).toBe(answer.label);
+    expect(g.entities.size).toBe(size);
+    expect(source.start({ mode: 'daily', seed: 'DAILY-CHECK' })).toEqual(daily);
+  });
   it('asks Wikidata once per answer text, and peek never changes the run', async () => {
     const source = getSource();
     const run = source.start({ mode: 'free', seed: 'CACHE-1' });
