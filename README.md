@@ -209,7 +209,7 @@ down-weighted because the archive has more of them than anything else.
 what the archive actually offers. With 60 runs of 60 questions:
 
 - every run reached 60 questions; 59 of 60 runs opened with a different question;
-- about two thirds of questions have three or more valid answers (mean open answers 54);
+- about two thirds of questions have three or more valid answers (mean open answers 53);
 - birthplace questions are 9% of all questions (27% before);
 - measured difficulty rises from about 1.3 in tier I to about 2.4 in tier VI. The archive can
   ask harder questions, but the floors above deliberately stop it.
