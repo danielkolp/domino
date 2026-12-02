@@ -153,6 +153,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   if (tol > 0) {
     let bestDistance = tol + 1;
     const bestIds = new Set<string>();
+    const bestKeys = new Set<string>();
     const answerKeys = new Set<string>();
     for (const id of open) {
       const scopedKeys = (q.answerAliases ?? []).filter((alias) => alias.id === id).map((alias) => key(alias.name));
@@ -164,11 +165,14 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
         if (d < bestDistance) {
           bestDistance = d;
           bestIds.clear();
+          bestKeys.clear();
         }
         bestIds.add(id);
+        bestKeys.add(cand);
       }
     }
-    if (bestIds.size === 1) {
+    // Several answers can share one spelling (two entries called "pawn"): that is still one clear match.
+    if (bestKeys.size === 1) {
       for (const [id, ks] of g.keys) {
         if (openSet.has(id)) continue;
         for (const cand of [...ks, ...surnamesOf(g, id)]) {
@@ -179,8 +183,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
           if (distance(k, cand, bestDistance) <= bestDistance) return { kind: 'unverified' };
         }
       }
-      const [id] = bestIds;
-      return { kind: 'accept', id, how: 'fuzzy' };
+      return { kind: 'accept', id: best(g, [...bestIds]), how: 'fuzzy' };
     }
   }
   return { kind: 'unverified' };

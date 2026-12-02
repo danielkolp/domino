@@ -170,7 +170,7 @@ export const SPEC: CatSpec[] = [
   },
   {
     id: 'song', noun: 'song', plural: 'songs', domain: 'music', etype: 'song', group: true,
-    where: 'VALUES ?c { wd:Q134556 wd:Q7366 } ?item wdt:P31/wdt:P279* ?c.', minSl: 20, limit: 3500,
+    where: '?item wdt:P31/wdt:P279* wd:Q134556.', minSl: 20, limit: 3500,
     facets: [{ p: 'P175', rel: 'performed_by', kind: 'person', minSl: 18, max: 1 }, GENRE],
   },
   {

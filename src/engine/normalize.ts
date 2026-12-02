@@ -156,6 +156,9 @@ export function autoAliases(name: string, kind?: string): string[] {
   // Subtitles: "Star Wars: A New Hope" → "Star Wars"; "Fortnite: Battle Royale" → "Fortnite".
   const colon = base.split(/\s*[:–—]\s+/);
   if (colon.length > 1 && key(colon[0]).length >= 4) add(colon[0]);
+  // ...and the distinctive subtitle: "The Elder Scrolls V: Skyrim" → "Skyrim".
+  const tail = colon[colon.length - 1];
+  if (colon.length > 1 && key(tail).length >= 5 && tail.split(/\s+/).length <= 3 && !GENERIC_WORDS.has(key(tail))) add(tail);
   // "The Lord of the Rings: …" style leading article is dropped by key() already.
   // Persons with long names: "John Ronald Reuel Tolkien" → "John Tolkien"; "Dr. X" → "X".
   if (kind === 'person') {

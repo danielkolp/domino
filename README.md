@@ -175,51 +175,48 @@ never rules an answer out because of them.
 
 ## Difficulty
 
-`difficultyOf()` scores a question on a 1–6 scale using five terms:
+The game is meant to make you brainstorm, not to give up at once, so the questions are kept
+within reach and the pressure comes from the clock and the chain.
 
-- the relation's base difficulty;
-- the obscurity of its **best-known** valid answer;
-- the obscurity of the subject;
-- a discount for large answer sets;
-- a discount when the answer's name leaks into the question.
+`difficultyOf()` scores a question on a 1–6 scale from the relation's base difficulty, how
+obscure its **best-known** valid answer and its subject are, a discount for large answer
+sets, and a discount when the answer's name leaks into the question.
 
-Each tier has a target. The selector scores every askable question at the
-current node and picks among the top three by weight. The score combines:
+`QUALITY` in `src/config/difficulty.ts` sets hard floors that no tier can go below:
 
-- distance from the tier's target (weighted more heavily in later tiers);
-- a domain-shift bonus;
-- penalties for relation repeats and fatigue (`born_city` and `born_country`
-  count as one family);
-- a late-tier pull toward answers whose own questions are harder;
-- seeded jitter.
+- the best-known valid answer must be reasonably famous (fame 3 of 5 up to tier III, 2 after);
+- the subject must be well known, so you are never asked about an obscure person or place;
+- one-answer questions are only asked about very famous things;
+- "Name a … born in X" with a single possible answer is never asked;
+- questions with several valid answers are preferred, and openers are brainstorms.
 
-A two-step lookahead makes sure every viable answer can itself be asked about.
+Each tier then aims for a target difficulty, and the selector picks among the top three
+questions. Scores combine: distance from the tier target, same-topic and neighbouring-topic
+bonuses (an unrelated jump is penalised), penalties for repeated relations, subject types
+and topic hubs, a bonus for large answer sets, and seeded jitter. Birthplace relations are
+down-weighted because the archive has more of them than anything else.
 
-| Tier | Questions | Timer | Target | Simulated mean |
-|---|---|---|---|---|
-| I Accessible | 1–3 | 60 s | 1.3 | 1.95 |
-| II Intermediate | 4–6 | 50 s | 2.3 | 2.44 |
-| III Advanced | 7–10 | 45 s | 3.1 | 2.84 |
-| IV Expert | 11–15 | 40 s | 3.9 | 3.18 |
-| V Obscure | 16–20 | 35 s | 4.6 | 3.34 |
-| VI Nightmare | 21+ | 30 s | 5.3 | 3.33 (q21–30), 3.18 (q31+) |
+| Tier | Questions | Timer | Target |
+|---|---|---|---|
+| I Accessible | 1–3 | 60 s | 1.2 |
+| II Intermediate | 4–6 | 55 s | 1.8 |
+| III Advanced | 7–10 | 50 s | 2.3 |
+| IV Expert | 11–15 | 45 s | 2.8 |
+| V Obscure | 16–20 | 40 s | 3.2 |
+| VI Nightmare | 21+ | 35 s | 3.6 |
 
-These numbers are from `npm run graph:report` with 2,000 runs. In those runs an
-oracle player always picks a random valid answer and plays 60 deep.
+`npm run graph:report` plays oracle runs (a player who always answers correctly) and reports
+what the archive actually offers. With 60 runs of 60 questions:
 
-- Difficulty rises steadily through tier V. Tier VI holds level rather than rising.
-- 100% of runs reach 30. 2.4% of questions pivot through a neighbour.
-- Birthplace relations make up 27% of all questions.
+- every run reached 60 questions; 59 of 60 runs opened with a different question;
+- about two thirds of questions have three or more valid answers (mean open answers 54);
+- birthplace questions are 9% of all questions (27% before);
+- measured difficulty rises from about 1.3 in tier I to about 2.4 in tier VI. The archive can
+  ask harder questions, but the floors above deliberately stop it.
 
-The tier VI target is not reachable with this archive. At the nodes a run
-actually visits, the hardest question available averages only about 3.7. The
-selector already picks close to that ceiling, so going higher needs more data
-rather than more tuning.
-
-Timers live in `TIERS[].seconds`, and all tuning constants are in
-`src/config/difficulty.ts`. The table above shows Classic. Relaxed gives 50%
-more time and lowers the question target. Expert gives 55% of Classic time and
-raises the target.
+Relaxed gives 50% more time and lowers the target. Expert gives 60% of Classic time and
+raises the target. In Several mode a question with N answers gets `1 + 0.55 × (N − 1)` times
+the tier clock.
 
 ## Daily challenge
 

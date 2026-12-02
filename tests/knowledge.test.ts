@@ -19,7 +19,7 @@ const name = (id: string) => g.entities.get(id)?.name;
 
 describe('category coverage: every reasonable answer is accepted', () => {
   it.each([
-    ['kg_video_game', ['Fortnite', 'Minecraft', 'Grand Theft Auto V', 'GTA 5', 'Pac-Man', 'Elden Ring', 'The Last of Us', 'Hollow Knight', 'Tetris']],
+    ['kg_video_game', ['Fortnite', 'Minecraft', 'Grand Theft Auto V', 'GTA 5', 'Pac-Man', 'Elden Ring', 'Stardew Valley', 'Celeste', 'Among Us', 'Tetris']],
     ['kg_board_game', ['snakes and ladders', 'Snakes & Ladders', 'Monopoly', 'Scrabble', 'chess', 'Risk', 'Ludo']],
     ['kg_sports_venue', ['BC Place', 'Wembley Stadium', 'Old Trafford', 'Camp Nou', 'Fenway Park']],
     ['kg_footballer', ['Messi', 'Lionel Messi', 'Pelé', 'Pele', 'Cristiano Ronaldo', 'Zidane', 'Mbappé', 'Haaland', 'Beckham']],

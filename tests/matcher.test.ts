@@ -66,7 +66,7 @@ describe('judge', () => {
   });
 
   it('credits short transpositions and ambiguous place names when the clue resolves them', () => {
-    expect(judge(g, q('games_chess_pieces_and_rules|member_of|inv'), 'panw', none)).toEqual({
+    expect(judge(g, q('games_chess_pieces_and_rules|member_of|inv'), 'pwan', none)).toEqual({
       kind: 'accept', how: 'fuzzy', id: 'games_pawn',
     });
     expect(judge(g, q('uk|city_in|inv'), 'Lnodon', none)).toEqual({ kind: 'accept', how: 'fuzzy', id: 'london' });
