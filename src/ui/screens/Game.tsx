@@ -4,14 +4,14 @@ import { sound } from '../../audio/sound';
 import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
-import type { Run } from '../../engine/game';
+import { roundSeconds, type Run } from '../../engine/game';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import type { StageEvents } from '../three/ChainStage';
 import { RichText, plain } from '../components/RichText';
 import { TimerBar, TimerDigits, useCountdown } from '../components/Timer';
 import { applyStage, stageVars } from '../theme';
-import { useMedia } from '../hooks/useMedia';
+import { useMedia, useShortViewport } from '../hooks/useMedia';
 
 interface Props {
   initial: Run;
@@ -34,12 +34,14 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [collapsing, setCollapsing] = useState(false);
   const [impact, setImpact] = useState(0);
+  const [checking, setChecking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
   const breaking = useRef(false);
   const finishTimer = useRef<number | undefined>(undefined);
   const reduce = useReducedMotion();
   const compact = useMedia('(max-width: 767px)');
+  const short = useShortViewport();
 
   const active = run.active;
   const n = active?.n ?? (initial.active?.n ?? 1) + run.chain.length;
@@ -48,7 +50,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const qid = active ? `${active.n}:${active.picked.question.id}` : 'none';
 
   // A fresh deadline for every question; the clock starts the moment it renders.
-  const duration = tier.seconds * 1000;
+  const duration = roundSeconds(tier, active?.need) * 1000;
   const deadline = useMemo(() => performance.now() + duration, [qid, duration]);
 
   // Environment follows the tier.
@@ -98,7 +100,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   };
 
   const submitAnswer = () => {
-    if (!active || breaking.current || ended.current) return;
+    if (!active || breaking.current || ended.current || checking) return;
     const now = performance.now();
     if (now >= deadline) {
       onExpire();
@@ -114,13 +116,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     const { run: next, verdict } = source.submit(run, value, ms);
     switch (verdict.kind) {
       case 'accept':
-        sound.place(active.tier.index);
-        if (next.chain.length % 5 === 0) sound.milestone();
-        setRun(next);
-        setValue('');
-        setFeedback(null);
-        setImpact((k) => k + 1);
-        if (next.over) finish(next); // archive exhausted: a win of sorts
+        acceptRun(next, active.tier.index);
         break;
       case 'wrong':
         breakChain(next);
@@ -129,12 +125,46 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
       case 'unverified':
-        reject('Couldn’t verify that answer. Try another.');
+        if (source.canVerify(run)) void checkOnline(value);
+        else reject('Couldn’t verify that answer. Try another.');
         break;
       case 'empty':
         reject('Type an answer first.');
         break;
     }
+  };
+
+  const acceptRun = (next: Run, tierIndex: number) => {
+    sound.place(tierIndex);
+    if (next.chain.length % 5 === 0) sound.milestone();
+    setRun(next);
+    setValue('');
+    setFeedback(null);
+    setImpact((k) => k + 1);
+    if (next.over) finish(next); // archive exhausted: a win of sorts
+  };
+
+  /** The archive can't settle it: ask Wikidata. The clock keeps running. */
+  const checkOnline = async (typed: string) => {
+    if (!active) return;
+    setChecking(true);
+    setFeedback(null);
+    const ext = await source.verify(run, typed);
+    setChecking(false);
+    if (breaking.current || ended.current) return;
+    const now = performance.now();
+    if (now >= deadline) {
+      onExpire();
+      return;
+    }
+    if (!ext) {
+      reject('Couldn’t verify that answer. Try another.');
+      return;
+    }
+    const res = source.acceptExternal(run, ext, typed, now - (deadline - duration));
+    if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
+    else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
+    else reject('Couldn’t verify that answer. Try another.');
   };
 
   // Keyboard: Enter submits (or skips the collapse), Esc abandons the run.
@@ -156,29 +186,35 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   // Keep the cursor in the field at all times.
   useEffect(() => {
     if (!collapsing) input.current?.focus({ preventScroll: true });
-  }, [qid, collapsing]);
+  }, [qid, collapsing, checking]);
 
-  const items = useMemo<ChainItem[]>(() => run.chain.map((l) => ({
-    n: l.n,
+  // One tile per answer (several answers can share a question number in Several mode).
+  const firstN = initial.active?.n ?? 1;
+  const items = useMemo<ChainItem[]>(() => run.chain.map((l, i) => ({
+    n: firstN + i,
     label: source.entity(l.answer)?.name ?? l.typed,
     tier: l.tier,
-  })), [run.chain, source]);
+  })), [run.chain, source, firstN]);
   const prev = run.chain[run.chain.length - 1];
   const prevName = prev ? source.entity(prev.answer)?.name : undefined;
   const subjectName = active ? source.entity(active.subject)?.name ?? '' : '';
   const viaName = active?.via ? source.entity(active.via)?.name : undefined;
   const q = active?.picked.question;
+  const prompt = active?.prompt ?? q?.text ?? '';
+  const got = active?.got ?? [];
   const urgent = left < 3000 && !!active && !collapsing;
   const label = run.mode === 'daily' && run.dateKey ? `DAILY #${pad3(dailyNumber(run.dateKey))}`
-    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}`;
-  const qLen = q ? plain(q.text).length : 0;
+    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.multi ? ' · Several' : ''}`;
+  const qLen = q ? plain(prompt).length : 0;
   const qSize = compact
-    ? qLen > 80 ? 24 : qLen > 50 ? 28 : 32
+    ? short
+      ? qLen > 80 ? 18 : qLen > 50 ? 21 : 24
+      : qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
 
   return (
     <div
-      className="relative flex flex-col overflow-hidden"
+      className="game-root relative flex flex-col overflow-hidden"
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) input.current?.focus({ preventScroll: true });
@@ -234,7 +270,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         </div>
       </header>
 
-      {compact && (
+      {compact && !short && (
         <div className="relative z-10" style={{ height: 'clamp(110px, 27%, 230px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
@@ -255,7 +291,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
               transition={{ type: 'spring', stiffness: 700, damping: 30 }}
               className="font-black tabular-nums"
               style={{
-                fontSize: compact ? 96 : 'clamp(120px, 19vw, 330px)',
+                fontSize: compact ? (short ? 52 : 96) : 'clamp(120px, 19vw, 330px)',
                 letterSpacing: '-0.075em',
                 lineHeight: 0.78,
                 color: tier.index >= 2 ? 'var(--accent)' : 'var(--ink)',
@@ -268,10 +304,10 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           </div>
           <div className="mt-3 md:mt-6">
             <div className="micro" style={{ color: 'var(--muted)' }}>
-              TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {tier.seconds}S
+              TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {Math.round(duration / 1000)}S
             </div>
             <div className="mt-1" aria-hidden>
-              <TimerDigits left={active ? Math.min(left, duration) : 0} size={compact ? 34 : 44 + tension * 26} />
+              <TimerDigits left={active ? Math.min(left, duration) : 0} size={compact ? (short ? 26 : 34) : 44 + tension * 26} />
             </div>
           </div>
         </section>
@@ -299,7 +335,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
             <span className="ml-auto hidden md:inline">Q/{pad3(n)}</span>
           </div>
 
-          <div aria-live="polite" className="relative" style={{ minHeight: compact ? 90 : '2.3em' }}>
+          <div aria-live="polite" className="relative" style={{ minHeight: compact ? (short ? 52 : 90) : '2.3em' }}>
             <AnimatePresence mode="popLayout" initial={false}>
               {q && (
                 <motion.h1
@@ -318,14 +354,24 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                     textWrap: 'balance' as never,
                   }}
                 >
-                  <RichText text={q.text} />
+                  <RichText text={prompt} />
                 </motion.h1>
               )}
             </AnimatePresence>
           </div>
 
+          {active?.need ? (
+            <ol className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
+              {Array.from({ length: active.need }, (_, i) => (
+                <li key={i} data-filled={i < got.length}>
+                  {got[i] ? source.entity(got[i])?.name ?? '' : <span aria-hidden>{i + 1}</span>}
+                </li>
+              ))}
+            </ol>
+          ) : null}
+
           <form
-            className="mt-6 md:mt-10"
+            className={short ? 'mt-2' : 'mt-6 md:mt-10'}
             onSubmit={(e) => {
               e.preventDefault();
               submitAnswer();
@@ -341,7 +387,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                 id="answer"
                 ref={input}
                 className="answer py-2"
-                style={{ fontSize: compact ? 26 : 'clamp(28px, 3.2vw, 52px)' }}
+                style={{ fontSize: compact ? (short ? 22 : 26) : 'clamp(28px, 3.2vw, 52px)' }}
                 value={value}
                 onChange={(e) => {
                   setValue(e.target.value);
@@ -353,13 +399,15 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                 spellCheck={false}
                 enterKeyHint="go"
                 placeholder={run.chain.length === 0 ? 'Type, then press Enter' : ''}
-                disabled={collapsing || !active}
+                disabled={collapsing || !active || checking}
                 aria-describedby="feedback"
               />
             </div>
             <div className="mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
               <p id="feedback" className="micro" role="status" style={{ color: feedback ? 'var(--signal)' : 'var(--muted)' }}>
-                {collapsing
+                {checking
+                  ? 'Checking Wikidata…'
+                  : collapsing
                   ? run.over?.reason === 'timeout'
                     ? 'Time’s up.'
                     : 'Incorrect.'
@@ -367,6 +415,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                     ? <span key={feedback.key} className="inline-block shake">{feedback.msg}</span>
                     : prev?.spellingCorrected && prevName
                       ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
+                      : prev?.verified && prevName
+                      ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.</span>
+                      : active?.need ? `${got.length} of ${active.need} · every correct answer counts`
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
               {compact && !collapsing && (

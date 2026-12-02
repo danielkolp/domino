@@ -8,7 +8,7 @@
  */
 import { TIERS, tierFor } from '../src/config/difficulty';
 import { buildGraph } from '../src/graph/build';
-import { allModules, CURATED, STARTERS } from '../src/graph/index';
+import { allModules, CURATED } from '../src/graph/index';
 import { checkGraph, checkModules } from '../src/graph/validate';
 import { startRun, submit, type Run } from '../src/engine/game';
 import { mulberry32 } from '../src/engine/rng';
@@ -47,11 +47,15 @@ const domainSwitches: number[] = [];
 const rels = new Map<string, number>();
 let pivots = 0;
 let questions = 0;
+const openings = new Set<string>();
+let listy = 0;
+let answerSum = 0;
 const viByDepth = { near: [] as number[], far: [] as number[] };
 const t0 = performance.now();
 for (let i = 0; i < N; i++) {
   const rng = mulberry32(i * 7919 + 13);
-  let run: Run = startRun(g, { mode: 'free', seed: `SIM-${i}`, starters: STARTERS });
+  let run: Run = startRun(g, { mode: 'free', seed: `SIM-${i}` });
+  openings.add(run.active!.picked.question.text);
   let switches = 0;
   let last: Domain | undefined;
   while (run.active && run.chain.length < 60) {
@@ -60,6 +64,8 @@ for (let i = 0; i < N; i++) {
     rels.set(a.picked.question.rel, (rels.get(a.picked.question.rel) ?? 0) + 1);
     if (a.via) pivots++;
     questions++;
+    if (a.picked.question.answers.length >= 3) listy++;
+    answerSum += Math.min(a.picked.open, 500);
     if (a.tier.index === TIERS.length - 1) (a.n <= 30 ? viByDepth.near : viByDepth.far).push(a.picked.difficulty);
     const pool = a.picked.viable;
     const ans = pool[Math.floor(rng() * pool.length)];
@@ -97,5 +103,7 @@ const mean = (xs: number[]) => (xs.reduce((a, b) => a + b, 0) / (xs.length || 1)
 console.log(`    (VI by depth: q${TIERS[TIERS.length - 1].from}–30 ${mean(viByDepth.near)} · q31+ ${mean(viByDepth.far)} — the archive thins out as a run uses it up)`);
 const totalRel = [...rels.values()].reduce((a, b) => a + b, 0);
 const born = (rels.get('born_city') ?? 0) + (rels.get('born_country') ?? 0) + (rels.get('born_state') ?? 0);
+console.log(`  distinct opening questions in ${N} runs: ${openings.size}`);
+console.log(`  questions with ≥3 valid answers: ${((listy / questions) * 100).toFixed(0)}% · mean open answers (capped 500): ${(answerSum / questions).toFixed(0)}`);
 console.log(`  birthplace share (born_*): ${((born / totalRel) * 100).toFixed(1)}%`);
 console.log(`  relation mix: ${[...rels].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([r, n]) => `${r} ${n}`).join(' · ')}`);

@@ -17,15 +17,25 @@ entities and typed relationships, and the entity you type becomes the subject of
 the next question. A run ends when the clock runs out or when the archive can
 *prove* your answer wrong.
 
-The bundled archive has over 40,000 entities and 47,000 connections across 23
-topics. It combines curated facts with offline snapshots of GeoNames,
-OpenFootball, Nobel Prize Outreach and Wikidata. Answers
-outside the archive may come back **unverified**, so you can try another answer.
+The archive is a **knowledge graph assembled from open data**, not a list of questions:
 
-Choose **Start run** to select Mixed topics or focus on one topic, including
-League of Legends Esports, Football (Soccer) and Pop Culture. Relaxed, Classic
-and Expert start at 90, 60 and 33 seconds respectively. Every mode increases
-the challenge as the chain grows. The daily challenge uses the Classic clock.
+| Source | What it supplies |
+|---|---|
+| [Wikidata](https://www.wikidata.org/) (CC0) | ~120 categories (footballers, actors, video games, films, stadiums, companies, dishes …), their members' aliases, and facts: nationality, clubs, cast, director, developer, genre, country, manufacturer … |
+| [WordNet 3.1](https://wordnet.princeton.edu/) + [ConceptNet 5.7](https://conceptnet.io/) | everyday nouns and their taxonomy ("type of road vehicle", "fruit", "tool"), synonyms accepted as aliases |
+| GeoNames, OpenFootball, Nobel Prize Outreach | cities and countries, World Cup lineups, laureates |
+| Curated modules | hand-checked links for history, science, literature, art, language … |
+| Live Wikidata lookup | answers the bundled archive has never heard of (see *Validation*) |
+
+Questions are generated from the graph's relationships, and the entity you type becomes
+the subject of the next question. A run ends when the clock runs out or when the archive
+can *prove* your answer wrong.
+
+Choose **Start run** to pick a topic, a difficulty and **One** or **Several** answers per
+question. In *Several* mode a question asks for a list ("Name 3 footballers.", "Name 4
+Brazilian footballers.", "Name 7 women."): every correct answer counts, in any order, and the
+clock grows with the number of answers. Relaxed, Classic and Expert start at 90, 60 and 36
+seconds respectively. The daily challenge uses the Classic clock.
 
 ---
 
@@ -37,7 +47,10 @@ npm run dev            # game at http://localhost:5173 (no server, no API key)
 npm test               # vitest: matcher, engine determinism, graph integrity, oracle
 npm run graph:report   # archive stats + 2,000 simulated runs (--runs=N, --verbose)
 npm run server         # optional HTTP API on :8787 (see below)
-npm run data:wikidata  # refresh the Wikidata snapshot (network; rarely needed)
+npm run sim            # print oracle-player chains to eyeball question quality
+npm run data:knowledge # re-download the Wikidata snapshot (network, ~30 min; resumable)
+npm run data:lexicon -- <wordnet-dict> <conceptnet-en.tsv>   # rebuild the WordNet/ConceptNet lexicon
+npm run data:wikidata  # refresh the older curated Wikidata snapshot (rarely needed)
 ```
 
 `npx tsx scripts/difficulty-probe.ts` prints a histogram of question difficulty
@@ -52,22 +65,26 @@ src/
     dsl.ts          entities(), links(), facts(): compact data authoring
     data/*.ts       curated modules, one per domain
     data/wikidata.* CC0 snapshot + merge rules (curated always wins)
+    data/knowledge.ts  merges the big Wikidata/WordNet snapshot: hubs, aliases, facets → edges
     relations.ts    every relation: question templates, closedness, explanations
     build.ts        indexes, derived edges, alias keys, common-noun casing
     validate.ts     dangling ids, type mismatches, dead ends
   engine/           pure TypeScript, no DOM, no timers
-    normalize.ts    answer keys: case, diacritics, articles, numerals, St/Mt
+    normalize.ts    answer keys: case, diacritics, soccer=football, UK/US spelling, plurals, aliases
     matcher.ts      judge(): accept / wrong / duplicate / unverified / empty
+    verify.ts       live Wikidata check for answers the archive lacks
+    plural.ts       "Name a footballer" → "Name 3 footballers" for Several mode
     questions.ts    questionsFor(node): every question the graph can ask
     selector.ts     difficulty model + question picker with lookahead
     game.ts         run state machine (start → submit/timeout → over)
     daily.ts        daily seed and number (#001 = 2026-12-01)
     share.ts        spoiler-free scorecard
     source.ts       QuestionSource interface (local graph today, remote later)
-  config/difficulty.ts  tiers, timers and every tuning constant
+  knowledge/        shipped snapshots: wd/*.json (Wikidata), lexicon.json (WordNet + ConceptNet), spec.ts (what to fetch)
+  config/difficulty.ts  tiers, timers, quality floors and every tuning constant
   ui/ audio/ state/ styles/   presentation (React, Framer Motion, Three)
 server/index.ts     dependency-free Node HTTP API + optional LLM phrasing
-scripts/            graph report, difficulty probe, Wikidata fetcher
+scripts/            graph report, chain simulator, knowledge fetch + lexicon build
 tests/              vitest suites
 ```
 
@@ -87,6 +104,33 @@ Each relation in `relations.ts` defines:
 country gained Transylvania under the Treaty of Trianon?"). These always have a
 single answer.
 
+**Category questions** ("Name a footballer.") come from hubs: every Wikidata category
+(and every WordNet/ConceptNet noun class) is a hub whose members are all valid answers,
+so the answer set is thousands long, not a handful. **Facet questions** ("Name a Brazilian
+footballer.", "Name a footballer who played for Santos.", "Name a film directed by Nolan.")
+come from the facts attached to entities: nationality, club, cast, developer, genre,
+country, manufacturer and so on.
+
+The next question is linked to your answer in two ways:
+
+- a question about the answer itself ("Which club did Pelé play for?"), or
+- a **sibling** question about something the answer is linked to, which always contains
+  the answer in its own answer set: after Pelé, "Name a Brazilian footballer." Siblings
+  must stay in the answer's own topic.
+
+When an answer has nothing left to ask, the chain pivots in stages: related facts, then
+explicitly related topic hubs (footballer ↔ football club ↔ stadium), then earlier
+subjects. A pivot never jumps to an unrelated domain while a related one exists.
+
+What the picker will not ask:
+
+- the same prompt twice in a run, or about the same subject twice while a fresh one exists;
+- anything whose answer is named in the question, or in the previous two questions
+  ("What is the opposite of luge?" → *skeleton* → "the opposite of skeleton?");
+- a question nobody could brainstorm: its best-known valid answer must be reasonably
+  famous (`QUALITY.answerFame`), and one-answer riddles must be about very famous things;
+- a fourth question in a row about countries, treaties or the same topic hub.
+
 Edges the build derives automatically:
 
 - borders are made symmetric;
@@ -96,21 +140,34 @@ Edges the build derives automatically:
 
 ## Validation (`engine/matcher.ts`)
 
-Validation is deterministic and conservative. It runs these steps in order:
+Validation is deterministic and conservative; it only ends a run when the archive can
+*prove* an answer wrong. The steps, in order:
 
-1. **Exact.** An exact key match against any name or alias of an open answer.
-   "USA", "US" and "America" all count; "Bucuresti" is accepted for Bucharest.
-2. **Surname.** A surname of length ≥4 inside the answer set ("Porsche" →
-   Ferdinand Porsche). If several answers share it, the best-known one is used.
-3. **Duplicate.** An answer already in the chain is flagged and the clock keeps
-   running.
-4. **Wrong.** An exact archive entity is wrong only if the archive can prove it:
-   wrong type, a closed set, or the entity's own complete record contradicts it.
-   Ford is recorded as American, so it is wrong for "Name a German car manufacturer".
-5. **Fuzzy.** A typo allowance scales with length (0 / 1 / 2 / 3 edits). The
-   closest match must be unique and correct. The game credits the answer and
-   displays its spelling in a “Did you mean…?” message.
-6. Anything else is **unverified**, and the run continues.
+1. **Exact.** An exact key match against any name or alias of an open answer. Keys fold
+   case, accents (`ê`, `ø`, `ł`, `ß`, `Æ`), punctuation and apostrophes, `&`/`and`,
+   roman/arabic numerals, `St`/`Mt`, `+`/`#` (so C++ ≠ C), **soccer = football**, and
+   UK/US spellings (colour/color, aluminium/aluminum). Aliases come from Wikidata, WordNet
+   synonyms and generated variants: "Apple" for *Apple Inc.*, "FC Barcelona" → "Barcelona",
+   "Fortnite: Battle Royale" → "Fortnite", initialisms such as "GTA V".
+2. **Duplicate.** An answer already in the chain is flagged; the clock keeps running.
+3. **Plural / singular.** "snakes and ladders", "strawberries".
+4. **Surname.** A surname of length ≥4 inside the answer set ("Porsche", "Zidane").
+5. **Part of a longer name.** The typed words are a run inside one open answer's name:
+   "cross country" → *Cross-country skiing*. The name the words cover most wins.
+   Generic words alone ("new", "united") and bare first names never match.
+6. **Wrong.** An exact archive entity is wrong only if the archive can prove it: wrong
+   type, a closed set, or the entity's own complete record contradicts it. Open
+   categories (footballers, video games …) never prove anything wrong by themselves.
+7. **Fuzzy.** A typo allowance scales with length. The closest match must be unique.
+8. Anything else is **unverified**.
+
+**Live check.** For an unverified answer the page asks Wikidata (`engine/verify.ts`):
+a label/alias search finds candidate items and one SPARQL query keeps those satisfying the
+question's own condition ("instance of video game", "country of citizenship: Brazil and
+occupation: footballer"). If one does, the answer is credited, labelled "Verified on
+Wikidata", and added to the run. Only the typed answer text is sent; offline, slow or
+no match all fall back to plain *unverified*. This is what closes the gaps in the bundled
+snapshot: the snapshot covers the notable long tail, Wikidata covers the rest.
 
 Some subjects' lists are known to be partial, such as regional official languages
 in India or Spain. The data tags these `open:<relation>`, and the matcher then
@@ -195,10 +252,10 @@ shape:
 
 | | This prototype | Production |
 |---|---|---|
-| Archive | 40,000+ entities in the bundle | Full Wikidata-scale graph in a store |
+| Archive | 100,000+ entities in a lazily loaded chunk (~4 MB gzipped) | Full Wikidata-scale graph in a store |
 | Source | `LocalGraphSource`, synchronous | `RemoteSource` with prefetch per viable answer |
 | Phrasing | Templates | Templates, optionally reworded by an LLM behind the proxy |
-| Unknown answers | Unverified, run continues | Same, plus logging to grow the archive |
+| Unknown answers | Checked live against Wikidata from the browser; otherwise unverified and the run continues | Same check server-side, plus logging to grow the archive |
 
 ## Data and attribution
 
@@ -213,7 +270,7 @@ and lives in `src/graph/data/wikidata.snapshot.json`. The merge rules are:
 - A place is imported only when its country resolves unambiguously.
 - Conflicting birth records are dropped rather than guessed.
 
-The [public source credits](public/data-sources.txt) cover the GeoNames cities
+The [public source credits](public/data-sources.txt) (which also cover WordNet and ConceptNet) cover the GeoNames cities
 and countries, Nobel laureates through 2025 and men's World Cup lineups and
 scorers through 2026. The archive also includes winners and hosts for both the
 men's and women's World Cups. To regenerate the additional snapshots, run

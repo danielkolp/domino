@@ -14,12 +14,12 @@ export interface Tier {
 }
 
 export const TIERS: Tier[] = [
-  { index: 0, roman: 'I', label: 'ACCESSIBLE', from: 1, to: 3, seconds: 60, target: 1.3 },
-  { index: 1, roman: 'II', label: 'INTERMEDIATE', from: 4, to: 6, seconds: 50, target: 2.3 },
-  { index: 2, roman: 'III', label: 'ADVANCED', from: 7, to: 10, seconds: 45, target: 3.1 },
-  { index: 3, roman: 'IV', label: 'EXPERT', from: 11, to: 15, seconds: 40, target: 3.9 },
-  { index: 4, roman: 'V', label: 'OBSCURE', from: 16, to: 20, seconds: 35, target: 4.6 },
-  { index: 5, roman: 'VI', label: 'NIGHTMARE', from: 21, to: Infinity, seconds: 30, target: 5.3 },
+  { index: 0, roman: 'I', label: 'ACCESSIBLE', from: 1, to: 3, seconds: 60, target: 1.2 },
+  { index: 1, roman: 'II', label: 'INTERMEDIATE', from: 4, to: 6, seconds: 55, target: 1.8 },
+  { index: 2, roman: 'III', label: 'ADVANCED', from: 7, to: 10, seconds: 50, target: 2.3 },
+  { index: 3, roman: 'IV', label: 'EXPERT', from: 11, to: 15, seconds: 45, target: 2.8 },
+  { index: 4, roman: 'V', label: 'OBSCURE', from: 16, to: 20, seconds: 40, target: 3.2 },
+  { index: 5, roman: 'VI', label: 'NIGHTMARE', from: 21, to: Infinity, seconds: 35, target: 3.6 },
 ];
 
 export function tierFor(questionNumber: number): Tier {
@@ -27,9 +27,9 @@ export function tierFor(questionNumber: number): Tier {
 }
 
 export const DIFFICULTIES = {
-  relaxed: { label: 'Relaxed', timeScale: 1.5, targetShift: -0.65 },
+  relaxed: { label: 'Relaxed', timeScale: 1.5, targetShift: -0.4 },
   classic: { label: 'Classic', timeScale: 1, targetShift: 0 },
-  expert: { label: 'Expert', timeScale: 0.55, targetShift: 2 },
+  expert: { label: 'Expert', timeScale: 0.6, targetShift: 1.2 },
 } as const;
 
 export type Difficulty = keyof typeof DIFFICULTIES;
@@ -74,8 +74,10 @@ export const SELECTOR = {
   fitRamp: 1.5,
   /** Extra penalty when a question is far easier than the tier wants. */
   tooEasy: 0.6,
-  /** Bonus for dragging the player into a new domain. */
-  domainShift: 0.7,
+  /** Bonus for moving to a *neighbouring* domain (never a random one). */
+  domainShift: 0.5,
+  /** Penalty for jumping to an unrelated domain. */
+  domainJump: 1.6,
   /** Penalty when the domain repeats the last two questions. */
   domainRepeat: 0.9,
   /** Penalty for reusing the previous relation. */
@@ -87,9 +89,64 @@ export const SELECTOR = {
   /** Late-tier pull towards answers that are less famous (harder next subjects). */
   descend: 1.2,
   /** Bonus for hand-written, edge-specific questions. */
-  curatedBonus: 0.5,
+  curatedBonus: 0.1,
   /** Random jitter amplitude (seeded). */
   jitter: 0.6,
   /** Weighted pick among the top N. */
   topWeights: [0.55, 0.3, 0.15],
 };
+
+/**
+ * Question quality floors by tier index. A question is only asked when somebody
+ * who knows the subject can brainstorm an answer: its best-known valid answer
+ * must be at least this famous (1–5), and the subject at least `subjectFame`.
+ */
+export const QUALITY = {
+  answerFame: [3, 3, 3, 2, 2, 2],
+  subjectFame: [3, 3, 2, 2, 2, 2],
+  /** A single-answer question must be this easy before tier IV. */
+  singleAnswerFame: 4,
+  /** Preferred minimum size of an open answer set for "Name …" questions. */
+  minChoices: 3,
+  /** Penalty for questions with a single valid answer. */
+  singlePenalty: 1.9,
+  /** Penalty per recent visit to the same topic hub. */
+  hubRepeat: 0.9,
+  /** A sibling/pivot question whose topic differs from the answer's own topic. */
+  offTopic: 2.4,
+  /** Penalty per recent question about the same type of subject (countries, treaties …). */
+  subjectTypeRepeat: 0.55,
+  /** Relation families that are overused by the archive's shape. */
+  familyBias: { born: -0.9, died: -0.9, borders: -0.4 } as Record<string, number>,
+};
+
+/** Domains that sit next to each other: pivots and domain shifts stay within these. */
+export const DOMAIN_NEIGHBOURS: Record<string, string[]> = {
+  geography: ['history', 'language', 'nature', 'transport', 'architecture', 'weather', 'food', 'sports'],
+  history: ['geography', 'philosophy', 'myth', 'language', 'literature', 'architecture', 'sports', 'pop', 'science'],
+  science: ['math', 'space', 'technology', 'nature', 'philosophy', 'weather'],
+  space: ['science', 'technology', 'math'],
+  math: ['science', 'philosophy', 'technology', 'games'],
+  literature: ['language', 'film', 'philosophy', 'history', 'myth', 'pop', 'art'],
+  music: ['film', 'pop', 'art', 'language', 'literature'],
+  film: ['music', 'pop', 'literature', 'art', 'games'],
+  philosophy: ['history', 'science', 'literature', 'myth', 'math'],
+  language: ['literature', 'geography', 'history'],
+  technology: ['science', 'games', 'transport', 'space', 'math'],
+  nature: ['science', 'geography', 'food', 'weather'],
+  art: ['architecture', 'music', 'film', 'history', 'literature', 'pop'],
+  myth: ['history', 'literature', 'art', 'philosophy'],
+  sports: ['soccer', 'games', 'pop', 'history', 'geography'],
+  food: ['nature', 'geography', 'history'],
+  games: ['technology', 'film', 'pop', 'sports', 'math', 'lol'],
+  transport: ['technology', 'geography', 'architecture'],
+  weather: ['geography', 'nature', 'science'],
+  architecture: ['art', 'history', 'geography', 'transport'],
+  soccer: ['sports', 'geography', 'pop', 'history'],
+  lol: ['games', 'pop', 'technology'],
+  pop: ['film', 'music', 'games', 'sports', 'soccer', 'art', 'lol'],
+};
+
+export function nearDomain(a: string, b: string): boolean {
+  return a === b || (DOMAIN_NEIGHBOURS[a]?.includes(b) ?? false);
+}

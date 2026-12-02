@@ -27,4 +27,20 @@ https://www.bnf.fr/sites/default/files/2019-07/biblio_albert_camus.pdf
 
 Wikidata, https://www.wikidata.org/
 CC0 1.0. Domino includes a curated import of births, prizes, discoveries,
-eponyms and moons.
+eponyms and moons, and a large category snapshot: notable people, films,
+television series, video games, albums, songs, clubs, teams, venues,
+companies, foods, sports and more, with their English aliases and a few
+facts each (nationality, clubs, cast, director, developer, genre, country,
+manufacturer). When an answer is not in the snapshot the page may also ask
+Wikidata's public API whether it is correct; only the typed answer is sent.
+
+WordNet 3.1, Princeton University, https://wordnet.princeton.edu/
+WordNet license (permissive). Domino uses its noun taxonomy for everyday
+categories ("type of road vehicle", "fruit", "tool") and its synsets as
+synonyms.
+
+ConceptNet 5.7, https://conceptnet.io/
+Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Domino uses English IsA and Synonym relations to add members and aliases to
+those everyday categories. The derived lexicon (src/knowledge/lexicon.json) is
+shared under the same license.

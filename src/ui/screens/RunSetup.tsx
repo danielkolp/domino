@@ -60,6 +60,29 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
           </optgroup>
         </select>
         <fieldset className="setup-difficulty">
+          <legend className="setup-label">Answers per question</legend>
+          <div className="difficulty-options">
+            {([false, true] as const).map((multi) => (
+              <label key={String(multi)} className="difficulty-option">
+                <input
+                  className="sr-only"
+                  type="radio"
+                  name="answers"
+                  value={multi ? 'multi' : 'single'}
+                  checked={!!settings.multi === multi}
+                  aria-labelledby={`answers-${multi ? 'multi' : 'single'}`}
+                  onChange={() => onSettings({ ...settings, multi })}
+                />
+                <span>
+                  <Pips count={multi ? 3 : 1} size={20} />
+                  <strong id={`answers-${multi ? 'multi' : 'single'}`}>{multi ? 'Several' : 'One'}</strong>
+                  <small>{multi ? 'Name 3 footballers…' : 'Name a footballer'}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="setup-difficulty">
           <legend className="setup-label">Difficulty</legend>
           <div className="difficulty-options">
             {difficulties.map((id, index) => (

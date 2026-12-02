@@ -96,7 +96,20 @@ export type EType =
   | 'invention'
   | 'software'
   | 'animal'
-  | 'instrument';
+  | 'instrument'
+  | 'game' // video, board and card games
+  | 'show' // television and anime series
+  | 'song'
+  | 'team'
+  | 'venue' // stadiums, parks, landmarks, airports
+  | 'place' // islands, lakes, volcanoes …
+  | 'vehicle'
+  | 'dish' // food and drink
+  | 'plant'
+  | 'genre'
+  | 'character' // fictional characters
+  | 'sport'
+  | 'thing'; // everyday common nouns from the lexicon
 
 export interface Entity {
   id: string;
@@ -122,6 +135,17 @@ export interface Entity {
    * first letter inside a sentence. Derived in buildGraph unless set explicitly.
    */
   common?: boolean;
+  /** Wikidata item id ("Q42") when the entity came from, or was matched to, Wikidata. */
+  qid?: string;
+  /**
+   * Nouns this entity can be grouped under in questions ("footballer", "stadium").
+   * Assigned from the categories it belongs to.
+   */
+  kinds?: string[];
+  /** Plural of `noun` for hubs ("Name 3 footballers."). */
+  plural?: string;
+  /** Wikidata check describing hub membership, for live verification. */
+  wd?: { p: string; v: string[]; closure?: boolean }[];
 }
 
 export interface Edge {

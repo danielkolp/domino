@@ -1,32 +1,56 @@
-import { DIFFICULTY, SELECTOR, type Tier } from '../config/difficulty';
+import { DIFFICULTY, QUALITY, SELECTOR, nearDomain, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
 import { key } from './normalize';
+import { canPluralize } from './plural';
 import { questionsFor, type Question } from './questions';
 import type { Rng } from './rng';
 
 export interface PickContext {
   used: ReadonlySet<string>;
   usedQuestions: ReadonlySet<string>;
+  /** Normalised text of every prompt already asked this run. */
+  usedPrompts?: ReadonlySet<string>;
   recentDomains: Domain[];
   lastRel?: string;
   /** How many times each relation has been asked this run. */
   relCounts?: ReadonlyMap<string, number>;
+  /** Topic hubs the recent chain has touched, with visit counts. */
+  recentHubs?: ReadonlyMap<string, number>;
+  /** Text of the last questions: nothing they named may be the next answer. */
+  avoidText?: string;
+  /** The answer the question is being chosen for; questions about anything else are "siblings". */
+  from?: string;
+  /** Domain of `from`. */
+  fromDomain?: Domain;
+  /** Entity types of the last few question subjects. */
+  recentSubjectTypes?: string[];
+  typeOf?: (id: string) => string;
+  /** Is `node` a member of `hub`? Supplied with recentHubs. */
+  inHub?: (node: string, hub: string) => boolean;
   tier: Tier;
   topic?: Domain;
   allowDeadEnds?: boolean;
+  /** Multiple-answer rounds: how many answers the player must give. */
+  need?: number;
   rng: Rng;
 }
 
 export interface Picked {
   question: Question;
   difficulty: number;
-  /** Open answers preferred by lookahead, or all open answers when a pivot is available. */
+  /** Open answers preferred by lookahead (a sample for large sets). */
   viable: string[];
   domain: Domain;
+  /** Number of answers still open for this question. */
+  open: number;
   /** Mean hardest-question difficulty at the viable answers: how hard the *next* step can get. */
   nextCeiling?: number;
 }
+
+/** How many candidate answers lookahead inspects per question. */
+const LOOKAHEAD = 14;
+const SCAN = 160;
 
 /**
  * Relations that walk the same edge shape count as one family for fatigue
@@ -39,7 +63,7 @@ export function relFamily(rel: string): string {
 // A null group marks wording that points to incompatible answer sets.
 const repeatedPrompts = new WeakMap<Graph, Map<string, Question[] | null>>();
 
-function promptKey(q: Question): string {
+export function promptKey(q: Pick<Question, 'text'>): string {
   // Ignore display-only italics. Preserve symbols that distinguish C from C++.
   return q.text.replace(/\*/g, '').toLowerCase().trim();
 }
@@ -72,16 +96,42 @@ function promptGroups(g: Graph): Map<string, Question[] | null> {
   return repeated;
 }
 
+/** Answers sorted best-known first (cached per question). */
+const sortedCache = new WeakMap<Question, string[]>();
+function byFame(g: Graph, q: Question): string[] {
+  let s = sortedCache.get(q);
+  if (!s) {
+    s = q.answers
+      .slice()
+      .sort((x, y) => g.entities.get(y)!.fame - g.entities.get(x)!.fame || (x < y ? -1 : 1));
+    sortedCache.set(q, s);
+  }
+  return s;
+}
+
+/** Does the question's own wording contain this answer? ("Name a footballer who played for Santos" ⊃ Santos.) */
+const textKeys = new WeakMap<Question, string>();
+function mentions(g: Graph, q: Question, id: string): boolean {
+  let tk = textKeys.get(q);
+  if (tk === undefined) textKeys.set(q, (tk = key(q.text)));
+  const name = g.entities.get(id)!.name;
+  const k = key(name);
+  return k.length >= 4 && tk.includes(k);
+}
+
 function availableAnswers(
   g: Graph,
   q: Question,
   used: ReadonlySet<string>,
   usedQuestions?: ReadonlySet<string>,
+  usedPrompts?: ReadonlySet<string>,
 ): string[] {
   if (usedQuestions?.has(q.id)) return [];
-  const group = promptGroups(g).get(promptKey(q));
+  const pk = promptKey(q);
+  if (usedPrompts?.has(pk)) return [];
+  const group = promptGroups(g).get(pk);
   if (group === null || group?.some((other) => other.subject === q.subject && usedQuestions?.has(other.id))) return [];
-  const open = q.answers.filter((a) => a !== q.subject && !used.has(a));
+  const open = byFame(g, q).filter((a) => a !== q.subject && !used.has(a) && !mentions(g, q, a));
   // The generated "Name …" templates explicitly ask for an example. With a
   // direct clue such as "Who founded X?", don't demand a less obvious answer
   // after taking away one of the answers that the wording points to.
@@ -98,7 +148,9 @@ export function hasContinuation(
 ): boolean {
   for (const q of questionsFor(g, node, topic)) {
     // The answer must itself be askable, or the chain would have to pivot.
-    if (availableAnswers(g, q, used, usedQuestions).some((a) => questionsFor(g, a, topic).length > 0)) return true;
+    for (const a of availableAnswers(g, q, used, usedQuestions).slice(0, SCAN)) {
+      if (questionsFor(g, a, topic).length > 0) return true;
+    }
   }
   return false;
 }
@@ -111,12 +163,12 @@ export function hasContinuation(
 export function difficultyOf(g: Graph, q: Question, viable: string[]): number {
   const subj = g.entities.get(q.subject)!;
   const answers = q.answers.length ? q.answers : viable;
-  const maxFame = Math.max(...answers.map((id) => g.entities.get(id)!.fame));
+  const maxFame = answers.length > 400 ? 5 : Math.max(...answers.map((id) => g.entities.get(id)!.fame));
   let d = q.base + DIFFICULTY.answerObscurity * (5 - maxFame) + DIFFICULTY.subjectObscurity * (5 - subj.fame);
   d -= Math.min(DIFFICULTY.maxSetDiscount, DIFFICULTY.setDiscount * Math.log2(answers.length));
   // Name leakage ("Who founded Porsche?") makes a question easier.
   const sk = key(subj.name);
-  const leaks = answers.some((id) => {
+  const leaks = answers.length <= 40 && answers.some((id) => {
     const ak = key(g.entities.get(id)!.name);
     return ak.length > 3 && sk.length > 3 && (sk.includes(ak) || ak.includes(sk));
   });
@@ -125,12 +177,13 @@ export function difficultyOf(g: Graph, q: Question, viable: string[]): number {
 }
 
 function dominantDomain(g: Graph, q: Question, viable: string[]): Domain {
+  if (q.domain) return q.domain;
   const counts = new Map<Domain, number>();
   for (const id of viable) {
     const d = g.entities.get(id)!.domain;
     counts.set(d, (counts.get(d) ?? 0) + 1);
   }
-  let best: Domain = q.domain ?? g.entities.get(viable[0])!.domain;
+  let best: Domain = g.entities.get(viable[0])!.domain;
   let n = -1;
   for (const [d, c] of counts) if (c > n) [best, n] = [d, c];
   return best;
@@ -153,7 +206,7 @@ export function canAsk(
   topic?: Domain,
 ): boolean {
   for (const q of questionsFor(g, node, topic)) {
-    for (const b of availableAnswers(g, q, used, usedQuestions)) {
+    for (const b of availableAnswers(g, q, used, usedQuestions).slice(0, LOOKAHEAD)) {
       if (hasContinuation(g, b, plus(used, b), usedQuestions, topic)) return true;
     }
   }
@@ -171,27 +224,64 @@ export function nodeCeiling(g: Graph, node: string, topic?: Domain): number {
     c = 1;
     const prompts = promptGroups(g);
     for (const q of questionsFor(g, node, topic)) {
-      if (prompts.get(promptKey(q)) !== null) c = Math.max(c, difficultyOf(g, q, q.answers));
+      if (prompts.get(promptKey(q)) !== null) c = Math.max(c, difficultyOf(g, q, q.answers.slice(0, 50)));
     }
     m.set(cacheKey, c);
   }
   return c;
 }
 
+/** List-style prompts ("Name a …") that can be turned into "Name 3 …". */
+export function isListQuestion(q: Question): boolean {
+  return q.text.startsWith('Name ') && q.dir !== 'edge' && q.dir !== 'edgeInv' && canPluralize(q.text);
+}
+
 export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const res: Picked[] = [];
   const usedPlus = new Set(ctx.used);
   usedPlus.add(node);
+  const subject = g.entities.get(node)!;
+  const ti = ctx.tier.index;
+  const avoid = ctx.avoidText ? key(ctx.avoidText) : '';
+  const minAnswerFame = QUALITY.answerFame[Math.min(ti, 5)];
+  const minSubjectFame = QUALITY.subjectFame[Math.min(ti, 5)];
+  // An obscure subject is only acceptable when the question asks for something familiar.
+  const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
+  if (!subjectOk) return res;
   for (const q of questionsFor(g, node, ctx.topic)) {
-    const open = availableAnswers(g, q, usedPlus, ctx.usedQuestions);
+    let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
+    // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
+    if (avoid) open = open.filter((a) => {
+      const k = key(g.entities.get(a)!.name);
+      return k.length < 4 || !avoid.includes(k);
+    });
     if (open.length === 0) continue;
+    if (ctx.need) {
+      if (!isListQuestion(q) || open.length < ctx.need + 2) continue;
+    }
+    if (!ctx.allowDeadEnds) {
+      // Somebody who knows the topic must be able to brainstorm *an* answer.
+      if (g.entities.get(open[0])!.fame < minAnswerFame) continue;
+      if (open.length === 1 && g.entities.get(open[0])!.fame < (ti >= 4 ? 3 : QUALITY.singleAnswerFame)) continue;
+      // "Name a … born in X" with one possible answer is a riddle, not a brainstorm.
+      if (open.length === 1 && q.dir === 'inv' && q.text.startsWith('Name ')) continue;
+    }
     // Lookahead: an answer is viable only if the next step can be asked *about it*
-    // (so the chain doesn't have to pivot through a neighbour).
-    const viable = ctx.allowDeadEnds ? open : open.filter((a) => canAsk(g, a, plus(usedPlus, a), ctx.usedQuestions, ctx.topic));
+    // (so the chain doesn't have to pivot through a neighbour). Large sets are sampled.
+    let viable: string[];
+    if (ctx.allowDeadEnds || ctx.need) viable = open.slice(0, LOOKAHEAD);
+    else {
+      viable = [];
+      for (const a of open.slice(0, SCAN)) {
+        if (canAsk(g, a, plus(usedPlus, a), ctx.usedQuestions, ctx.topic)) viable.push(a);
+        if (viable.length >= LOOKAHEAD) break;
+      }
+    }
     if (viable.length === 0) continue;
     res.push({
       question: q,
       viable,
+      open: open.length,
       difficulty: difficultyOf(g, q, viable),
       domain: dominantDomain(g, q, viable),
       nextCeiling: viable.reduce((acc, id) => acc + nodeCeiling(g, id, ctx.topic), 0) / viable.length,
@@ -207,14 +297,34 @@ export function score(p: Picked, ctx: PickContext): number {
   let s = -fit * Math.abs(p.difficulty - t);
   if (p.difficulty < t - 1.2) s -= SELECTOR.tooEasy * (t - 1.2 - p.difficulty);
   const [d1, d2] = ctx.recentDomains;
-  if (d1 && p.domain !== d1) s += SELECTOR.domainShift;
-  if (d1 && d2 && p.domain === d1 && p.domain === d2) s -= SELECTOR.domainRepeat;
+  if (ctx.from && p.question.subject !== ctx.from && ctx.fromDomain && p.domain !== ctx.fromDomain) s -= QUALITY.offTopic;
+  if (d1) {
+    if (p.domain !== d1) s += nearDomain(d1, p.domain) ? SELECTOR.domainShift * 0.4 : -SELECTOR.domainJump;
+    if (d2 && p.domain === d1 && p.domain === d2) s -= SELECTOR.domainRepeat;
+  }
   const fam = relFamily(p.question.rel);
   if (ctx.lastRel && fam === relFamily(ctx.lastRel)) s -= SELECTOR.relRepeat;
   // Fatigue: relation families asked often lately lose appeal, so the chain keeps changing shape.
   let n = 0;
   for (const [rel, c] of ctx.relCounts ?? []) if (relFamily(rel) === fam) n += c;
   s -= SELECTOR.relFatigue * n;
+  s += QUALITY.familyBias[fam] ?? 0;
+  // Answer diversity: questions with plenty of valid answers are fairer to brainstorm.
+  if (p.open === 1) s -= QUALITY.singlePenalty;
+  else if (p.open < QUALITY.minChoices) s -= QUALITY.singlePenalty * 0.45;
+  else s += Math.min(0.6, 0.12 * Math.log2(p.open));
+  // Don't keep asking about the same kind of subject (country after country after treaty …).
+  if (ctx.recentSubjectTypes?.length && ctx.typeOf) {
+    const t = ctx.typeOf(p.question.subject);
+    s -= QUALITY.subjectTypeRepeat * ctx.recentSubjectTypes.filter((x) => x === t).length;
+  }
+  // Don't keep circling the same topic hub.
+  if (ctx.recentHubs?.size) {
+    const node = p.question.subject;
+    let worst = 0;
+    for (const [hub, c] of ctx.recentHubs) if (c > worst && ctx.inHub?.(node, hub)) worst = c;
+    if (worst >= 2) s -= QUALITY.hubRepeat * (worst - 1);
+  }
   // Late tiers lean towards questions whose answers lead somewhere with harder
   // material, so the chain doesn't get stuck circling easy hubs.
   const depth = Math.max(0, ctx.tier.index - 1) / 4;
@@ -224,8 +334,9 @@ export function score(p: Picked, ctx: PickContext): number {
   return s;
 }
 
-export function pickQuestion(g: Graph, node: string, ctx: PickContext): Picked | null {
-  const cands = candidates(g, node, ctx);
+export function pickQuestion(g: Graph, node: string | string[], ctx: PickContext): Picked | null {
+  const nodes = Array.isArray(node) ? node : [node];
+  const cands = nodes.flatMap((n) => candidates(g, n, ctx));
   if (cands.length === 0) return null;
   // Stable order first so the seeded jitter sequence is reproducible.
   cands.sort((x, y) => (x.question.id < y.question.id ? -1 : 1));

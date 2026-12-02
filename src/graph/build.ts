@@ -59,22 +59,20 @@ export function buildGraph(modules: DataModule[]): Graph {
   markCommonNouns(entities);
 
   const raw: Edge[] = modules.flatMap((m) => m.edges);
-  const seen = new Set<string>();
+  const seen = new Map<string, Edge>();
   const edges: Edge[] = [];
   const add = (e: Edge) => {
     const k = `${e.s}|${e.rel}|${e.o}`;
-    if (seen.has(k)) {
+    const existing = seen.get(k);
+    if (existing) {
       // Merge edge-specific text into the existing edge rather than duplicating.
-      const existing = edges.find((x) => x.s === e.s && x.rel === e.rel && x.o === e.o);
-      if (existing) {
-        existing.q ??= e.q;
-        existing.qi ??= e.qi;
-        existing.note ??= e.note;
-        existing.objectAliases ??= e.objectAliases;
-      }
+      existing.q ??= e.q;
+      existing.qi ??= e.qi;
+      existing.note ??= e.note;
+      existing.objectAliases ??= e.objectAliases;
       return;
     }
-    seen.add(k);
+    seen.set(k, e);
     edges.push(e);
   };
 

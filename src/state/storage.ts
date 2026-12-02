@@ -40,7 +40,9 @@ export function bestFor(saved: Saved, settings: RunSettings): number {
   return key ? saved.bests[key] ?? 0 : saved.best;
 }
 
-export function bestKey({ topic, difficulty = 'classic' }: RunSettings): string | undefined {
+export function bestKey({ topic, difficulty = 'classic', multi }: RunSettings): string | undefined {
+  // Several-answer runs count answers, so they keep their own records.
+  if (multi) return `${topic ?? 'mixed'}:${difficulty}:several`;
   if (topic || difficulty !== 'classic') return `${topic ?? 'mixed'}:${difficulty}`;
 }
 

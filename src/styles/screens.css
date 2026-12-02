@@ -771,3 +771,26 @@
 @media (prefers-reduced-motion: reduce) {
   .difficulty-option > span { transition: none; }
 }
+
+/* ---------- multiple-answer rounds ---------- */
+.round-progress { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+.round-progress li {
+  min-width: 36px; max-width: 100%; min-height: 32px; padding: 5px 10px; border: 1px solid var(--rule);
+  color: var(--muted); font: 600 13px var(--font-mono); line-height: 1.2; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.round-progress li[data-filled='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
+
+.boot { min-height: var(--vvh, 100dvh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink); }
+
+/* Touch: every control is a comfortable target. */
+@media (pointer: coarse) {
+  .run-setup-head button { min-height: 40px; padding: 10px 14px; }
+}
+
+/* Notches and home indicators: keep content clear of them (viewport-fit=cover). */
+@supports (padding: env(safe-area-inset-top)) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .game-root { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .menu { padding-bottom: env(safe-area-inset-bottom); }
+}

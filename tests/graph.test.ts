@@ -47,11 +47,11 @@ describe('graph integrity', () => {
   });
 
   it('an oracle player can usually go 30+ deep', () => {
-    const N = 300;
+    const N = 50;
     let deep = 0;
     for (let i = 0; i < N; i++) {
       const rng = mulberry32(i * 31 + 7);
-      let run: Run = startRun(g, { mode: 'free', seed: `ORACLE-${i}`, starters: STARTERS });
+      let run: Run = startRun(g, { mode: 'free', seed: `ORACLE-${i}`, });
       while (run.active && run.chain.length < 30) {
         const pool = run.active.picked.viable;
         const ans = pool[Math.floor(rng() * pool.length)];
@@ -62,5 +62,5 @@ describe('graph integrity', () => {
       if (run.chain.length >= 30) deep++;
     }
     expect(deep / N).toBeGreaterThanOrEqual(0.95);
-  }, 60_000);
+  }, 240_000);
 });

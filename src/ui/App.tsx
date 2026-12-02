@@ -1,12 +1,12 @@
 import { MotionConfig } from 'motion/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { sound } from '../audio/sound';
 import { TIERS } from '../config/difficulty';
 import { dailyNumber, dailySeed, todayKey } from '../engine/daily';
 import { averageMs, type Run, type RunSettings } from '../engine/game';
 import { randomSeed } from '../engine/rng';
 import { scorecard } from '../engine/share';
-import { getSource } from '../engine/source';
+import type { QuestionSource } from '../engine/source';
 import { bestFor, bestKey, load, update, type Saved } from '../state/storage';
 import { useViewportHeight } from './hooks/useMedia';
 import { Game } from './screens/Game';
@@ -25,7 +25,13 @@ function devStartAt(): number | undefined {
 }
 
 export function App() {
-  const source = useMemo(() => getSource(), []);
+  const [source, setSource] = useState<QuestionSource | null>(null);
+  // The archive is a separate chunk: the menu paints first, the data follows.
+  useEffect(() => {
+    let live = true;
+    void import('../engine/source').then((m) => live && setSource(m.getSource()));
+    return () => { live = false; };
+  }, []);
   const [saved, setSaved] = useState<Saved>(() => load());
   const [screen, setScreen] = useState<Screen>({ name: 'menu' });
   const [howTo, setHowTo] = useState(false);
@@ -44,6 +50,7 @@ export function App() {
   const dailyDone = saved.daily[today] ?? null;
 
   const startFree = useCallback((settings: RunSettings) => {
+    if (!source) return;
     sound.unlock();
     sound.click();
     const run = source.start({ mode: 'free', seed: randomSeed(), startAt: devStartAt(), ...settings });
@@ -52,6 +59,7 @@ export function App() {
   }, [source]);
 
   const startDaily = useCallback(() => {
+    if (!source) return;
     sound.unlock();
     setHowTo(false);
     const done = load().daily[today];
@@ -101,6 +109,19 @@ export function App() {
     setSaved(update((s) => ({ ...s, seenHowTo: true })));
   }, []);
 
+  if (!source) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="grain" aria-hidden />
+        <main className="boot" aria-busy="true">
+          <span className="font-black tracking-[-0.06em]" style={{ fontSize: 34 }}>domino</span>
+          <span className="micro" role="status" style={{ color: 'var(--muted)' }}>Loading the archive…</span>
+          <span className="micro" style={{ color: 'var(--muted)', opacity: 0.7 }}>The first visit downloads about 4 MB</span>
+        </main>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="grain" aria-hidden />
@@ -139,7 +160,7 @@ export function App() {
           prevBest={screen.prevBest}
           source={source}
           onRetry={() => startFree(screen.run.mode === 'free'
-            ? { topic: screen.run.topic, difficulty: screen.run.difficulty }
+            ? { topic: screen.run.topic, difficulty: screen.run.difficulty, multi: screen.run.multi }
             : saved.settings)}
           onMenu={toMenu}
         />

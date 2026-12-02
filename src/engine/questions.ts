@@ -119,6 +119,8 @@ function generate(g: Graph, node: string): Question[] {
       }
     }
     if (!def.inv || def.symmetric) continue;
+    // A hand-written hub that now lives inside a bigger category must not ask a second, smaller version.
+    if (rel === 'member_of' && me.tags.includes('merged')) continue;
     const subjects = [...new Set(es.map((e) => e.s))];
     const closed = typeof def.invClosed === 'function' ? def.invClosed(me) : !!def.invClosed;
     if (def.inv.group) {

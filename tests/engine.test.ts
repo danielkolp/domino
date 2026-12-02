@@ -117,7 +117,7 @@ describe('run setup', () => {
     const relaxed = play('relaxed');
     const classic = play('classic');
     const expert = play('expert');
-    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([90, 60, 33]);
+    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([90, 60, 36]);
     expect(relaxed.picked.difficulty).toBeLessThan(expert.picked.difficulty);
   });
 
@@ -177,7 +177,7 @@ describe('reference chain', () => {
         n: 1,
         subject: node,
         tier: TIERS[0],
-        picked: { question, viable: question.answers, difficulty: difficultyOf(g, question, question.answers), domain: 'history' },
+        picked: { question, viable: question.answers, open: question.answers.length, difficulty: difficultyOf(g, question, question.answers), domain: 'history' },
       },
     };
     const res = submit(g, forced, answer, 1000);
