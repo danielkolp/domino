@@ -1,0 +1,146 @@
+/**
+ * Knowledge graph schema.
+ * Nodes are factual entities; edges are factual relationships between them.
+ * Questions are never stored — they are generated from edges by the engine.
+ */
+
+export type Domain =
+  | 'geography'
+  | 'history'
+  | 'science'
+  | 'space'
+  | 'math'
+  | 'literature'
+  | 'music'
+  | 'film'
+  | 'philosophy'
+  | 'language'
+  | 'technology'
+  | 'nature'
+  | 'art'
+  | 'myth'
+  | 'sports'
+  | 'food'
+  | 'games'
+  | 'transport'
+  | 'weather'
+  | 'architecture'
+  | 'soccer'
+  | 'lol'
+  | 'pop';
+
+export const DOMAINS: Domain[] = [
+  'geography',
+  'history',
+  'science',
+  'space',
+  'math',
+  'literature',
+  'music',
+  'film',
+  'philosophy',
+  'language',
+  'technology',
+  'nature',
+  'art',
+  'myth',
+  'sports',
+  'food',
+  'games',
+  'transport',
+  'weather',
+  'architecture',
+  'soccer',
+  'lol',
+  'pop',
+];
+
+export type EType =
+  | 'continent'
+  | 'country'
+  | 'state' // historical state / empire
+  | 'city'
+  | 'river'
+  | 'mountain'
+  | 'org'
+  | 'person'
+  | 'deity'
+  | 'company'
+  | 'element'
+  | 'planet'
+  | 'moon'
+  | 'hub'
+  | 'event'
+  | 'treaty'
+  | 'language'
+  | 'family' // language family
+  | 'script'
+  | 'novel'
+  | 'play'
+  | 'poem'
+  | 'book'
+  | 'opera'
+  | 'composition'
+  | 'album'
+  | 'band'
+  | 'film'
+  | 'painting'
+  | 'sculpture'
+  | 'building'
+  | 'museum'
+  | 'university'
+  | 'movement'
+  | 'concept'
+  | 'theorem'
+  | 'law'
+  | 'invention'
+  | 'software'
+  | 'animal'
+  | 'instrument';
+
+export interface Entity {
+  id: string;
+  name: string;
+  type: EType;
+  domain: Domain;
+  /** 1 = deeply obscure … 5 = everyone knows it */
+  fame: number;
+  aliases: string[];
+  tags: string[];
+  /** Adjective form used in generated questions ("German", "European"). */
+  dem?: string;
+  /** Rendered with a leading "the" inside sentences. */
+  the?: boolean;
+  /** Title of a work — rendered in italics. */
+  title?: boolean;
+  /** For hubs: the noun for their members ("chemical element"). */
+  noun?: string;
+  /** For hubs: membership in the archive is exhaustive. */
+  complete?: boolean;
+  /**
+   * The name is a common noun ("Periodic table", "Kangaroo"): lower-case its
+   * first letter inside a sentence. Derived in buildGraph unless set explicitly.
+   */
+  common?: boolean;
+}
+
+export interface Edge {
+  s: string;
+  rel: string;
+  o: string;
+  /** Edge-specific forward question; single valid answer = o. */
+  q?: string;
+  /** Edge-specific inverse question; single valid answer = s. */
+  qi?: string;
+  /** Short factual explanation shown when a run ends on this edge. */
+  note?: string;
+  /** Topic of an authored clue that crosses entity domains. */
+  topic?: Domain;
+  /** Added by the builder (symmetric mirror or derived inference). */
+  derived?: boolean;
+}
+
+export interface DataModule {
+  entities: Entity[];
+  edges: Edge[];
+}

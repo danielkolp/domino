@@ -1,0 +1,45 @@
+import { topicPack } from './topic-pack';
+
+export default topicPack('pop', [
+  ['Blockbuster films', 'blockbuster film', [
+    ['@star_wars', ['Darth Vader', 5, 'Vader|Anakin Skywalker'], 'Which masked villain boards Princess Leia’s ship at the start of the original Star Wars?', 'Darth Vader boards the Tantive IV in the opening sequence.'],
+    ['@jurassic_park', '@spielberg', 'Who directed the 1993 film Jurassic Park?', 'Steven Spielberg directed Jurassic Park.'],
+    ['@jaws', '@spielberg', 'Who directed the 1975 film Jaws?', 'Steven Spielberg directed Jaws.'],
+    ['@titanic', ['Jack Dawson', 5, 'Jack'], 'What is the name of the character Leonardo DiCaprio plays in Titanic?', 'DiCaprio plays Jack Dawson opposite Kate Winslet’s Rose.'],
+    [['Barbie', 5, 'Barbie Movie'], ['Greta Gerwig', 5, 'Gerwig'], 'Who directed the 2023 film Barbie?', 'Greta Gerwig directed Barbie and co-wrote its screenplay.', 'Which 2023 Greta Gerwig film stars Margot Robbie as a Mattel doll?'],
+    [['Oppenheimer', 5], '@nolan', 'Who directed the 2023 film Oppenheimer?', 'Christopher Nolan won the directing Oscar for Oppenheimer.', 'Which Christopher Nolan film about a physicist won Best Picture at the 2024 Oscars?'],
+    [['Black Panther', 5], ['Wakanda', 5], 'What fictional African nation is home to T’Challa in Black Panther?', 'T’Challa rules Wakanda in the 2018 film.'],
+    [['Back to the Future', 5, 'BTTF'], ['DeLorean', 5, 'DMC-12|DeLorean DMC-12'], 'What car does Doc Brown turn into a time machine in Back to the Future?', 'Doc Brown builds the time machine from a DeLorean.', 'Which 1985 film sends a DeLorean back to 1955?'],
+    [['The Hunger Games', 5, 'Hunger Games'], ['Katniss Everdeen', 5, 'Katniss'], 'What is the name of the District 12 archer played by Jennifer Lawrence in The Hunger Games?', 'Jennifer Lawrence plays Katniss Everdeen.'],
+  ]],
+  ['Television favorites', 'television series', [
+    [['Friends', 5], ['Central Perk', 5], 'What coffee shop do the six main characters frequent in Friends?', 'Central Perk is the New York coffee shop in Friends.', 'In which sitcom do six friends regularly gather at Central Perk?'],
+    [['The Simpsons', 5, 'Simpsons'], ['Springfield', 5], 'What fictional town is the home of the Simpson family?', 'The Simpsons live in Springfield.'],
+    [['Stranger Things', 5], ['Hawkins', 5, 'Hawkins Indiana'], 'What fictional Indiana town is the original setting of Stranger Things?', 'The main characters of Stranger Things live in Hawkins.', 'Which series begins with the disappearance of Will Byers in Hawkins, Indiana?'],
+    [['Breaking Bad', 5], ['Walter White', 5, 'Walter|Heisenberg'], 'What is the name of Bryan Cranston’s chemistry teacher character in Breaking Bad?', 'Bryan Cranston plays Walter White, who adopts the alias Heisenberg.', 'In which TV series does Walter White teach high school chemistry?'],
+    [['The Office (US)', 5, 'The Office|Office US'], ['Dunder Mifflin', 5], 'What fictional paper company employs Michael Scott in the US version of The Office?', 'The show follows the Scranton branch of Dunder Mifflin.'],
+    [['SpongeBob SquarePants', 5, 'SpongeBob'], ['Bikini Bottom', 5], 'What underwater town does SpongeBob call home?', 'SpongeBob lives in Bikini Bottom.', 'Which animated series follows a sponge who lives in Bikini Bottom?'],
+    [['Avatar: The Last Airbender', 5, 'Avatar The Last Airbender|ATLA'], ['Aang', 5], 'What is the name of the young Avatar found frozen in an iceberg in the animated series?', 'Katara and Sokka find Aang in an iceberg.'],
+    [['The Fresh Prince of Bel-Air', 5, 'Fresh Prince'], ['Will Smith', 5], 'Which actor plays a fictionalized version of himself in The Fresh Prince of Bel-Air?', 'Will Smith stars as the title character.'],
+    [['Arcane', 5, 'Arcane League of Legends'], '@lol_league_of_legends', 'Which Riot Games title inspired the animated series Arcane?', 'Arcane is set in the world of League of Legends.'],
+  ]],
+  ['Pop music artists', 'pop music artist or group', [
+    [['Taylor Swift', 5, 'Taylor'], ['1989', 5, 'Nineteen Eighty-Nine'], 'Which Taylor Swift album takes its title from her birth year?', 'The title 1989 refers to Taylor Swift’s birth year.', 'Which singer released the original album 1989?'],
+    [['Beyoncé', 5, 'Beyonce|Beyoncé Knowles'], ['Destiny’s Child', 5, 'Destinys Child'], 'Which vocal group included Beyoncé, Kelly Rowland and Michelle Williams?', 'Those three made up the best-known lineup of Destiny’s Child.', 'Which member of Destiny’s Child later released the solo album Lemonade?'],
+    [['Michael Jackson', 5, 'MJ'], ['Thriller', 5], 'Which Michael Jackson album shares its title with a song famous for its zombie dance video?', 'Thriller is the title track of Jackson’s 1982 album.', 'Which solo artist released the 1982 album Thriller?'],
+    [['Adele', 5], ['21', 5, 'Twenty-one|Twenty one'], 'Which numbered Adele album includes Rolling in the Deep and Someone Like You?', 'Both songs appear on Adele’s second studio album, 21.'],
+    [['Prince', 5, 'Prince Rogers Nelson'], ['Purple Rain', 5], 'What 1984 title is shared by Prince’s film and its soundtrack album?', 'Prince starred in Purple Rain and recorded the album with the Revolution.'],
+    ['@abba', ['Waterloo', 5], 'What song won the 1974 Eurovision Song Contest for ABBA?', 'ABBA won Eurovision for Sweden with Waterloo.', 'Which Swedish group won Eurovision with Waterloo in 1974?'],
+    ['@queen', '@freddie_mercury', 'Who was Queen’s lead singer at Live Aid in 1985?', 'Freddie Mercury led Queen’s performance at Wembley that day.'],
+    [['BTS', 5, 'Bangtan Sonyeondan|Bangtan Boys'], ['Dynamite', 5], 'What 2020 single by BTS was recorded entirely in English and shares its name with an explosive?', 'Dynamite was BTS’s first fully English-language single.', 'Which South Korean group released Dynamite in 2020?'],
+    [['Billie Eilish', 5, 'Billie'], ['Bad Guy', 5], 'What Billie Eilish single won both Record and Song of the Year at the 2020 Grammy Awards?', 'Bad Guy won both categories in 2020.'],
+  ]],
+  ['Animated films', 'animated film', [
+    [['Toy Story', 5], ['Woody', 5, 'Sheriff Woody'], 'What is the name of the cowboy doll in the original Toy Story?', 'Woody is Andy’s cowboy doll.'],
+    [['Frozen', 5], ['Elsa', 5, 'Queen Elsa'], 'Which sister in Frozen has the power to create snow and ice?', 'Elsa’s powers cause an accidental winter in Arendelle.'],
+    [['Finding Nemo', 5, 'Nemo'], ['Marlin', 5], 'What is the name of Nemo’s father in Finding Nemo?', 'Marlin crosses the ocean looking for his son.'],
+    [['Shrek', 5], ['Fiona', 5, 'Princess Fiona'], 'Which princess does Shrek rescue from a tower in the first film?', 'Shrek and Donkey rescue Princess Fiona.'],
+    [['The Lion King', 5, 'Lion King'], ['Simba', 5], 'What is the name of the lion cub who is heir to Mufasa’s throne in The Lion King?', 'Simba is the son of Mufasa and Sarabi.'],
+    [['The Boy and the Heron', 5, 'Boy and the Heron|How Do You Live'], '@miyazaki', 'Who directed The Boy and the Heron, the animated feature that won an Oscar in 2024?', 'Hayao Miyazaki directed The Boy and the Heron for Studio Ghibli.'],
+  ]],
+]);

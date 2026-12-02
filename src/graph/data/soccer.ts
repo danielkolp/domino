@@ -1,0 +1,46 @@
+import { topicPack } from './topic-pack';
+
+export default topicPack('soccer', [
+  ['Men’s FIFA World Cup', 'edition of the men’s FIFA World Cup', [
+    [['1930 World Cup', 5, '1930 FIFA World Cup|1930'], ['Uruguay', 5], 'Which country won the inaugural men’s World Cup in 1930?', 'Uruguay defeated Argentina in the first final, played in Montevideo.', 'Which men’s World Cup did Uruguay win by defeating Argentina in Montevideo?'],
+    [['1950 World Cup', 5, '1950 FIFA World Cup|1950'], 'Uruguay', 'Which team beat Brazil at the Maracanã in the decisive match of the 1950 men’s World Cup?', 'Uruguay’s 2–1 win in Rio de Janeiro gave it the title.', 'Which men’s World Cup did Uruguay clinch by beating Brazil at the Maracanã?'],
+    [['1958 World Cup', 5, '1958 FIFA World Cup|1958'], '@brazil', 'Which team won the men’s World Cup in 1958 with a 17-year-old Pelé?', 'Brazil beat Sweden 5–2 to take its first World Cup title.'],
+    [['1966 World Cup', 5, '1966 FIFA World Cup|1966'], ['England', 5], 'Which host nation won the 1966 men’s World Cup?', 'England defeated West Germany 4–2 after extra time at Wembley.'],
+    [['1970 World Cup', 5, '1970 FIFA World Cup|1970'], ['Jules Rimet Trophy', 4, 'Jules Rimet Cup'], 'Which trophy did Brazil earn the right to keep after winning its third men’s World Cup in 1970?', 'The 1970 win let Brazil retain the original Jules Rimet Trophy.', 'Which men’s World Cup was the last to award the Jules Rimet Trophy?'],
+    [['1986 World Cup', 5, '1986 FIFA World Cup|1986'], '@argentina', 'Which country, captained by Diego Maradona, won the 1986 men’s World Cup?', 'Argentina beat West Germany in the 1986 final.'],
+    [['1998 World Cup', 5, '1998 FIFA World Cup|1998'], '@france', 'Which host country beat Brazil 3–0 in the 1998 men’s World Cup final?', 'France won its first men’s World Cup on home soil.'],
+    [['2010 World Cup', 5, '2010 FIFA World Cup|2010'], '@spain', 'Which team won the 2010 men’s World Cup against the Netherlands?', 'Spain won 1–0 after extra time in Johannesburg.'],
+    [['2014 World Cup', 5, '2014 FIFA World Cup|2014'], '@germany', 'Which team beat Argentina after extra time in the 2014 men’s World Cup final?', 'Germany won 1–0 after Mario Götze scored in extra time.'],
+    [['2022 World Cup', 5, '2022 FIFA World Cup|2022'], '@argentina', 'Which team won the 2022 men’s World Cup final on penalties against France?', 'Argentina won the shootout after a 3–3 draw.', 'At which men’s World Cup did Argentina defeat France in a shootout after a 3–3 final?'],
+  ]],
+  ['Football greats', 'football player', [
+    [['Pelé', 5, 'Pele|Edson Arantes do Nascimento'], '1958 World Cup', 'In which men’s World Cup did Pelé win his first title?', 'Pelé won his first of three World Cups in 1958.'],
+    [['Diego Maradona', 5, 'Maradona'], '1986 World Cup', 'At which men’s World Cup did Diego Maradona score his “Hand of God” goal?', 'Maradona scored that goal against England in the 1986 quarterfinal.', 'Which Argentine scored the “Hand of God” goal in 1986?'],
+    [['Lionel Messi', 5, 'Messi|Leo Messi'], '2022 World Cup', 'Which men’s World Cup did Lionel Messi win as Argentina captain?', 'Messi captained Argentina to the title in Qatar.', 'Who captained Argentina to its 2022 men’s title?'],
+    [['Zinedine Zidane', 5, 'Zidane|Zizou'], '1998 World Cup', 'At which men’s World Cup did Zidane score two headers in the final?', 'Zidane scored twice in France’s 3–0 win over Brazil in 1998.', 'Which French midfielder headed in twice during the 1998 men’s World Cup final?'],
+    [['Abby Wambach', 5, 'Wambach'], ['2015 Women’s World Cup', 5, '2015|2015 WWC|2015 FIFA Womens World Cup'], 'Which Women’s World Cup did Abby Wambach win during her final year as a player?', 'The United States won the 2015 Women’s World Cup in Canada.'],
+    [['Andrés Iniesta', 5, 'Andres Iniesta|Iniesta'], '2010 World Cup', 'At which men’s World Cup did Iniesta score the only goal of the final?', 'Iniesta scored in extra time to give Spain the 2010 title.', 'Who scored Spain’s winning goal in the 2010 men’s final?'],
+    [['Bobby Moore', 5, 'Moore'], '1966 World Cup', 'In which men’s World Cup did Bobby Moore captain England to victory?', 'Moore captained England to victory at Wembley in 1966.', 'Who was England’s captain when it won the 1966 men’s World Cup?'],
+    [['Johan Cruyff', 5, 'Cruyff|Johan Cruijff'], ['Cruyff turn', 4], 'What signature move did Johan Cruyff famously use against Sweden at the 1974 men’s World Cup?', 'The Cruyff turn disguises a pass before pulling the ball behind the standing leg.'],
+  ]],
+  ['Football grounds', 'football stadium', [
+    [['Wembley Stadium', 5, 'Wembley'], '1966 World Cup', 'The original Wembley hosted the final of which men’s World Cup won by England?', 'The 1966 final was played at the original Wembley Stadium.', 'Which London stadium hosted the 1966 men’s final?'],
+    [['Maracanã', 5, 'Maracana|Estadio do Maracana'], '2014 World Cup', 'Which men’s World Cup ended at the Maracanã with a Germany–Argentina final?', 'The Maracanã hosted the 2014 final.', 'Which Rio de Janeiro stadium hosted the 2014 men’s World Cup final?'],
+    ['@sports_camp_nou', ['FC Barcelona', 5, 'Barcelona|Barça|Barca'], 'Which club has historically played its home matches at Camp Nou?', 'Camp Nou was built as the home of FC Barcelona.'],
+    [['Old Trafford', 5], ['Manchester United', 5, 'Man United|Man Utd|MUFC'], 'Which football club plays its home matches at Old Trafford?', 'Old Trafford has been Manchester United’s home since 1910.', 'What is Manchester United’s historic home ground?'],
+    [['Anfield', 5], ['Liverpool FC', 5, 'Liverpool|LFC'], 'Which club has played its home games at Anfield since its foundation in 1892?', 'Liverpool FC has played at Anfield since its founding.', 'What has been Liverpool FC’s home since 1892?'],
+    [['Santiago Bernabéu Stadium', 5, 'Santiago Bernabeu|Bernabeu|Bernabéu'], ['Real Madrid', 5], 'Which club plays its home games at the Santiago Bernabéu?', 'The Bernabéu is Real Madrid’s home ground.', 'Which ground, named for a former club president, is Real Madrid’s home?'],
+    [['Allianz Arena', 4], ['Bayern Munich', 5, 'FC Bayern|Bayern München|Bayern'], 'Which Bundesliga club has played its home games at the Allianz Arena since 2005?', 'The Allianz Arena is in Munich and is home to Bayern Munich.'],
+    [['Celtic Park', 4, 'Parkhead|Paradise'], ['Celtic FC', 5, 'Celtic'], 'Which Glasgow club plays at the ground nicknamed Paradise?', 'Celtic FC plays at Celtic Park, also called Parkhead.'],
+  ]],
+  ['Rules and match terms', 'football rule or match term', [
+    [['Penalty kick', 5, 'Penalty|Spot kick'], ['Penalty area', 5, 'Penalty box|18-yard box'], 'In what marked area must a defending player commit a direct-free-kick offence for a penalty kick to be awarded?', 'A penalty kick applies when a defender commits a direct-free-kick offence within their own penalty area.'],
+    [['Goalkeeper', 5, 'Keeper|Goalie'], 'Penalty area', 'In what marked area may a football goalkeeper normally handle the ball?', 'A goalkeeper’s special handling privileges apply inside their own penalty area.'],
+    [['Throw-in', 5, 'Throw in'], ['Touchline', 5, 'Touch line|Sideline'], 'Which boundary must the whole ball cross for play to restart with a throw-in?', 'A throw-in restarts play after the ball wholly crosses a touchline.'],
+    [['Corner kick', 5, 'Corner'], ['Goal line', 5, 'End line|Byline'], 'Which boundary can the ball cross after last touching a defender to give the opponents a corner?', 'A corner is awarded when the ball wholly crosses the goal line off a defender without a goal.'],
+    [['Yellow card', 5], ['Caution', 5, 'Booking'], 'What official disciplinary action does a yellow card communicate in football?', 'A yellow card communicates a caution.', 'What color card does a referee show to communicate a caution?'],
+    ['@sports_hat_trick', ['Three goals', 5, 'Three|3'], 'How many goals must one player score in one football match for a hat trick?', 'A hat trick is three goals by the same player in one match.'],
+    [['Offside', 5], 'Throw-in', 'Which two-handed restart joins a goal kick and a corner kick as direct receipts that cannot result in an offside offence?', 'There is no offside offence when the ball is received directly from a throw-in, goal kick or corner.'],
+    [['Extra time', 5, 'Overtime'], ['Thirty minutes', 5, '30|30 minutes|Thirty'], 'How many minutes are in standard men’s World Cup knockout extra time, excluding stoppages?', 'Two periods of 15 minutes make 30 minutes of extra time.'],
+  ]],
+]);
