@@ -254,6 +254,16 @@ shape:
 | Phrasing | Templates | Templates, optionally reworded by an LLM behind the proxy |
 | Unknown answers | Checked live against Wikidata from the browser; otherwise unverified and the run continues | Same check server-side, plus logging to grow the archive |
 
+## Deploying
+
+Pushing to `main` publishes the game to GitHub Pages through `.github/workflows/pages.yml`
+(tests, build, upload, deploy). In the repository settings, **Pages → Source** must be
+**GitHub Actions**. The site is served at `https://<user>.github.io/domino/`; the build uses
+a relative base (`base: './'`), so the same output works under any path.
+
+If a deploy fails with `Failed to create deployment (status: 422)`, an earlier run for the
+same commit is still pending: let it finish, or push a new commit, which supersedes it.
+
 ## Data and attribution
 
 Curated data was hand-written for this project. Part of the archive comes from
