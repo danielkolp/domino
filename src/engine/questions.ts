@@ -16,6 +16,7 @@ export interface Question {
   answers: string[];
   answerAliases?: { name: string; id: string }[];
   closed: boolean;
+  answerSource?: string;
   base: number;
   label: string;
   answerTypes: EType[];
@@ -51,7 +52,8 @@ export function questionsFor(g: Graph, node: string, topic?: Domain): Question[]
 }
 
 function generate(g: Graph, node: string): Question[] {
-  const me = g.entities.get(node)!;
+  const me = g.entities.get(node);
+  if (!me) return [];
   const qs: Question[] = [];
   const outBy = new Map<string, Edge[]>();
   const inBy = new Map<string, Edge[]>();
@@ -71,7 +73,7 @@ function generate(g: Graph, node: string): Question[] {
           text: e.q,
           answers: [e.o],
           ...(e.objectAliases && { answerAliases: e.objectAliases.map((name) => ({ name, id: e.o })) }),
-          closed: true,
+          closed: !/^Name\b/i.test(e.q),
           base: def.fwd?.base ?? def.inv?.base ?? 2,
           label: def.label,
           answerTypes: [g.entities.get(e.o)!.type],
@@ -111,7 +113,7 @@ function generate(g: Graph, node: string): Question[] {
           dir: 'edgeInv',
           text: e.qi,
           answers: [e.s],
-          closed: true,
+          closed: !/^Name\b/i.test(e.qi),
           base: def.inv?.base ?? def.fwd?.base ?? 2,
           label: def.label,
           answerTypes: [g.entities.get(e.s)!.type],
@@ -156,6 +158,7 @@ function generate(g: Graph, node: string): Question[] {
         text: tidy(cap(def.inv.text(me))),
         answers: subjects,
         closed,
+        ...(rel === 'member_of' && { answerSource: me.answerSource }),
         base: def.inv.base,
         label: def.label,
         answerTypes: def.subj,

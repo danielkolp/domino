@@ -21,6 +21,8 @@ export interface Extra {
   d?: Domain;
   noun?: string;
   complete?: boolean;
+  qid?: string;
+  answerSource?: string;
 }
 
 export type Row = [string, string, EType, number, Extra?];
@@ -52,6 +54,8 @@ export function entities(domain: Domain, rows: Row[]): Entity[] {
     title: TITLE_TYPES.has(type) || undefined,
     noun: x.noun,
     complete: x.complete,
+    qid: x.qid,
+    answerSource: x.answerSource,
   }));
 }
 

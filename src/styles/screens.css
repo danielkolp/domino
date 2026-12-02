@@ -826,3 +826,44 @@
 /* Scrolling lists stay on the compositor: no layout or paint outside their own box. */
 .topic-list { contain: content; will-change: scroll-position; transform: translateZ(0); }
 .topic-option { contain: layout paint; }
+
+.game-root[data-compact='true'] .game-main {
+  display: flex;
+  flex-direction: column;
+}
+.game-root[data-compact='true'] .game-score {
+  flex: none;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.game-root[data-compact='true'] .game-question {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 0;
+}
+.game-root[data-compact='true'] .game-prompt {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.game-root[data-compact='true'] .game-answer-form {
+  flex: none;
+}
+.game-root[data-short='true'] .game-prompt > :first-child {
+  margin-bottom: 8px;
+}
+.game-root .game-submit {
+  min-height: 44px;
+  min-width: 76px;
+  flex: none;
+}
+.game-root[data-short='true'] .round-progress {
+  gap: 4px;
+  margin-top: 8px;
+}
+.game-root[data-short='true'] .round-progress li {
+  min-width: 28px;
+  min-height: 24px;
+  padding: 2px 5px;
+}

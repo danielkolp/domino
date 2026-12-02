@@ -18,6 +18,7 @@ export interface Saved {
   answers: number;
   totalMs: number;
   seenHowTo: boolean;
+  recentPrompts: string[];
   daily: Record<string, DailyRecord>;
   settings: RunSettings;
   bests: Record<string, number>;
@@ -30,6 +31,7 @@ const DEFAULTS: Saved = {
   answers: 0,
   totalMs: 0,
   seenHowTo: false,
+  recentPrompts: [],
   daily: {},
   settings: {},
   bests: {},
@@ -68,4 +70,11 @@ export function update(fn: (s: Saved) => Saved): Saved {
   const next = fn(load());
   save(next);
   return next;
+}
+
+/** Remember displayed Free Play questions, including rounds the player quits. */
+export function rememberPrompt(prompt: string): void {
+  update((s) => ({
+    ...s, recentPrompts: [...(s.recentPrompts ?? []).filter((p) => p !== prompt), prompt].slice(-240),
+  }));
 }

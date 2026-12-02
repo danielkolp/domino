@@ -1,4 +1,5 @@
 import { buildGraph, type Graph } from './build';
+import { answerBanks } from './data/answer-banks';
 import art from './data/art';
 import architecture from './data/architecture';
 import coverage from './data/coverage';
@@ -48,6 +49,7 @@ export const CURATED: DataModule[] = [
   ...topicPacks.map((pack) => pack.data),
   coverage,
 ];
+CURATED.push(answerBanks(CURATED));
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
 export function allModules(): DataModule[] {

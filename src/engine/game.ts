@@ -1,6 +1,6 @@
 import { SELECTOR, nearDomain, runTier, type Difficulty, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
-import type { Domain } from '../graph/schema';
+import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
 import { explain, questionsFor, type Question } from './questions';
@@ -78,6 +78,7 @@ export interface Run extends RunSettings {
   used: string[];
   usedQuestions: string[];
   usedPrompts?: string[];
+  recentPrompts?: string[];
   active: Active | null;
   over?: EndInfo;
 }
@@ -86,6 +87,7 @@ export interface StartOptions extends RunSettings {
   mode: Mode;
   seed: string;
   dateKey?: string;
+  recentPrompts?: string[];
   /** Legacy: the opening pool is now derived from the whole archive. */
   starters?: string[];
   /** Dev-only: begin at a later question number to inspect higher tiers. */
@@ -98,7 +100,7 @@ function transitionRng(run: Pick<Run, 'seed' | 'chain'>, salt: string) {
 
 /** Answers required in a multiple-answer round, by tier. */
 export function needFor(tier: Tier): number {
-  return [2, 3, 3, 4, 4, 5][Math.min(tier.index, 5)];
+  return [3, 3, 4, 5, 6, 7][Math.min(tier.index, 5)];
 }
 
 /** Total clock for one round: single questions get the tier clock, lists get extra per answer. */
@@ -124,14 +126,17 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
   for (const l of run.chain.slice(-8)) {
     for (const id of [l.answer, l.subject]) for (const h of hubsOf(g, id)) recentHubs.set(h, (recentHubs.get(h) ?? 0) + 1);
   }
+  // Pivot subjects have been shown to the player even when they were not answers.
+  const touched = new Set([...run.used, ...run.chain.map((link) => link.subject)]);
   return pickQuestion(g, node, {
-    used: new Set(run.used),
+    used: touched,
     usedQuestions: new Set(run.usedQuestions),
     usedPrompts: new Set(run.usedPrompts ?? []),
+    recentPrompts: run.recentPrompts,
     recentDomains,
     relCounts,
     recentHubs,
-    avoidText: run.chain.slice(-2).map((l) => l.text).join(' '),
+    avoidText: [...new Set(run.chain.map((l) => l.text))].slice(-2).join(' '),
     from,
     fromDomain: from ? g.entities.get(from)?.domain : undefined,
     recentSubjectTypes: run.chain.slice(-6).map((l) => g.entities.get(l.subject)?.type ?? ''),
@@ -170,61 +175,58 @@ function siblingSubjects(g: Graph, from: string): string[] {
 }
 
 /** Hubs the pivot may land on: the answer's own topics, then their related topics. */
-function hubPivots(g: Graph, from: string): string[] {
-  const own = hubsOf(g, from);
+function relatedHubs(g: Graph, own: string[]): string[] {
   const related = new Set<string>();
   for (const h of own) for (const e of g.out.get(h) ?? []) if (e.rel === 'related_topic') related.add(e.o);
   for (const h of own) for (const e of g.in.get(h) ?? []) if (e.rel === 'related_topic') related.add(e.s);
   return [...related].filter((h) => !own.includes(h)).sort();
 }
 
-function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number): Active | null {
+function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number, allowFresh = true): Active | null {
   const tier = runTier(n, run.difficulty);
   const base = (subject: string, extra: Partial<Active> = {}) => ({ n, subject, tier, ...extra });
   // Questions about the answer itself, plus "sibling" questions about what it belongs to:
   // Pelé → "Name a Brazilian footballer." They share the answer's own facts, so they link tightly.
-  const usedNow = new Set(run.used);
-  const siblings = shuffle(transitionRng(run, 'sib'), siblingSubjects(g, from).filter((id) => !usedNow.has(id))).slice(0, 5);
-  const direct = ask(g, run, [from, ...siblings], tier, 'direct', false, need, from);
-  if (direct) {
-    const subject = direct.question.subject;
-    return activeFrom(g, direct, base(subject, subject === from ? {} : { via: from }), need);
-  }
-
+  const visitedSubjects = new Set([...run.used, ...run.chain.map((l) => l.subject)]);
+  const neighbors = factNeighbours(g, from).filter((id) => !visitedSubjects.has(id));
   const rng = transitionRng(run, 'pivot');
-  const fromDomain = g.entities.get(from)!.domain;
-  const near = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
-  const facts = shuffle(rng, factNeighbours(g, from));
-  const hubs = shuffle(rng, hubPivots(g, from));
-  const backtrack = [...new Set(run.chain.flatMap((link) => [link.subject, link.answer]).reverse())].filter((id) => id !== from);
+  const fromDomain = g.entities.get(from)?.domain ?? run.chain.at(-1)?.domain ?? 'pop';
+  const isNear = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
+  const directional = shuffle(transitionRng(run, 'sib'), siblingSubjects(g, from).filter((id) => !visitedSubjects.has(id)));
+  const linked = [...new Set([...directional, ...shuffle(rng, neighbors)])];
+  const own = hubsOf(g, from).filter((id) => !visitedSubjects.has(id));
+  const related = relatedHubs(g, own).filter((id) => !visitedSubjects.has(id));
 
-  // Staged ladder: related facts, related topics, earlier subjects, then anything nearby.
-  const stages: { ids: string[]; hub?: boolean }[] = [
-    { ids: facts.filter(near) },
-    { ids: hubs, hub: true },
-    { ids: backtrack.slice(0, 12) },
-    { ids: shuffle(rng, [...g.entities.values()].filter((e) => e.type === 'hub' && near(e.id)).map((e) => e.id).sort()).slice(0, 25), hub: true },
-    { ids: facts.filter((id) => !near(id)) },
+  // An explicit fact or a category the answer belongs to makes a readable link.
+  // A same-domain question chosen after that ladder is a fresh topic.
+  const stages = [
+    [from, ...linked.slice(0, 5)],
+    linked.slice(5, 24),
+    shuffle(rng, own).slice(0, 12),
+    shuffle(rng, related).slice(0, 12),
   ];
   for (const allowDeadEnds of [false, true]) {
-    if (allowDeadEnds) {
-      const ending = ask(g, run, from, tier, 'direct', true, need);
-      if (ending) return activeFrom(g, ending, base(from), need);
-    }
-    for (const stage of stages) {
-      for (const subject of stage.ids) {
-        const p = ask(g, run, subject, tier, `via:${subject}`, allowDeadEnds, need);
-        if (p) return activeFrom(g, p, base(subject, { via: from, ...(stage.hub && { topicPivot: true }) }), need);
-      }
+    for (const ids of stages) {
+      if (!ids.length) continue;
+      const picked = ask(g, run, ids, tier, `link:${ids[0]}`, allowDeadEnds, need, from);
+      if (!picked) continue;
+      const subject = picked.question.subject;
+      return activeFrom(g, picked, base(subject, subject === from ? {} : { via: from }), need);
     }
   }
-  if (run.mode === 'free') {
-    const subjects = run.topic
-      ? [...g.entities.values()].filter((e) => e.domain === run.topic).map((e) => e.id).sort()
-      : g.hubs.slice().sort();
-    for (const subject of shuffle(rng, subjects).slice(0, 700)) {
-      const p = ask(g, run, subject, tier, `topic:${subject}`, true, need);
-      if (p) return activeFrom(g, p, base(subject, { via: from, topicPivot: true }), need);
+
+  if (!allowFresh) return null;
+  const candidates = run.topic
+    ? [...g.entities.values()].filter((e) => e.domain === run.topic && (e.type === 'hub' || e.fame >= 4)).map((e) => e.id)
+    : g.hubs;
+  const open = candidates.filter((id) => !visitedSubjects.has(id));
+  const nearby = shuffle(rng, open.filter(isNear)).sort(
+    (a, b) => Number(g.entities.get(b)!.domain === fromDomain) - Number(g.entities.get(a)!.domain === fromDomain),
+  );
+  for (const order of [nearby, shuffle(rng, open.filter((id) => !isNear(id)))]) {
+    for (let i = 0; i < order.length; i += 10) {
+      const picked = ask(g, run, order.slice(i, i + 10), tier, `fresh:${order[i]}`, true, need);
+      if (picked) return activeFrom(g, picked, base(picked.question.subject, { via: from, topicPivot: true }), need);
     }
   }
   return null;
@@ -232,13 +234,16 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number)
 
 /** Find the next question, pivoting through related topics if the answer is exhausted. */
 function advance(g: Graph, run: Run, from: string, n: number): Active | null {
-  if (run.multi) {
-    const tier = runTier(n, run.difficulty);
-    for (const need of [needFor(tier), 2]) {
-      const a = advanceOnce(g, run, from, n, need);
-      if (a) return a;
+  if (!run.multi) return advanceOnce(g, run, from, n);
+  const requested = needFor(runTier(n, run.difficulty));
+  for (const allowFresh of [false, true]) {
+    for (let need = requested; need >= 2; need--) {
+      const next = advanceOnce(g, run, from, n, need, allowFresh);
+      if (next) return next;
     }
   }
+  // Some topics have only specific clues left. Keep the chain moving with
+  // a fresh single-answer clue, then look for a list again on the next round.
   return advanceOnce(g, run, from, n);
 }
 
@@ -273,6 +278,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     used: [],
     usedQuestions: [],
     usedPrompts: [],
+    ...(opts.mode === 'free' && opts.recentPrompts?.length && { recentPrompts: opts.recentPrompts }),
     active: null,
   };
   const n = opts.startAt ?? 1;
@@ -293,19 +299,23 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     for (let i = 0; order.length < 200 && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) order.push(l[i]);
   }
   const need = multi ? needFor(tier) : undefined;
+  const recent = new Set(run.recentPrompts);
   let opening: Active | undefined;
-  let openings = 0;
-  // Openings should be brainstorms: a question with a handful of answers beats a one-answer riddle,
-  // and in Several mode a real list beats a single question.
-  const fit = (x: Active) => Math.abs(x.picked.difficulty - tier.target) + (x.picked.open < 3 ? 1.2 : 0) + (multi && !x.need ? 5 : 0);
-  for (const s of order) {
-    const withNeed = need ? ask(g, run, s, tier, `start:${s}`, !!topic, need) : null;
-    const p = withNeed ?? ask(g, run, s, tier, `start:${s}`, !!topic);
-    if (!p) continue;
-    const act = activeFrom(g, p, { n, subject: s, tier }, withNeed ? need : undefined);
-    if (!opening || fit(act) < fit(opening)) opening = act;
-    if (++openings >= 8 && opening.picked.open >= 3 && (!multi || opening.need)) break;
-    if (openings >= 40) break;
+  const fit = (x: Active) => Math.abs(x.picked.difficulty - tier.target)
+    + (x.picked.open < 3 ? 1.2 : 0) + (recent.has(promptKey(x.picked.question)) ? 8 : 0)
+    - Math.min(multi ? 1.6 : 0.6, 0.13 * Math.log2(x.picked.open));
+  for (const count of need ? [...Array.from({ length: need - 1 }, (_, j) => need - j), undefined] : [undefined]) {
+    let found = 0;
+    for (const subject of order) {
+      const p = ask(g, run, subject, tier, `start:${subject}`, !!topic, count);
+      if (!p) continue;
+      const next = activeFrom(g, p, { n, subject, tier }, count);
+      if (!opening || fit(next) < fit(opening)) opening = next;
+      const fresh = !recent.has(promptKey(opening.picked.question));
+      if (++found >= 8 && fresh && opening.picked.open >= 3) break;
+      if (found >= 48) break;
+    }
+    if (opening) break;
   }
   if (opening) {
     run.used = [opening.subject];
@@ -334,7 +344,7 @@ export function submit(g: Graph, run: Run, input: string, ms: number): SubmitRes
 }
 
 /** Credit `id` as the player's answer to the active question (also used for live-verified answers). */
-export function accept(g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow): SubmitResult {
+export function accept(g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow, external?: Entity): SubmitResult {
   const a = run.active!;
   const verdict: Verdict = { kind: 'accept', id, how };
   const link: Link = {
@@ -347,7 +357,7 @@ export function accept(g: Graph, run: Run, id: string, typed: string, ms: number
     typed,
     ms,
     tier: a.tier.index,
-    domain: g.entities.get(id)!.domain,
+    domain: (g.entities.get(id) ?? external)!.domain,
     difficulty: a.picked.difficulty,
     ...(how === 'fuzzy' && { spellingCorrected: true }),
     ...(how === 'external' && { verified: 'external' as const }),

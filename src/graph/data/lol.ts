@@ -17,7 +17,7 @@ export default topicPack('lol', [
     [['Worlds 2023', 5, '2023 Worlds'], ['Weibo Gaming', 5, 'WBG'], 'Which team did T1 defeat in the 2023 Worlds final in Seoul?', 'T1 swept Weibo Gaming 3–0.', 'Which Worlds ended with T1 sweeping Weibo Gaming at Gocheok Sky Dome?'],
     [['Worlds 2024', 5, '2024 Worlds'], ['Bilibili Gaming', 5, 'BLG'], 'Which team took T1 to five games in the 2024 Worlds final in London?', 'T1 beat Bilibili Gaming 3–2 at the O2 Arena.', 'In which Worlds final did Bilibili Gaming take T1 to five games in London?'],
     [['Worlds 2025', 5, '2025 Worlds|2025 World Championship'], ['KT Rolster', 5, 'KT'], 'Which team played T1 in the 2025 Worlds final?', 'T1 beat KT Rolster 3–2.'],
-    [['Worlds 2026', 5, '2026 Worlds|2026 World Championship'], 'Bilibili Gaming', 'Which team beat T1 in the 2026 Worlds final?', 'Bilibili Gaming won the final 3–1.'],
+    [['Worlds 2026', 5, '2026 Worlds|2026 World Championship'], 'Bilibili Gaming', 'Which team beat Gen.G in the 2026 Worlds final?', 'Bilibili Gaming beat Gen.G 3–1 in the final after defeating T1 in the semifinals.'],
   ]],
   ['Pro players', 'League of Legends professional player', [
     [['Faker', 5, 'Lee Sang-hyeok|Lee Sang Hyeok|Unkillable Demon King'], ['Hall of Legends', 4, 'LoL Hall of Legends'], 'What Riot esports hall of fame inducted Faker as its first honoree in 2024?', 'Faker was the first player inducted into Riot’s Hall of Legends.', 'Who was inducted first into the Hall of Legends in 2024?'],

@@ -20,9 +20,9 @@ const name = (id: string) => g.entities.get(id)?.name;
 
 describe('category coverage: every reasonable answer is accepted', () => {
   it.each([
-    ['kg_video_game', ['Fortnite', 'Minecraft', 'Grand Theft Auto V', 'GTA 5', 'Pac-Man', 'Elden Ring', 'Stardew Valley', 'Celeste', 'Among Us', 'Tetris']],
+    ['kg_video_game', ['Fortnite', 'Minecraft', 'Grand Theft Auto V', 'GTA 5', 'GTA VI', 'GTA 6', 'Pac-Man', 'Elden Ring', 'Stardew Valley', 'Celeste', 'Among Us', 'Tetris']],
     ['kg_board_game', ['snakes and ladders', 'Snakes & Ladders', 'Monopoly', 'Scrabble', 'chess', 'Risk', 'Ludo']],
-    ['kg_sports_venue', ['BC Place', 'Wembley Stadium', 'Old Trafford', 'Camp Nou', 'Fenway Park']],
+    ['kg_sports_venue', ['BC Place', 'BC Place Stadium', 'B.C. Place', 'Wembley Stadium', 'Old Trafford', 'Camp Nou', 'Fenway Park']],
     ['kg_footballer', ['Messi', 'Lionel Messi', 'Pelé', 'Pele', 'Cristiano Ronaldo', 'Zidane', 'Mbappé', 'Haaland', 'Beckham']],
     ['kg_actor', ['Harrison Ford', 'Tom Hanks', 'Keanu Reeves', 'Timothée Chalamet']],
     ['kg_film', ['Titanic', 'Inception', 'The Godfather', 'Casablanca']],
@@ -41,9 +41,22 @@ describe('category coverage: every reasonable answer is accepted', () => {
     expect(judge(g, q, 'football', none).kind).toBe('accept');
   });
 
-  it('treats soccer and football as the same word', () => {
-    expect(key('soccer player')).toBe(key('football player'));
-    expect(key('Soccer')).toBe(key('football'));
+  it('keeps soccer distinct from other football codes', () => {
+    const q = hubQ('kg_sport');
+    const soccer = judge(g, q, 'Soccer', none);
+    expect(soccer).toMatchObject({ kind: 'accept', id: 'sports_soccer' });
+    expect(judge(g, q, 'Australian rules football', none)).toMatchObject({ kind: 'accept', id: 'wd_Q50776' });
+  });
+
+  it('credits common names under the correct identity', () => {
+    for (const variant of ['Apple', 'Apple Inc.', 'Apple Computer']) {
+      expect(judge(g, hubQ('kg_company'), variant, none)).toMatchObject({ kind: 'accept', id: 'apple' });
+    }
+    expect(judge(g, hubQ('kg_sports_venue'), 'BC Place Stadium', none)).toMatchObject({ kind: 'accept', id: 'wd_Q612227' });
+    expect(judge(g, hubQ('kg_sport'), 'football', none)).toEqual(judge(g, hubQ('kg_sport'), 'soccer', none));
+    expect(judge(g, hubQ('kg_sport'), 'American football', none)).toMatchObject({ kind: 'accept', id: 'sports_american_football' });
+    expect(judge(g, hubQ('kg_woman'), 'Beyonce', none)).toMatchObject({ kind: 'accept', id: 'pop_beyonce' });
+    expect(judge(g, hubQ('kg_woman'), 'Marie Curie', none)).toMatchObject({ kind: 'accept', id: 'marie_curie' });
   });
 
   it('folds accents and unusual letters people cannot type', () => {
@@ -96,7 +109,11 @@ describe('type questions list types, not models', () => {
   });
   it('"Name a type of aircraft" accepts generic aircraft', () => {
     const q = hubQ('lex_aircraft');
-    for (const a of ['airplane', 'jet', 'glider']) expect(judge(g, q, a, none).kind, a).toBe('accept');
+    for (const a of ['airplane', 'plane', 'jet', 'glider', 'helicopter']) expect(judge(g, q, a, none).kind, a).toBe('accept');
+    expect(judge(g, q, 'Boeing 747', none).kind).not.toBe('accept');
+    expect(judge(g, hubQ('lex_road_vehicle'), 'BMW 3 Series', none).kind).not.toBe('accept');
+    const pickup = judge(g, hubQ('lex_road_vehicle'), 'pickup', none);
+    expect(pickup).toEqual(judge(g, hubQ('lex_road_vehicle'), 'pickup truck', none));
   });
 });
 
@@ -110,12 +127,26 @@ describe('only one "Name a video game" exists, and it is the big one', () => {
 });
 
 describe('facts link questions to answers', () => {
-  it('Harrison Ford is a valid answer for an Indiana Jones film', () => {
-    const film = [...g.entities.values()].find((e) => e.type === 'film' && /^Raiders of the Lost Ark|Indiana Jones and the (Last Crusade|Temple of Doom)/.test(e.name));
-    expect(film, 'an Indiana Jones film exists').toBeTruthy();
-    const q = questionsFor(g, film!.id).find((x) => x.rel === 'starring' && x.dir === 'fwd');
-    expect(q).toBeTruthy();
-    expect(judge(g, q!, 'Harrison Ford', none).kind).toBe('accept');
+  it('credits Harrison Ford for all five Indiana Jones films', () => {
+    const films = [...g.entities.values()].filter(
+      (e) => e.type === 'film' && /^(Raiders of the Lost Ark|Indiana Jones and the (Last Crusade|Temple of Doom|Kingdom of the Crystal Skull|Dial of Destiny))$/.test(e.name),
+    );
+    expect(new Set(films.map((film) => film.name)).size).toBe(5);
+    for (const film of films) {
+      const q = questionsFor(g, film.id).find((x) => x.rel === 'starring' && x.dir === 'fwd')!;
+      expect(judge(g, q, 'Harrison Ford', none).kind, film.name).toBe('accept');
+    }
+  });
+
+  it('credits players in official match data even when Wikidata did not supply them', () => {
+    const q = hubQ('kg_footballer');
+    expect(q.answers.length).toBeGreaterThan(11000);
+    const nameFromRecords = q.answers.find((id) => id.startsWith('worldcup_player_') && !g.entities.get(id)?.qid);
+    expect(nameFromRecords).toBeDefined();
+    expect(judge(g, q, name(nameFromRecords!)!, none).kind).toBe('accept');
+    for (const athlete of ['Lionel Messi', 'Aitana Bonmati', 'Simone Biles', 'Michael Phelps', 'Serena Williams']) {
+      expect(judge(g, hubQ('kg_sportsperson'), athlete, none).kind, athlete).toBe('accept');
+    }
   });
   it('nationality + occupation questions have large, correct answer sets', () => {
     const brazil = g.entities.get([...g.entities.values()].find((e) => e.type === 'country' && e.name === 'Brazil')!.id)!;
@@ -156,14 +187,22 @@ describe('questions are varied, linked, and never give the answer away', () => {
     expect(prompts.size).toBeGreaterThanOrEqual(25);
   });
 
+  it('uses recent Free Play history to choose a different opener with the same seed', () => {
+    const opts = { mode: 'free', seed: 'RECENT', topic: 'games' } as const;
+    const first = startRun(g, opts).usedPrompts![0];
+    const fresh = startRun(g, { ...opts, recentPrompts: [first] });
+    expect(fresh.usedPrompts![0]).not.toBe(first);
+    const daily = startRun(g, { mode: 'daily', seed: 'NO-HISTORY' });
+    expect(startRun(g, { mode: 'daily', seed: 'NO-HISTORY', recentPrompts: daily.usedPrompts }).active).toEqual(daily.active);
+  });
+
   it('never repeats a prompt or a subject within a run', () => {
     for (let i = 0; i < 12; i++) {
       const { asked } = play(`REPEAT-${i}`, 30);
       const texts = asked.map((a) => a.text);
       expect(new Set(texts).size, texts.join('\n')).toBe(texts.length);
-      // A subject is only revisited as a last resort, when its neighbourhood is used up.
       const subjects = asked.map((a) => a.subject);
-      expect(subjects.length - new Set(subjects).size, subjects.join(', ')).toBeLessThanOrEqual(Math.ceil(subjects.length * 0.12));
+      expect(new Set(subjects).size, subjects.join(', ')).toBe(subjects.length);
     }
   });
 
@@ -272,6 +311,25 @@ describe('multiple-answer mode', () => {
     expect(run.active!.n).toBe(a.n + 1);
   });
 
+  it('plays a seven-answer round, keeps aliases as one answer, and then advances', () => {
+    let run = startRun(g, { mode: 'free', seed: 'SEVEN', startAt: 21, multi: true, starters: ['kg_woman'] });
+    expect(run.active?.prompt).toBe('Name 7 women.');
+    const question = run.active!.picked.question;
+    const first = submit(g, run, 'Beyonce', 1000);
+    expect(first.progress).toEqual({ got: 1, need: 7 });
+    expect(submit(g, first.run, 'Beyoncé', 1000).verdict.kind).toBe('duplicate');
+    const rest = first.run.active!.picked.viable.filter((id) => id !== 'pop_beyonce').slice(0, 6);
+    run = first.run;
+    for (const id of rest) {
+      const result = submit(g, run, name(id)!, 1000);
+      expect(result.verdict.kind).toBe('accept');
+      run = result.run;
+    }
+    expect(run.chain).toHaveLength(7);
+    expect(run.active?.picked.question.id).not.toBe(question.id);
+    expect(run.active?.need).toBeGreaterThan(1);
+  });
+
   it('a wrong answer, or the clock, ends the round with progress recorded', () => {
     const run0 = startRun(g, { mode: 'free', seed: 'MULTI-2', multi: true });
     const a = run0.active!;
@@ -341,6 +399,33 @@ describe('live verification against Wikidata', () => {
     expect(miss).toBeNull();
   });
 
+  it('checks documented aliases and refuses search-only or ambiguous matches', async () => {
+    const q = hubQ('kg_video_game');
+    const hits = [
+      { id: 'Q1', label: 'Game Number One', match: { text: 'Common Alias' } },
+      { id: 'Q2', label: 'Game Number Two', match: { text: 'Common Alias' } },
+    ];
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1']) })).toMatchObject({ qid: 'Q1' });
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1', 'Q2']) })).toBeNull();
+    expect(await verifyOnline(g, q, 'Game Number', { fetchFn: fake(hits, ['Q1']) })).toBeNull();
+    expect(await verifyOnline(g, q, 'Common Alias', { fetchFn: fake(hits, ['Q1']), signal: AbortSignal.abort() })).toBeNull();
+    expect(checkPattern(g, { ...q, closed: true })).toBeNull();
+    expect(checkPattern(g, { ...q, subject: 'paris', dir: 'inv', rel: 'born_city', group: 'missing group' })).toBeNull();
+  });
+
+  it('can prove a matching athlete through direct statements when the query service is unavailable', async () => {
+    const claim = (id: string) => ({ rank: 'normal', mainsnak: { datavalue: { value: { id } } } });
+    const fetchFn = (async (input: URL | RequestInfo) => {
+      const url = String(input);
+      if (url.includes('wbsearchentities')) return Response.json({ search: [{ id: 'Q9', label: 'Verified Athlete' }] });
+      if (url.includes('wbgetentities')) {
+        return Response.json({ entities: { Q9: { claims: { P31: [claim('Q5')], P106: [claim('Q937857')] } } } });
+      }
+      return new Response(null, { status: 503 });
+    }) as typeof fetch;
+    await expect(verifyOnline(g, hubQ('kg_sportsperson'), 'Verified Athlete', { fetchFn })).resolves.toMatchObject({ qid: 'Q9' });
+  });
+
   it('fails closed on network trouble', async () => {
     const boom = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     expect(await verifyOnline(g, hubQ('kg_video_game'), 'Fortnite', { fetchFn: boom })).toBeNull();
@@ -362,7 +447,23 @@ describe('live verification against Wikidata', () => {
   });
 });
 
-describe('live checks are prefetched and cached so Enter feels instant', () => {
+describe('submitted answer checks', () => {
+  it('keeps live answers out of the bundled archive and daily rounds', async () => {
+    const source = getSource();
+    const run = source.start({ mode: 'free', seed: 'EXT-2' });
+    const daily = source.start({ mode: 'daily', seed: 'DAILY-CHECK' });
+    const size = g.entities.size;
+    const answer = { qid: 'Q999999999', label: 'Previously unlisted answer' };
+    expect(source.canVerify(daily)).toBe(false);
+    expect(await source.verify(daily, answer.label)).toBeNull();
+    expect(source.acceptExternal(daily, answer, answer.label, 1000).verdict.kind).toBe('unverified');
+    const result = source.acceptExternal(run, answer, answer.label, 1000);
+    expect(result.verdict.kind).toBe('accept');
+    expect(result.run.active).toBeTruthy();
+    expect(source.entity('ext_Q999999999')?.name).toBe(answer.label);
+    expect(g.entities.size).toBe(size);
+    expect(source.start({ mode: 'daily', seed: 'DAILY-CHECK' })).toEqual(daily);
+  });
   it('asks Wikidata once per answer text, and peek never changes the run', async () => {
     const source = getSource();
     const run = source.start({ mode: 'free', seed: 'CACHE-1' });
@@ -378,10 +479,12 @@ describe('live checks are prefetched and cached so Enter feels instant', () => {
       if (!source.canVerify(run)) return; // this opening has no machine-checkable condition
       expect(source.peek(run, 'zzyzx test')).toBe('unverified');
       const first = await source.verify(run, 'zzyzx test');
+      const afterProof = calls;
       const again = await source.verify(run, 'Zzyzx  Test');
       expect(first?.qid).toBe('Q9');
       expect(again).toBe(first);
-      expect(calls).toBe(2); // one search + one check, however often it is asked
+      expect(afterProof).toBeGreaterThanOrEqual(2);
+      expect(calls).toBe(afterProof); // a confirmed guess is cached
     } finally {
       globalThis.fetch = original;
     }

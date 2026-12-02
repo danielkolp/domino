@@ -153,23 +153,17 @@ Validation is deterministic and conservative; it only ends a run when the archiv
 3. **Plural / singular.** "snakes and ladders", "strawberries".
 4. **Surname.** A surname of length ≥4 inside the answer set ("Porsche", "Zidane").
 5. **Part of a longer name.** The typed words are a run inside one open answer's name:
-   "cross country" → *Cross-country skiing*. The name the words cover most wins.
+   "cross country" → *Cross-country skiing*. If the name fits multiple eligible answers, the player is asked to be more specific.
    Generic words alone ("new", "united") and bare first names never match.
 6. **Wrong.** An exact archive entity is wrong only if the archive can prove it: wrong
-   type, a closed set, or the entity's own complete record contradicts it. Open
+   a reviewed complete set excludes it, or the entity's own complete record contradicts it. Open
    categories (footballers, video games …) never prove anything wrong by themselves.
 7. **Fuzzy.** A typo allowance scales with length. The closest match must be unique.
 8. Anything else is **unverified**.
 
-**Live check.** For an unverified answer the page asks Wikidata (`engine/verify.ts`):
-a label/alias search finds candidate items and one SPARQL query keeps those satisfying the
-question's own condition ("instance of video game", "country of citizenship: Brazil and
-occupation: footballer"). If one does, the answer is credited, labelled "Verified on
-Wikidata", and added to the run. The lookup starts while you are still typing (after a short pause, for text the archive
-doesn't recognise), so by the time you press Enter the result is usually already in; results
-are cached, and the clock is held for any wait that remains. Only the typed answer text is
-sent; offline, slow or no match all fall back to plain *unverified*. This is what closes the gaps in the bundled
-snapshot: the snapshot covers the notable long tail, Wikidata covers the rest.
+**Answer lists.** Domino combines reviewed lists with imported Wikidata, GeoNames, OpenFootball, Nobel, WordNet and ConceptNet data. A question has its own eligible answers and aliases. Reviewed lists cover the full stated scope, such as a named league season. Broader example lists can grow over time. Run `npm run graph:report -- --coverage --runs=0` to audit question families.
+
+**Live check.** In Free Play, Domino sends an unresolved submitted answer to Wikidata only when it can check the exact condition in the clue. It counts one uniquely verified item, pauses the timer for at most two seconds per question, and lets players retry if the lookup fails. Daily play uses the bundled answer lists. Set `VITE_LIVE_LOOKUP=off` to disable live checks.
 
 Some subjects' lists are known to be partial, such as regional official languages
 in India or Spain. The data tags these `open:<relation>`, and the matcher then

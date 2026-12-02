@@ -1,7 +1,7 @@
 import { DIFFICULTY, QUALITY, SELECTOR, nearDomain, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
-import { key } from './normalize';
+import { key, words } from './normalize';
 import { canPluralize } from './plural';
 import { questionsFor, type Question } from './questions';
 import type { Rng } from './rng';
@@ -11,6 +11,7 @@ export interface PickContext {
   usedQuestions: ReadonlySet<string>;
   /** Normalised text of every prompt already asked this run. */
   usedPrompts?: ReadonlySet<string>;
+  recentPrompts?: string[];
   recentDomains: Domain[];
   lastRel?: string;
   /** How many times each relation has been asked this run. */
@@ -109,14 +110,45 @@ function byFame(g: Graph, q: Question): string[] {
   return s;
 }
 
-/** Does the question's own wording contain this answer? ("Name a footballer who played for Santos" ⊃ Santos.) */
-const textKeys = new WeakMap<Question, string>();
+const textKeys = new WeakMap<Question, { compact: string; words: string }>();
+const namesByEntity = new WeakMap<object, string[]>();
+
+function namedIn(g: Graph, id: string, text: string): boolean {
+  const answer = g.entities.get(id)!;
+  let names = namesByEntity.get(answer);
+  if (!names) {
+    names = [answer.name, ...answer.aliases, ...(answer.preferredAliases ?? [])]
+      .map((name) => words(name).join(' ')).filter((name) => name.length >= 4);
+    namesByEntity.set(answer, names);
+  }
+  return names.some((name) => text.includes(` ${name} `));
+}
+
+/** A clue can give an answer away using any of its common names. */
 function mentions(g: Graph, q: Question, id: string): boolean {
-  let tk = textKeys.get(q);
-  if (tk === undefined) textKeys.set(q, (tk = key(q.text)));
-  const name = g.entities.get(id)!.name;
-  const k = key(name);
-  return k.length >= 4 && tk.includes(k);
+  let text = textKeys.get(q);
+  if (!text) {
+    text = { compact: key(q.text), words: ` ${words(q.text).join(' ')} ` };
+    textKeys.set(q, text);
+  }
+  const primary = g.keys.get(id)?.[0] ?? '';
+  return (primary.length >= 4 && text.compact.includes(primary)) || namedIn(g, id, text.words);
+}
+
+const sharedNames = new WeakMap<Question, Set<string>>();
+
+function ambiguousNames(g: Graph, q: Question): Set<string> {
+  const cached = sharedNames.get(q);
+  if (cached) return cached;
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const id of q.answers) {
+    const name = key(g.entities.get(id)!.name);
+    if (seen.has(name)) shared.add(name);
+    seen.add(name);
+  }
+  sharedNames.set(q, shared);
+  return shared;
 }
 
 function availableAnswers(
@@ -135,7 +167,9 @@ function availableAnswers(
   // The generated "Name …" templates explicitly ask for an example. With a
   // direct clue such as "Who founded X?", don't demand a less obvious answer
   // after taking away one of the answers that the wording points to.
-  return open.length < q.answers.length && !q.text.startsWith('Name ') ? [] : open;
+  if (open.length < q.answers.length && !q.text.startsWith('Name ')) return [];
+  const shared = ambiguousNames(g, q);
+  return shared.size ? open.filter((id) => !shared.has(key(g.entities.get(id)!.name))) : open;
 }
 
 /** Does `node` have at least one question with an answer outside `used`? */
@@ -240,9 +274,11 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const res: Picked[] = [];
   const usedPlus = new Set(ctx.used);
   usedPlus.add(node);
-  const subject = g.entities.get(node)!;
+  const subject = g.entities.get(node);
+  if (!subject) return res;
   const ti = ctx.tier.index;
   const avoid = ctx.avoidText ? key(ctx.avoidText) : '';
+  const recentText = ctx.avoidText ? ` ${words(ctx.avoidText).join(' ')} ` : '';
   const minAnswerFame = QUALITY.answerFame[Math.min(ti, 5)];
   const minSubjectFame = QUALITY.subjectFame[Math.min(ti, 5)];
   // An obscure subject is only acceptable when the question asks for something familiar.
@@ -253,15 +289,18 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
     if (avoid) open = open.filter((a) => {
       const k = key(g.entities.get(a)!.name);
-      return k.length < 4 || !avoid.includes(k);
+      return (k.length < 4 || !avoid.includes(k)) && !namedIn(g, a, recentText);
     });
     if (open.length === 0) continue;
+    if (open.length === 1 && !q.closed && q.text.startsWith('Name ')) continue;
     if (ctx.need) {
-      if (!isListQuestion(q) || open.length < ctx.need + 2) continue;
+      const room = ctx.need >= 5 ? ctx.need * 2 : ctx.need + 2;
+      if (!isListQuestion(q) || open.length < room) continue;
+      if (g.entities.get(open[ctx.need - 1])!.fame < Math.max(2, minAnswerFame - 1)) continue;
     }
+    // A rescue question should still offer a recognizable answer.
+    if (g.entities.get(open[0])!.fame < (ctx.allowDeadEnds ? Math.max(2, minAnswerFame - 1) : minAnswerFame)) continue;
     if (!ctx.allowDeadEnds) {
-      // Somebody who knows the topic must be able to brainstorm *an* answer.
-      if (g.entities.get(open[0])!.fame < minAnswerFame) continue;
       if (open.length === 1 && g.entities.get(open[0])!.fame < (ti >= 4 ? 3 : QUALITY.singleAnswerFame)) continue;
       // "Name a … born in X" with one possible answer is a riddle, not a brainstorm.
       if (open.length === 1 && q.dir === 'inv' && q.text.startsWith('Name ')) continue;
@@ -295,6 +334,7 @@ export function score(p: Picked, ctx: PickContext): number {
   // Later tiers care more about hitting the target than about variety.
   const fit = SELECTOR.fit * (1 + SELECTOR.fitRamp * (ctx.tier.index / 5));
   let s = -fit * Math.abs(p.difficulty - t);
+  if (ctx.recentPrompts?.includes(promptKey(p.question))) s -= 6;
   if (p.difficulty < t - 1.2) s -= SELECTOR.tooEasy * (t - 1.2 - p.difficulty);
   const [d1, d2] = ctx.recentDomains;
   if (ctx.from && p.question.subject !== ctx.from && ctx.fromDomain && p.domain !== ctx.fromDomain) s -= QUALITY.offTopic;
@@ -312,7 +352,7 @@ export function score(p: Picked, ctx: PickContext): number {
   // Answer diversity: questions with plenty of valid answers are fairer to brainstorm.
   if (p.open === 1) s -= QUALITY.singlePenalty;
   else if (p.open < QUALITY.minChoices) s -= QUALITY.singlePenalty * 0.45;
-  else s += Math.min(0.6, 0.12 * Math.log2(p.open));
+  else s += Math.min(ctx.need ? 1.8 : 0.9, 0.17 * Math.log2(p.open));
   // Don't keep asking about the same kind of subject (country after country after treaty …).
   if (ctx.recentSubjectTypes?.length && ctx.typeOf) {
     const t = ctx.typeOf(p.question.subject);
@@ -336,7 +376,11 @@ export function score(p: Picked, ctx: PickContext): number {
 
 export function pickQuestion(g: Graph, node: string | string[], ctx: PickContext): Picked | null {
   const nodes = Array.isArray(node) ? node : [node];
-  const cands = nodes.flatMap((n) => candidates(g, n, ctx));
+  let cands = nodes.flatMap((n) => candidates(g, n, ctx));
+  if (ctx.recentPrompts?.length) {
+    const unseen = cands.filter((p) => !ctx.recentPrompts!.includes(promptKey(p.question)));
+    if (unseen.length) cands = unseen;
+  }
   if (cands.length === 0) return null;
   // Stable order first so the seeded jitter sequence is reproducible.
   cands.sort((x, y) => (x.question.id < y.question.id ? -1 : 1));

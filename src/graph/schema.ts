@@ -119,6 +119,8 @@ export interface Entity {
   /** 1 = deeply obscure … 5 = everyone knows it */
   fame: number;
   aliases: string[];
+  /** Reviewed conventional short names that take precedence over imported aliases. */
+  preferredAliases?: string[];
   tags: string[];
   /** Adjective form used in generated questions ("German", "European"). */
   dem?: string;
@@ -130,6 +132,8 @@ export interface Entity {
   noun?: string;
   /** For hubs: membership in the archive is exhaustive. */
   complete?: boolean;
+  /** Source for a reviewed answer bank and its stated scope. */
+  answerSource?: string;
   /**
    * The name is a common noun ("Periodic table", "Kangaroo"): lower-case its
    * first letter inside a sentence. Derived in buildGraph unless set explicitly.

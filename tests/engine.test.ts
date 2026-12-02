@@ -69,6 +69,7 @@ describe('run lifecycle', () => {
     const question = questionsFor(g, 'germany').find((x) => x.id === 'germany|capital|fwd')!;
     let run: Run = {
       ...base,
+      used: ['germany'],
       active: { ...base.active!, subject: 'germany', picked: { ...base.active!.picked, question, viable: question.answers, open: question.answers.length } },
     };
     const res = submit(g, run, 'Munich', 1000);

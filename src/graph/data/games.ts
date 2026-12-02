@@ -34,6 +34,7 @@ export default topicPack('games', [
   ['Video games', 'video game', [
     [['Super Mario Bros.', 5, 'Super Mario Brothers|SMB'], ['Bowser', 5, 'King Koopa'], 'Who is the main villain Mario faces in Super Mario Bros. on the NES?', 'Bowser is the antagonist in the original Super Mario Bros.'],
     [['The Legend of Zelda', 5, 'Zelda|Legend of Zelda'], ['Triforce', 5], 'What golden relic made from three triangles recurs throughout The Legend of Zelda series?', 'The Triforce is associated with power, wisdom and courage.', 'Which game series features a relic called the Triforce?'],
+    [['Among Us', 5], ['Impostor', 5, 'Imposter'], 'In Among Us, what is the role of the player secretly trying to eliminate the crewmates?', 'Impostors try to eliminate crewmates while avoiding detection.'],
     [['Tetris', 5], ['Tetromino', 4, 'Tetrominoes|Tetrimino'], 'What is each four-square piece in Tetris called?', 'A tetromino joins four equal squares edge to edge.', 'In what classic puzzle game do tetrominoes fall into a well?'],
     [['Pac-Man', 5, 'Pacman'], ['Power pellet', 4, 'Energizer'], 'What item temporarily lets Pac-Man eat the ghosts?', 'A power pellet briefly changes how Pac-Man interacts with the ghosts.'],
     [['Minecraft', 5], ['Creeper', 5], 'Which green hostile creature in Minecraft approaches silently and explodes near the player?', 'Creepers are known for their quiet approach and explosion.'],

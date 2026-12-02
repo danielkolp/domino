@@ -53,7 +53,7 @@ export function App() {
     if (!source) return;
     sound.unlock();
     sound.click();
-    const run = source.start({ mode: 'free', seed: randomSeed(), startAt: devStartAt(), ...settings });
+    const run = source.start({ mode: 'free', seed: randomSeed(), startAt: devStartAt(), recentPrompts: load().recentPrompts, ...settings });
     setHowTo(false);
     setScreen({ name: 'game', run, key: Date.now() });
   }, [source]);

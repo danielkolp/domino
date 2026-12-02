@@ -11,6 +11,8 @@ import { buildGraph } from '../src/graph/build';
 import { allModules, CURATED } from '../src/graph/index';
 import { checkGraph, checkModules } from '../src/graph/validate';
 import { startRun, submit, type Run } from '../src/engine/game';
+import { questionsFor } from '../src/engine/questions';
+import { canVerify } from '../src/engine/verify';
 import { mulberry32 } from '../src/engine/rng';
 import type { Domain } from '../src/graph/schema';
 
@@ -38,8 +40,41 @@ const warns = checkGraph(g);
 console.log(`  dead ends ${warns.length}`);
 if (process.argv.includes('--verbose')) for (const w of warns.slice(0, 60)) console.log('   ', w.msg);
 
+if (process.argv.includes('--coverage')) {
+  const origins = ['Wikidata', 'GeoNames/Nobel/OpenFootball', 'Wikidata/WordNet/ConceptNet'];
+  const edgeSources = new Map<string, string>();
+  for (const [index, data] of modules.entries()) {
+    const source = CURATED.includes(data) ? 'Reviewed' : origins[index - CURATED.length];
+    for (const e of data.edges) {
+      const key = `${e.s}|${e.rel}|${e.o}`;
+      if (!edgeSources.has(key)) edgeSources.set(key, source);
+    }
+  }
+  const families = new Map<string, { complete: number; examples: number; live: number; sources: Set<string> }>();
+  for (const id of g.entities.keys()) {
+    for (const q of questionsFor(g, id)) {
+      const key = `${q.rel} · ${q.dir}`;
+      const counts = families.get(key) ?? { complete: 0, examples: 0, live: 0, sources: new Set<string>() };
+      families.set(key, counts);
+      if (q.closed) counts.complete++;
+      else counts.examples++;
+      if (canVerify(g, q)) counts.live++;
+      if (q.answerSource) counts.sources.add(q.answerSource);
+      for (const answer of q.answers) {
+        const [s, o] = q.dir === 'inv' || q.dir === 'edgeInv' ? [answer, id] : [id, answer];
+        counts.sources.add(edgeSources.get(`${s}|${q.rel}|${o}`) ?? 'Derived from archive');
+      }
+    }
+  }
+  console.log('\nQUESTION COVERAGE');
+  for (const [family, row] of [...families].sort(([a], [b]) => a.localeCompare(b))) {
+    console.log(`  ${family} · ${row.complete} complete, ${row.examples} examples, ${row.live} with live verification · ${[...row.sources].sort().join(', ')}`);
+  }
+}
+
 // ---- simulation ----
 const N = Number(process.argv.find((a) => a.startsWith('--runs='))?.slice(7) ?? 2000);
+if (N === 0) process.exit(0);
 const depths: number[] = [];
 const tierHits = new Array(TIERS.length).fill(0);
 const diffByTier: number[][] = TIERS.map(() => []);

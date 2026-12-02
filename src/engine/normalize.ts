@@ -30,7 +30,7 @@ const SPELLING: Record<string, string> = {
   labelled: 'labeled', modelling: 'modeling', aeroplane: 'airplane', aeroplanes: 'airplanes', sulphur: 'sulfur',
   caesium: 'cesium', ketchup: 'catsup', 'yoghurt': 'yogurt', yogurt: 'yogurt', 'maths': 'math', mathematics: 'math',
   speciality: 'specialty', draught: 'draft', draughts: 'checkers', 'tv': 'television', 'telly': 'television',
-  'movie': 'film', 'movies': 'films', 'soccer': 'football', 'ice-hockey': 'ice hockey',
+  'movie': 'film', 'movies': 'films', 'ice-hockey': 'ice hockey',
   'courgette': 'zucchini', 'courgettes': 'zucchinis', 'aubergine': 'eggplant', 'aubergines': 'eggplants', 'colour': 'color', 'colours': 'colors',
 };
 
@@ -74,7 +74,7 @@ export function words(input: string): string[] {
     ? input.toLowerCase()
     : input
         .normalize('NFKD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/\p{M}/gu, '')
         .toLowerCase()
         .replace(/[ßæœøłđðþıħŧŋəĸƒɑʻʼʿʾĳǆǉǌƶʒɛɔʃɡꜱᴀ]/g, (c) => FOLD[c] ?? c))
     .replace(/[’‘`´']/g, '')

@@ -3,8 +3,10 @@ import { LEXICON, REFS, WD, type LexCat, type WdRow } from '../../knowledge';
 import { SPEC, type CatSpec, type FacetKind } from '../../knowledge/spec';
 import { nearDomain } from '../../config/difficulty';
 import qids from '../../knowledge/qids.json';
+import olympicMedalists from '../../knowledge/olympic-medalists.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
+import { vehicleTypes } from './vehicle-types';
 
 /**
  * Merges the Wikidata + WordNet/ConceptNet knowledge snapshot into the graph.
@@ -52,6 +54,20 @@ const ADJACENT: [string, string][] = [
   ['award', 'actor'], ['award', 'film'], ['award', 'scientist'], ['chess_player', 'board_game'], ['explorer', 'island'], ['explorer', 'ship'],
 ];
 
+const conventionalNames: Record<string, string[]> = {
+  Q179687: ['Cross country'],
+  Q697302: ['Chutes and Ladders', 'Snakes & Ladders'],
+  Q612227: ['BC Place Stadium', 'B.C. Place Stadium'],
+  Q23648408: ['GTA VI', 'GTA 6', 'Grand Theft Auto 6'],
+  Q28967995: ['Haaland'],
+};
+
+const sportProfessional = new Set([
+  'footballer', 'basketball_player', 'baseball_player', 'ice_hockey_player', 'american_football_player',
+  'rugby_player', 'cricketer', 'tennis_player', 'golfer', 'racing_driver', 'boxer', 'mma_fighter',
+  'cyclist', 'swimmer', 'athlete', 'wrestler',
+]);
+
 function fameBands(n: number, i: number): number {
   const p = i / Math.max(1, n);
   return p < 0.06 ? 5 : p < 0.2 ? 4 : p < 0.45 ? 3 : p < 0.75 ? 2 : 1;
@@ -67,7 +83,7 @@ const MERGED_HUBS: Record<string, string | null> = {
   sports_sports_venues: 'kg_sports_venue', soccer_football_grounds: 'kg_sports_venue',
   sports_winter_sports: 'kg_sport', sports_court_and_field_sports: 'kg_sport', sports_individual_sports: 'kg_sport',
   games_video_games: 'kg_video_game', games_card_games: 'kg_card_game', games_classic_board_games: 'kg_board_game',
-  food_dishes_around_the_world: 'kg_dish', food_bread_and_pastries: 'lex_bread', food_coffee_drinks: 'kg_drink',
+  food_dishes_around_the_world: 'kg_dish', food_bread_and_pastries: 'lex_bread',
   soccer_football_greats: 'kg_footballer', pop_blockbuster_films: 'kg_film', pop_animated_films: 'kg_film',
   pop_television_favorites: 'kg_tv_series', pop_pop_music_artists: 'kg_band',
   mammals: 'lex_mammal', birds: 'lex_bird', reptiles: 'lex_reptile', weather_storms_and_precipitation: 'lex_weather',
@@ -75,6 +91,9 @@ const MERGED_HUBS: Record<string, string | null> = {
 };
 
 function parseChecks(where: string): Entity['wd'] {
+  // The compact format represents property tests only. Keep more complex
+  // category conditions offline rather than verifying an easier question.
+  if (/\b(?:UNION|OPTIONAL|MINUS|FILTER\s+NOT|BIND)\b/i.test(where)) return undefined;
   const out: NonNullable<Entity['wd']> = [];
   const values = /VALUES \?c \{([^}]*)\}\s*\?item wdt:(P\d+)(\/wdt:P279\*)? \?c/.exec(where);
   if (values) return [{ p: values[2], v: [...values[1].matchAll(/wd:(Q\d+)/g)].map((m) => m[1]), closure: !!values[3] }];
@@ -195,6 +214,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
       r[1] = cleanLabel(r[1]);
       // Names that reduce to nothing typeable (symbols, other scripts) cannot be answers.
       if (!key(r[1])) continue;
+      if (spec.id === 'sport' && / at the \d{4} (?:summer|winter) olympics\b/i.test(r[1])) continue;
       const qid = `Q${r[0]}`;
       const fame = fameBands(rows.length, rank.get(r[0])!);
       let e = byQid.get(qid);
@@ -215,10 +235,14 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
           .filter((c) => spec.etype !== 'person' || nearDomain(c.domain, spec.domain));
         // A person or work sharing a name with a curated one is the same thing only when the
         // curated entity has no Wikidata id of its own to contradict it.
-        if (cands.length >= 1) e = cands[0];
+        const exact = [...new Set(cands.filter((c) => key(c.name) === key(r[1])))];
+        const unique = [...new Set(cands)];
+        if (exact.length === 1) e = exact[0];
+        else if (unique.length === 1) e = unique[0];
       }
       if (e) {
         e.qid ??= qid;
+        e.preferredAliases ??= conventionalNames[qid];
         e.fame = Math.max(e.fame, fame);
         if (spec.group && spec.noun) (e.kinds ??= []).includes(spec.noun) || e.kinds.push(spec.noun);
         const tag = spec.tag;
@@ -231,6 +255,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
         const ne = addEntity({
           id: freshId(qid), name: r[1], type: spec.etype, domain: spec.domain, fame, aliases,
           tags: spec.tag ? [spec.tag] : [], qid, kinds: spec.group ? [spec.noun] : undefined,
+          preferredAliases: conventionalNames[qid],
         });
         idOf.set(r[0], ne.id);
       }
@@ -280,7 +305,59 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
   }
 
   /* ---------- hub membership ---------- */
+  const athleteHubId = 'kg_sportsperson';
+  const medalistHubId = 'kg_olympic_medalist';
+  hubs.set(medalistHubId, {
+    id: medalistHubId, name: 'Olympic medalists, 1896–2016', noun: 'Olympic medalist from 1896 through 2016',
+    plural: 'Olympic medalists from 1896 through 2016', domain: 'sports', type: 'hub', fame: 5, aliases: [], tags: [],
+    answerSource: 'https://github.com/rgriff23/Olympic_history',
+  });
+  typeOf.set(medalistHubId, 'hub');
+  hubs.set(athleteHubId, {
+    id: athleteHubId, name: 'Athletes', noun: 'athlete', plural: 'athletes', domain: 'sports',
+    type: 'hub', fame: 5, aliases: [], tags: [],
+    wd: [{ p: 'P31', v: ['Q5'] }, { p: 'P106', v: [
+      'Q2066131', 'Q937857', 'Q3665646', 'Q10871364', 'Q11774891', 'Q19204627', 'Q12299841',
+      'Q10833314', 'Q11303721', 'Q378622', 'Q11338576', 'Q11124885', 'Q2309784', 'Q10843402', 'Q11513337', 'Q13474373',
+      'Q16947675', 'Q13381572', 'Q24037210', 'Q13219587', 'Q10866633', 'Q4144610', 'Q15709642', 'Q17502714',
+      'Q17516936', 'Q15117302', 'Q12840545', 'Q13382519', 'Q13141064', 'Q13381863', 'Q6665249', 'Q13381376',
+    ] }],
+  });
+  typeOf.set(athleteHubId, 'hub');
+  for (const [id, hub] of memberships) {
+    if (sportProfessional.has(hub.slice(3))) addEdge(id, 'member_of', athleteHubId, 'sports');
+  }
+  for (const e of oldEdges) {
+    if ((e.rel !== 'started_at' && e.rel !== 'scored_at') || typeOf.get(e.s) !== 'person') continue;
+    addEdge(e.s, 'member_of', 'kg_footballer', 'soccer');
+    addEdge(e.s, 'member_of', athleteHubId, 'sports');
+  }
+  for (const e of ents) {
+    if (e.type === 'person' && e.tags.includes('woman')) addEdge(e.id, 'member_of', 'kg_woman', 'pop');
+  }
+
   for (const [e, hub] of memberships) addEdge(e, 'member_of', hub, hubs.get(hub)!.domain);
+
+  // A historical results record supplies membership even when Wikidata omitted the athlete.
+  type Medalist = [number, string, boolean, boolean];
+  for (const [id, label, woman, football] of olympicMedalists as Medalist[]) {
+    const parts = label.split(/\s+/);
+    const short = parts.length > 2 && parts[0].length > 1 && parts[parts.length - 1].length > 1
+      ? `${parts[0]} ${parts[parts.length - 1]}` : label;
+    const keys = [...new Set([key(label), key(short)])];
+    const match = [...new Set(keys.flatMap((k) => byKey.get(k) ?? []))]
+      .filter((e) => e.type === 'person' && (e.domain === 'sports' || e.domain === 'soccer') && !e.id.startsWith('olympic_athlete_'));
+    const known = match.length === 1 ? match[0] : undefined;
+    const e: Entity = known ?? addEntity({
+      id: `olympic_athlete_${id}`, name: label, aliases: short === label ? [] : [short],
+      type: 'person', domain: football ? 'soccer' : 'sports', fame: 2, tags: [],
+    });
+    if (known && e.name !== label && !e.aliases.includes(label)) e.aliases.push(label);
+    addEdge(e.id, 'member_of', athleteHubId, 'sports');
+    addEdge(e.id, 'member_of', medalistHubId, 'sports');
+    if (football) addEdge(e.id, 'member_of', 'kg_footballer', 'soccer');
+    if (woman) addEdge(e.id, 'member_of', 'kg_woman', 'pop');
+  }
 
   /* ---------- lexicon: everyday nouns ---------- */
   const lexHubs = new Map<string, string>();
@@ -297,7 +374,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     }
     lexHubs.set(cat.id, hubId);
     const seen = new Set<string>();
-    for (const [name, fame, syn] of cat.members) {
+    for (const [name, fame, syn] of vehicleTypes[cat.id] ?? cat.members) {
       const k = key(name);
       if (!k || seen.has(k)) continue;
       seen.add(k);
@@ -325,12 +402,56 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     for (const e of oldEdges) if (e.rel === 'member_of' && e.o === oldId) addEdge(e.s, 'member_of', newId, hubs.get(newId)!.domain);
   }
 
+  // Keep the coffee-specific clue as well as supplying its drinks to the broad bank.
+  for (const e of oldEdges) {
+    if (e.rel === 'member_of' && e.o === 'food_coffee_drinks') addEdge(e.s, 'member_of', 'kg_drink', 'food');
+  }
+
   /* ---------- topical adjacency between hubs ---------- */
   const hubKey = (id: string) => (hubs.has(`kg_${id}`) ? `kg_${id}` : hubs.has(`lex_${id}`) ? `lex_${id}` : '');
   for (const [a, b] of ADJACENT) {
     const ha = hubKey(a);
     const hb = hubKey(b);
     if (ha && hb && ha !== hb) addEdge(ha, 'related_topic', hb);
+  }
+
+  /* ---------- one entry per name in every category ---------- */
+  // The same thing often arrives from several sources: the Wikidata item, a per-tournament World Cup
+  // record, a hand-written pack entry. Left alone they make a name ambiguous ("Neymar", "Tennis"),
+  // and an ambiguous name is never credited. Keep the best-connected entry in each category and
+  // carry the others' facts over to it.
+  {
+    const nameById = new Map<string, Entity>();
+    for (const e of ents) nameById.set(e.id, e);
+    for (const e of entities) nameById.set(e.id, e);
+    const members = new Map<string, string[]>();
+    for (const e of edges) if (e.rel === 'member_of' && hubs.has(e.o)) (members.get(e.o) ?? members.set(e.o, []).get(e.o)!).push(e.s);
+    const rank = (id: string) => {
+      const e = nameById.get(id)!;
+      return (e.qid ? 4 : 0) + (/^(wd_|kg\d*_)Q/.test(id) ? 2 : 0) + e.fame + (e.aliases.length ? 0.5 : 0);
+    };
+    const drop = new Set<string>();
+    const carried: Edge[] = [];
+    for (const [hub, ids] of members) {
+      const byName = new Map<string, string[]>();
+      for (const id of ids) {
+        const e = nameById.get(id);
+        const k = e && key(e.name);
+        if (k) (byName.get(k) ?? byName.set(k, []).get(k)!).push(id);
+      }
+      for (const group of byName.values()) {
+        if (group.length < 2) continue;
+        const keep = group.slice().sort((x, y) => rank(y) - rank(x) || (x < y ? -1 : 1))[0];
+        for (const id of group) {
+          if (id === keep) continue;
+          drop.add(`${hub}|${id}`);
+          // Their World Cup appearances and goals belong to the one entry that stays.
+          for (const o of oldEdges) if (o.s === id && (o.rel === 'started_at' || o.rel === 'scored_at')) carried.push({ s: keep, rel: o.rel, o: o.o });
+        }
+      }
+    }
+    for (let i = edges.length - 1; i >= 0; i--) if (edges[i].rel === 'member_of' && drop.has(`${edges[i].o}|${edges[i].s}`)) edges.splice(i, 1);
+    for (const c of carried) addEdge(c.s, c.rel, c.o);
   }
 
   for (const h of hubs.values()) entities.push(h);
