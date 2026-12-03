@@ -1,6 +1,7 @@
 import type { Graph } from '../graph/build';
 import { classRule, forward, isA, kindOf } from '../graph/class-rules';
 import { HUB_CLASSES, OCCUPATIONS, resolvedQid } from '../graph/data/qids';
+import { COMPANY_NOUNS, PERSON_NOUNS } from '../graph/relations';
 import type { Entity, EType } from '../graph/schema';
 import { REL_PATHS, TYPE_CLASSES } from '../graph/wikidata-map';
 import type { Question } from './questions';
@@ -54,15 +55,20 @@ const INVERSE_TYPES: Record<string, string[]> = {
 };
 
 const hubByNoun = new WeakMap<Graph, Map<string, Entity>>();
-function hubForNoun(g: Graph, noun: string): Entity | undefined {
+/** The category behind a question group: a noun ("sports team") or a tag ("automaker", "philosopher"). */
+function hubForNoun(g: Graph, group: string): Entity | undefined {
   let m = hubByNoun.get(g);
   if (!m) {
     m = new Map();
-    for (const e of g.entities.values()) if (e.type === 'hub' && e.noun) m.set(e.noun, e);
+    // A live category wins over one that was folded into a bigger bank.
+    for (const e of g.entities.values()) {
+      if (e.type === 'hub' && e.noun && (!m.has(e.noun) || m.get(e.noun)!.tags.includes('merged'))) m.set(e.noun, e);
+    }
     hubByNoun.set(g, m);
   }
-  return m.get(noun);
+  return m.get(nounOf(group));
 }
+const nounOf = (group: string) => PERSON_NOUNS[group] ?? COMPANY_NOUNS[group] ?? group;
 
 function inverseScope(g: Graph, q: Question): Checks {
   if (q.group) return hubForNoun(g, q.group)?.wd ?? [];
@@ -96,13 +102,23 @@ function typePattern(types: readonly EType[]): string {
   return union([...new Set(classes)].map(isA));
 }
 
-/** "Name an astronomer born in …": the occupation or type behind the question's group. */
-function groupPattern(group: string): string | undefined {
+/** "Name an astronomer born in …", "Name a German car manufacturer": what the question's group requires. */
+function groupPattern(g: Graph, group: string): string | undefined {
+  const hub = hubForNoun(g, group);
+  const own = conditions(hub?.wd ?? []);
+  if (own.length) return own.join(' . ') + ' .';
+  const rule = classRule(nounOf(group));
+  if (rule) return rule.pattern;
   const occupation = OCCUPATIONS[group];
   if (occupation) return `?x wdt:P106/wdt:P279* wd:${occupation} . ${forward}`;
-  const classes = TYPE_CLASSES[group as EType];
-  return classes ? union(classes.map(isA)) : undefined;
+  const classes = (hub && HUB_CLASSES[hub.id]) ?? HUB_CLASSES[`group:${group}`];
+  if (classes?.length) return union(classes.map(kindOf));
+  const types = TYPE_CLASSES[group as EType];
+  return types ? union(types.map(isA)) : undefined;
 }
+
+/** A World Cup edition, men's or women's. */
+const WORLD_CUP = '?x wdt:P3450 ?cup . VALUES ?cup { wd:Q19317 wd:Q19323 }';
 
 /**
  * Broader checks for questions the direct statements can't settle: a bank's
@@ -130,8 +146,9 @@ function broadPattern(g: Graph, q: Question): string | null {
   const path = REL_PATHS[q.rel];
   if (!path) return null;
   const link = q.dir === 'inv' ? `?x ${path} wd:${sq} .` : `wd:${sq} ${path} ?x .`;
-  const group = q.group ? groupPattern(q.group) : '';
+  const group = q.group ? groupPattern(g, q.group) : '';
   if (group === undefined) return null;
+  if (q.dir === 'inv' && (q.rel === 'world_cup_winner' || q.rel === 'world_cup_host')) return `${link} ${WORLD_CUP}`;
   return `${link} ${group} ${typePattern(q.answerTypes)}`;
 }
 
@@ -296,12 +313,13 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
       return result.results.bindings;
     };
     const byQuery = async () => {
-      const primary = AbortSignal.any([proofInit.signal, AbortSignal.timeout(PRIMARY_QUERY_MS)]);
-      const rows = await bindings(QUERY_SERVICE, primary)
-        .catch((error: unknown) => {
-          if (proofInit.signal.aborted) throw error;
-          return bindings(QUERY_FALLBACK, proofInit.signal);
-        });
+      // WDQS keeps running; if it is slow, QLever starts as well and the first answer wins.
+      // (QLever lacks some property-path forms, so it must not cut WDQS short.)
+      const primary = bindings(QUERY_SERVICE, proofInit.signal);
+      const slow = new Promise<'slow'>((resolve) => setTimeout(() => resolve('slow'), PRIMARY_QUERY_MS));
+      const backup = Promise.race([primary.then(() => 'done' as const, () => 'failed' as const), slow])
+        .then((state) => (state === 'done' ? primary : bindings(QUERY_FALLBACK, proofInit.signal)));
+      const rows = await Promise.any([primary, backup]);
       // Every item that passes is a correct answer ("solitaire" the game and the genre are
       // both card games). Credit the one the archive knows, else the best-known.
       const known = g.wikidataIds;

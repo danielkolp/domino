@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLASS_RULES } from '../src/graph/class-rules';
 import { allModules } from '../src/graph/index';
-import { PERSON_NOUNS } from '../src/graph/relations';
+import { COMPANY_NOUNS, PERSON_NOUNS } from '../src/graph/relations';
 import type { Entity } from '../src/graph/schema';
 import { TYPE_CLASSES } from '../src/graph/wikidata-map';
 
@@ -81,7 +81,10 @@ async function main() {
   const all = modules.flatMap((m) => m.entities);
   // Reviewed ids (Entity.qid) and imported Wikidata items need nothing; earlier runs of this script are redone.
   const hasQid = (e: Entity) => !!(e.qid || /^wd_Q\d+$/.test(e.id));
-  const missing = all.filter((e) => !hasQid(e));
+  // Species are checked by taxonomy and bulk rosters (Olympians, World Cup squads) are only
+  // answers, never the subject of an open question: matching them would cost thousands of queries.
+  const bulk = (e: Entity) => !!e.taxon || e.type === 'thing' || /^(?:olympic|worldcup|species)_/.test(e.id);
+  const missing = all.filter((e) => !hasQid(e) && !bulk(e));
   const entities: Record<string, string> = {};
 
   /* GeoNames cities: exact by GeoNames id (P1566). */
@@ -114,7 +117,9 @@ async function main() {
       for (const [i, batch] of chunks(todo, 200).entries()) {
         const names = new Map<string, Entity[]>();
         for (const e of batch) {
-          for (const n of pass === 'label' ? [e.name] : e.aliases.filter((a) => a.length > 3)) {
+          // Common nouns are lower-case on Wikidata ("snow"), names are not ("Snow", the novel).
+          const own = pass === 'label' ? [e.name] : e.aliases.filter((a) => a.length > 3);
+          for (const n of new Set([...own, ...own.map((x) => x[0].toLowerCase() + x.slice(1))])) {
             (names.get(n) ?? names.set(n, []).get(n)!).push(e);
           }
         }
@@ -131,12 +136,15 @@ async function main() {
           const cur = best.get(r.name);
           if (!cur || sl > cur.sl) best.set(r.name, { item: qid(r.item), sl });
         }
+        // Each entity takes its best-linked match across its spellings.
+        const pick = new Map<Entity, { item: string; sl: number }>();
         for (const [n, es] of names) {
           const hit = best.get(n);
-          // A famous entity whose best label match is a barely-linked item has matched a
-          // namesake ("Napoleon Bonaparte" the obscure painter, not Q517): leave it unresolved.
-          if (hit) for (const e of es) if (hit.sl >= MIN_LINKS[e.fame]) entities[e.id] ??= hit.item;
+          if (hit) for (const e of es) if (!pick.has(e) || hit.sl > pick.get(e)!.sl) pick.set(e, hit);
         }
+        // A famous entity whose best label match is a barely-linked item has matched a
+        // namesake ("Napoleon Bonaparte" the obscure painter, not Q517): leave it unresolved.
+        for (const [e, hit] of pick) if (hit.sl >= MIN_LINKS[e.fame]) entities[e.id] ??= hit.item;
       }
     }
   }
@@ -153,12 +161,19 @@ async function main() {
   }
   for (const e of hubs) if (hubBest.has(e.name)) entities[e.id] = hubBest.get(e.name)!.item;
 
-  /* Bank nouns → classes. "train or railway system" → train, railway system. */
+  /*
+   * Bank nouns → classes. "train or railway system" → train, railway system;
+   * "type of bread" → bread. Company categories ("automaker") are keyed `group:<key>`.
+   */
   const hubClasses: Record<string, string[]> = {};
   const phrases = new Map<string, string[]>();
-  for (const h of all.filter((e) => e.type === 'hub' && e.noun && !e.complete && !CLASS_RULES[e.noun])) {
-    for (const p of h.noun!.split(/ or |, /).map((s) => s.trim()).filter(Boolean)) {
-      (phrases.get(p) ?? phrases.set(p, []).get(p)!).push(h.id);
+  const nounOf = new Map<string, string>();
+  const banks = all.filter((e) => e.type === 'hub' && e.noun && !e.complete && !e.wd?.length && !CLASS_RULES[e.noun]);
+  for (const h of banks) nounOf.set(h.id, h.noun!);
+  for (const [k, noun] of Object.entries(COMPANY_NOUNS)) if (!CLASS_RULES[noun]) nounOf.set(`group:${k}`, noun);
+  for (const [id, noun] of nounOf) {
+    for (const p of noun.split(/ or |, /).map((s) => s.trim().replace(/^(?:type|kind|form|variety) of /, '')).filter(Boolean)) {
+      (phrases.get(p) ?? phrases.set(p, []).get(p)!).push(id);
     }
   }
   const classRows = await run('noun-classes', `SELECT ?name ?class (COUNT(?x) AS ?n) WHERE {
@@ -177,9 +192,8 @@ async function main() {
     for (const id of ids) hubClasses[id] = [...new Set([...(hubClasses[id] ?? []), hit.c])];
   }
   // A noun only partly resolved ("big cat (genus Panthera…)") must not stand in for the whole.
-  for (const h of all.filter((e) => hubClasses[e.id])) {
-    const parts = h.noun!.split(/ or |, /).filter(Boolean);
-    if (hubClasses[h.id].length < parts.length) delete hubClasses[h.id];
+  for (const [id, noun] of nounOf) {
+    if (hubClasses[id] && hubClasses[id].length < noun.split(/ or |, /).filter(Boolean).length) delete hubClasses[id];
   }
 
   /* Person categories → occupations ("astronomer" → Q11063). */
@@ -200,8 +214,7 @@ async function main() {
   writeFileSync(OUT, JSON.stringify({ entities, hubClasses, occupations }));
   const got = Object.keys(entities).length;
   console.log(`entities: ${got} of ${missing.length} resolved · hubs: ${Object.keys(hubClasses).length} · occupations: ${Object.keys(occupations).length}/${nouns.length}`);
-  const unresolvedHubs = all.filter((e) => e.type === 'hub' && e.noun && !e.complete && !CLASS_RULES[e.noun] && !hubClasses[e.id]);
-  console.log(`banks without a class: ${unresolvedHubs.map((h) => h.noun).join(' | ')}`);
+  console.log(`banks without a class: ${[...nounOf].filter(([id]) => !hubClasses[id]).map(([, n]) => n).join(' | ')}`);
 }
 
 main().catch((e) => {

@@ -257,12 +257,21 @@ shape:
 
 ## Coverage, live checking and multi-answer questions
 
-- **Live check (Wikidata as the answer source):** in free play, an answer the archive can't place is checked against Wikidata (`engine/verify.ts`), so the game accepts any true answer, not only bundled ones. The typed name is resolved through Wikidata labels and aliases (or an exact Wikipedia title), then proved with one SPARQL query (WDQS, with QLever as the fallback) or, for direct facts, the item's own statements. The checks, in order:
+- **Live check (Wikidata as the answer source):** in free play, an answer the archive can't place is checked against Wikidata (`engine/verify.ts`), so the game accepts any true answer, not only bundled ones. The typed name is resolved through Wikidata labels and aliases (or an exact Wikipedia title), then proved with one SPARQL query (WDQS; if it is slow or down, QLever runs as well and the first answer wins) or, for direct facts, the item's own statements. The checks, in order:
   - **Direct statements:** a category's own Wikidata conditions (`wd` on the hub) or the relation's property (`WD_PROP`).
   - **Banks** without their own conditions ("Name a landmark building or monument.", "Name a bird."): hand-written rules in `graph/class-rules.ts`, else the classes `scripts/resolve-wikidata.ts` found for the bank's noun.
-  - **Other relations** ("Name an astronomer born in Germany."): a Wikidata property path in `graph/wikidata-map.ts`, narrowed to the answer's type and, for person categories, the occupation.
+  - **Other relations** ("Name an astronomer born in Germany.", "Name a German car manufacturer.", "Name a ruler of Prussia.", "Name a World Cup won by Brazil."): a Wikidata property path in `graph/wikidata-map.ts`, narrowed to the answer's type and the question's group (the group's category conditions, class rule, resolved classes or occupation).
+  - **Footballers** ("Name a footballer who played for Arsenal."): the on-demand roster under `public/data/football-roster` is checked first, then Wikidata.
+  - **World Cup lineups and scorers** use the bundled OpenFootball data, which is complete for all 23 editions; they are not looked up.
   - **Characters** count for the work, the work it's based on, its series and its franchise (Homer Simpson for *The Simpsons Movie*).
   - If several items with that exact name pass, they are all correct answers: the archive's own or the best-known one is credited ("solitaire").
+- **How much is covered:** in 40 oracle runs of 40 questions per difficulty, every question is either a complete reviewed list or live-checkable, except 3.2% (Easy), 2.0% (Medium) and 2.1% (Hard) that rely on the bundled answers alone. Most of those are World Cup lineups and scorers (complete in the bundled data); the rest are a few rare relations such as "gained independence from" and "god of".
+
+  | Difficulty | Complete list | Live-checked | Bundled answers only |
+  |---|---|---|---|
+  | Easy | 15.4% | 81.4% | 3.2% |
+  | Medium | 8.6% | 89.4% | 2.0% |
+  | Hard | 6.4% | 91.6% | 2.1% |
 - **Wikidata links:** `npx tsx scripts/resolve-wikidata.ts` finds a Wikidata id for archive entities that have none (GeoNames cities by GeoNames id, countries by ISO code, the rest by exact label within their type, rejecting barely-linked namesakes of famous entities), resolves each bank's noun to classes and each person category to an occupation, and writes `src/graph/data/qids.snapshot.json`. These ids are only used to ask Wikidata about clues; the knowledge import merges records on reviewed ids (`Entity.qid`) alone. Rerun it after adding data.
 - **Crazy (crowd answers):** the "Answers" option "Crazy" makes every question ask for a crowd ("Name 20 women.", "Name 50 common male first names."). The count grows with the chain: Easy 5 → 20, Medium 10 → 50, Hard 15 → 50, Expert 20 → 50, Deathwish 25 → 50; when no question has that many answers left, the round asks for the largest number that fits. The clock is 20 s plus 6 s per answer, and every answer is a link in the chain. Crazy runs keep their own personal best.
 - **First names:** "common male first name" and "common female first name" banks hold common names (with short forms). The live check accepts any other given name Wikidata records for that sex.

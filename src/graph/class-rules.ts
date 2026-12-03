@@ -61,6 +61,7 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
   'card game': { pattern: kindOf('Q142714'), type: 'concept' },
   sport: { pattern: kindOf('Q349'), type: 'concept' },
   'winter sport': { pattern: kindOf('Q204686'), type: 'concept' },
+  'sports team': { pattern: isA('Q12973014'), type: 'team' },
   'sports venue': { pattern: isA('Q1076486'), type: 'building' },
   'football stadium': { pattern: isA('Q483110'), type: 'building' },
   // places and buildings

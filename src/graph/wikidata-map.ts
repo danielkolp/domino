@@ -60,6 +60,17 @@ export const REL_PATHS: Partial<Record<string, string>> = {
   movement: 'wdt:P135',
   student_of: 'wdt:P1066',
   child_of: '(wdt:P22|wdt:P25)',
+  in_country: 'wdt:P17',
+  sport_of: 'wdt:P641',
+  native_to: 'wdt:P183',
+  citizen_of: 'wdt:P27',
+  // A World Cup edition's winner is a national team; its country is the subject.
+  world_cup_winner: 'wdt:P1346/(wdt:P1532|wdt:P17)',
+  world_cup_host: 'wdt:P17',
+  succeeded_by: '(wdt:P1366|^wdt:P1365)',
+  // A ruler's office applies to the state or to one of its parts (King of Prussia → Kingdom of Prussia → Prussia).
+  ruled: '(wdt:P39/wdt:P1001/wdt:P361*|^wdt:P35|^wdt:P6)',
+  language_family: 'wdt:P279+',
 };
 
 /**
