@@ -20,10 +20,14 @@ export function words(input: string): string[] {
     .replace(/œ/g, 'oe')
     .replace(/ø/g, 'o')
     .replace(/ł/g, 'l')
+    .replace(/ə/g, 'e')
+    .replace(/ħ/g, 'h')
+    .replace(/ŋ/g, 'n')
     .replace(/đ/g, 'd')
     .replace(/ð/g, 'd')
     .replace(/þ/g, 'th')
     .replace(/ı/g, 'i')
+    .replace(/\b(?:[a-z]\.){2,}/g, (m) => m.replace(/\./g, '')) // F.C. -> fc, U.S.A. -> usa
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -32,7 +36,7 @@ export function words(input: string): string[] {
   return s
     .split(' ')
     .filter(Boolean)
-    .map((w) => (w === 'st' ? 'saint' : w === 'mt' ? 'mount' : ROMAN[w] ?? w));
+    .map((w) => (w === 'st' ? 'saint' : w === 'mt' ? 'mount' : w === 'junior' ? 'jr' : w === 'senior' ? 'sr' : ROMAN[w] ?? w));
 }
 
 /** Compact key: lowercase ASCII letters/digits, no spaces. */
@@ -73,4 +77,37 @@ export function tolerance(len: number): number {
   if (len <= 7) return 1;
   if (len <= 13) return 2;
   return 3;
+}
+
+/**
+ * Corporate / club boilerplate that people leave off: "Apple" for "Apple Inc.",
+ * "Arsenal" for "Arsenal F.C.", "Real Madrid" for "Real Madrid CF".
+ */
+const GENERIC = new Set(['jr', 'sr', 'fc', 'afc', 'cf', 'sc', 'ac', 'fk', 'sk', 'inc', 'ltd', 'llc', 'corp', 'corporation', 'company', 'co', 'plc', 'ag', 'gmbh', 'sa', 'nv', 'bv', 'ab']);
+
+/** Word list with boilerplate tokens removed from both ends ("fc barcelona" → "barcelona"). */
+export function coreWords(input: string): string[] {
+  const w = words(input);
+  let a = 0;
+  let b = w.length;
+  while (b - a > 1 && GENERIC.has(w[b - 1])) b--;
+  while (b - a > 1 && GENERIC.has(w[a])) a++;
+  return w.slice(a, b);
+}
+
+/** Every compact key an answer can be typed as: the full name and the boilerplate-free name. */
+export function keyVariants(name: string): string[] {
+  const full = key(name);
+  const core = coreWords(name).join('');
+  return core && core !== full && core.length >= 3 ? [full, core] : [full];
+}
+
+/**
+ * Does the typed text name the start of this answer, word for word?
+ * "cross country" → "Cross-country skiing", "apple" → "Apple Inc.".
+ */
+export function isWordPrefix(typed: string[], name: string[]): boolean {
+  if (!typed.length || typed.length >= name.length) return false;
+  if (typed.length === 1 && typed[0].length < 4) return false;
+  return typed.every((t, i) => t === name[i]);
 }

@@ -182,10 +182,16 @@ export function openDataModule(existing: DataModule[]): DataModule {
     for (const [year, championCode, hostCodes] of results) {
       const suffix = division === 'women' ? ' Women’s World Cup' : ' World Cup';
       const editionName = `${year}${suffix}`;
+      // Every common way to write an edition: "2018 men's FIFA World Cup", "World Cup 2018", "2019 WWC".
+      const names = division === 'women'
+        ? [`${year} FIFA Women’s World Cup`, `${year} WWC`, `${year} women’s FIFA World Cup`, `${year} FIFA women’s World Cup`,
+          `Women’s World Cup ${year}`, `FIFA Women’s World Cup ${year}`]
+        : [`${year} FIFA World Cup`, `${year}`, `${year} men’s World Cup`, `${year} men’s FIFA World Cup`, `${year} FIFA men’s World Cup`,
+          `World Cup ${year}`, `FIFA World Cup ${year}`, `Men’s World Cup ${year}`];
       const edition = find(editionName, 'concept') ?? add('soccer', [
-        `soccer_${division}_world_cup_${year}`, editionName, 'concept', 4,
-        { a: division === 'women' ? `${year} FIFA Women’s World Cup|${year} WWC` : `${year} FIFA World Cup|${year}` },
+        `soccer_${division}_world_cup_${year}`, editionName, 'concept', 4, { a: names.join('|') },
       ]);
+      edition.aliases = [...new Set([...edition.aliases, ...names])];
       const champion = resolveTeam(championCode);
       if (champion) link(edition.id, 'world_cup_winner', champion.id);
       if (division === 'men' && [1954, 1974, 1990].includes(year)) {

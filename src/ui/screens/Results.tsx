@@ -119,7 +119,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
             <span className="atlas-folio">01</span>
             <span className="caps">Results of the run</span>
             <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-              {daily ? `Daily № ${pad3(daily)}` : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}`}
+              {daily ? `Daily № ${pad3(daily)}` : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.answers === 'crowd' ? ' · Crazy' : ''}`}
             </span>
           </Reveal>
 

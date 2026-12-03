@@ -52,7 +52,7 @@ const scientists = entities('science', [
   ['fleming', 'Alexander Fleming', 'person', 4, { t: 'biologist', a: 'Fleming|Sir Alexander Fleming' }],
   ['lavoisier', 'Antoine Lavoisier', 'person', 3, { t: 'chemist', a: 'Lavoisier' }],
   ['rutherford', 'Ernest Rutherford', 'person', 4, { t: 'physicist', a: 'Rutherford' }],
-  ['becquerel', 'Henri Becquerel', 'person', 3, { t: 'physicist', a: 'Becquerel' }],
+  ['becquerel', 'Henri Becquerel', 'person', 3, { t: 'physicist', a: 'Becquerel', wikidataId: 'Q41269' }],
   ['roentgen', 'Wilhelm Rontgen', 'person', 3, { t: 'physicist', a: 'Roentgen|Rontgen|Wilhelm Conrad Rontgen|Wilhelm Roentgen' }],
   ['watson', 'James Watson', 'person', 3, { t: 'biologist' }],
   ['crick', 'Francis Crick', 'person', 3, { t: 'biologist', a: 'Crick' }],

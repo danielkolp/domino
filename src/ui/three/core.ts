@@ -35,7 +35,7 @@ export function makeRenderer(): THREE.WebGLRenderer | null {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.setClearColor(0x000000, 0);
     r.domElement.style.display = 'block';
     r.domElement.style.width = '100%';
@@ -321,6 +321,84 @@ export function shadowGround(opacity: number) {
   g.rotation.x = -Math.PI / 2;
   g.receiveShadow = true;
   return g;
+}
+
+let fadeTex: THREE.CanvasTexture | null = null;
+/** White in the middle, easing to black at the edge: an alpha map that melts a plane into the page. */
+function fadeTexture() {
+  if (fadeTex) return fadeTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  // A smooth-step falloff: no visible rim where the floor ends.
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const v = 1 - t * t * (3 - 2 * t);
+    const c = Math.round(v * 255);
+    g.addColorStop(t, `rgb(${c},${c},${c})`);
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  fadeTex = new THREE.CanvasTexture(c);
+  return fadeTex;
+}
+
+let blobTex: THREE.CanvasTexture | null = null;
+/** A soft dark blob: ambient occlusion under a tile. */
+export function contactBlob() {
+  if (!blobTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,0.85)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0.35)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    blobTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.5 }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.004;
+  m.renderOrder = 1;
+  return m;
+}
+
+/**
+ * A floor the dominoes stand on: a slightly different tone from the page that fades
+ * out in every direction (so it blends into the background), with a shadow-catching
+ * layer on top for crisp-but-soft cast shadows.
+ */
+export function softFloor(width = 50, depth = 14) {
+  const group = new THREE.Group();
+  const floorMat = new THREE.MeshBasicMaterial({ color: '#888', transparent: true, alphaMap: fadeTexture(), depthWrite: false });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.003;
+  floor.renderOrder = 0;
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.ShadowMaterial({ opacity: 0.3, transparent: true }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.receiveShadow = true;
+  group.add(floor, shadow);
+  return {
+    group,
+    shadowMat: shadow.material,
+    /** Tint the floor as a blend between the page background and its ink colour. */
+    tone(bg: string, ink: string, mix: number) {
+      floorMat.color.set(bg).lerp(new THREE.Color(ink), mix);
+    },
+    dispose() {
+      floor.geometry.dispose();
+      shadow.geometry.dispose();
+      floorMat.dispose();
+      shadow.material.dispose();
+    },
+  };
 }
 
 export function disposeObject(root: THREE.Object3D) {

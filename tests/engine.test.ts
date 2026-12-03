@@ -65,17 +65,14 @@ describe('run lifecycle', () => {
 
   it('a provably wrong answer ends the run', () => {
     let run = startRun(g, { mode: 'free', seed: 'WRONG', starters: STARTERS });
-    const q = run.active!.picked.question;
-    // Find an archive entity of the right type that the question can prove wrong.
-    const wrong = [...g.entities.values()].find(
-      (e) => !q.answers.includes(e.id) && judge(g, q, e.name, new Set(run.used)).kind === 'wrong',
-    );
-    expect(wrong).toBeTruthy();
-    const res = submit(g, run, wrong!.name, 1000);
+    const question = questionsFor(g, 'germany').find((q) => q.id === 'germany|capital|fwd')!;
+    const active = run.active!;
+    run = { ...run, active: { ...active, subject: 'germany', picked: { ...active.picked, question } }, used: ['germany'] };
+    const res = submit(g, run, 'Munich', 1000);
     run = res.run;
     expect(res.verdict.kind).toBe('wrong');
     expect(run.over?.reason).toBe('wrong');
-    expect(run.over?.typed).toBe(wrong!.name);
+    expect(run.over?.typed).toBe('Munich');
   });
 
   it('explains the recorded birthplace when it contradicts the submitted answer', () => {
@@ -110,15 +107,35 @@ describe('run lifecycle', () => {
 });
 
 describe('run setup', () => {
-  it('changes opening time and question targets between profiles', () => {
+  it('changes question targets between profiles but never the clock', () => {
     const play = (difficulty: Difficulty) => startRun(g, {
       mode: 'free', difficulty, seed: 'PROFILES', starters: FREE_STARTERS,
     }).active!;
     const relaxed = play('relaxed');
     const classic = play('classic');
     const expert = play('expert');
-    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([90, 60, 33]);
+    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([60, 60, 60]);
+    expect(relaxed.tier.target).toBeLessThan(classic.tier.target);
+    expect(classic.tier.target).toBeLessThan(expert.tier.target);
     expect(relaxed.picked.difficulty).toBeLessThan(expert.picked.difficulty);
+  });
+
+  it('keeps Easy runs on easier questions than Hard runs', () => {
+    const mean = (difficulty: Difficulty) => {
+      const ds: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        let run = startRun(g, { mode: 'free', difficulty, seed: `MODES-${i}`, starters: FREE_STARTERS });
+        for (let n = 0; n < 12 && run.active; n++) {
+          ds.push(run.active.picked.difficulty);
+          run = submit(g, run, g.entities.get(run.active.picked.viable[0])!.name, 1000).run;
+        }
+      }
+      return ds.reduce((a, b) => a + b, 0) / ds.length;
+    };
+    const easy = mean('relaxed');
+    const hard = mean('expert');
+    expect(easy).toBeLessThan(2);
+    expect(hard - easy).toBeGreaterThan(1);
   });
 
   it('keeps the daily profile and opening regardless of free-play settings', () => {
@@ -177,7 +194,7 @@ describe('reference chain', () => {
         n: 1,
         subject: node,
         tier: TIERS[0],
-        picked: { question, viable: question.answers, difficulty: difficultyOf(g, question, question.answers), domain: 'history' },
+        picked: { question, viable: question.answers, difficulty: difficultyOf(g, question, question.answers), domain: 'history', famous: 3, backFrac: 0 },
       },
     };
     const res = submit(g, forced, answer, 1000);
@@ -188,5 +205,28 @@ describe('reference chain', () => {
   it('includes the hand-written Transylvania question', () => {
     const t = questionsFor(g, 'treaty_trianon').find((x) => /Transylvania/.test(x.text));
     expect(t?.answers).toEqual(['romania']);
+  });
+});
+
+describe('question difficulty', () => {
+  const byText = (text: string) => {
+    for (const id of g.entities.keys()) {
+      const q = questionsFor(g, id).find((x) => x.text.replace(/\*/g, '') === text);
+      if (q) return difficultyOf(g, q, q.answers);
+    }
+    throw new Error(`No question "${text}"`);
+  };
+
+  it('rates broad prompts easiest and stacked conditions harder', () => {
+    const woman = byText('Name a woman.');
+    const fruit = byText('Name a fruit.');
+    const astronomer = byText('Name an astronomer born in what is now Germany.');
+    const monotreme = byText('Name a monotreme.');
+    expect(woman).toBe(1);
+    expect(fruit).toBe(1);
+    // Kepler is famous, but naming a German astronomer is still a real ask.
+    expect(astronomer).toBeGreaterThan(2);
+    // An obscure category is harder than a famous one, even with a famous member.
+    expect(monotreme).toBeGreaterThan(2);
   });
 });

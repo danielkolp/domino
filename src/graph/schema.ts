@@ -107,6 +107,9 @@ export interface Entity {
   fame: number;
   aliases: string[];
   tags: string[];
+  wikidataId?: string;
+  /** Source for a reviewed answer bank and its stated scope. */
+  answerSource?: string;
   /** Adjective form used in generated questions ("German", "European"). */
   dem?: string;
   /** Rendered with a leading "the" inside sentences. */

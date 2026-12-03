@@ -1,4 +1,4 @@
-import { key, words } from '../engine/normalize';
+import { keyVariants, words } from '../engine/normalize';
 import { REL } from './relations';
 import type { DataModule, Edge, Entity } from './schema';
 
@@ -13,6 +13,7 @@ export interface Graph {
   keys: Map<string, string[]>;
   /** Surname keys for people. */
   surname: Map<string, string>;
+  wikidataIds: Map<string, string>;
   hubs: string[];
 }
 
@@ -119,10 +120,7 @@ export function buildGraph(modules: DataModule[]): Graph {
   const surname = new Map<string, string>();
   for (const e of entities.values()) {
     const ks = new Set<string>();
-    for (const n of [e.name, ...e.aliases]) {
-      const k = key(n);
-      if (k) ks.add(k);
-    }
+    for (const n of [e.name, ...e.aliases]) for (const k of keyVariants(n)) if (k) ks.add(k);
     keys.set(e.id, [...ks]);
     for (const k of ks) {
       const arr = alias.get(k);
@@ -143,7 +141,13 @@ export function buildGraph(modules: DataModule[]): Graph {
 
   const hubs = [...entities.values()].filter((e) => e.type === 'hub').map((e) => e.id);
 
-  return { entities, edges, out, in: inn, alias, keys, surname, hubs };
+  const wikidataIds = new Map<string, string>();
+  for (const e of entities.values()) {
+    const qid = e.wikidataId ?? /^(?:wd|cls)_(Q\d+)$/.exec(e.id)?.[1];
+    if (qid && (!wikidataIds.has(qid) || !/^(?:wd|cls)_/.test(e.id))) wikidataIds.set(qid, e.id);
+  }
+
+  return { entities, edges, out, in: inn, alias, keys, surname, wikidataIds, hubs };
 }
 
 export function surnamesOf(g: Graph, id: string): string[] {
@@ -154,3 +158,4 @@ export function surnamesOf(g: Graph, id: string): string[] {
   if (b) r.push(b);
   return r;
 }
+

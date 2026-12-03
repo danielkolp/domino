@@ -1,0 +1,106 @@
+import type { EType } from './schema';
+
+/**
+ * How to prove on Wikidata that an item belongs to an answer bank, keyed by the
+ * bank's noun ("Name a <noun>."). The live check (engine/live.ts) uses these so
+ * a bank accepts anything real in its class, not only what the bundled archive
+ * lists: any woman, any notable landmark, any bird.
+ *
+ * Patterns bind `?item`. Keys are the whole noun: a broader class must not
+ * stand in for a noun with a modifier it can't check ("Olympic", "2026–27").
+ */
+export interface ClassRule {
+  pattern: string;
+  type: EType;
+}
+
+/** Walk class paths up from the candidate item, never down from the class (much faster on WDQS). */
+export const forward = 'hint:Prior hint:gearing "forward" .';
+export const isA = (qid: string) => `?item wdt:P31/wdt:P279* wd:${qid} . ${forward}`;
+export const kindOf = (qid: string) => `{ ${isA(qid)} } UNION { ?item wdt:P279+ wd:${qid} . ${forward} }`;
+/** A taxon below `qid`, or a common-name item classed under it ("eagle"). */
+const taxon = (qid: string) => `{ ?item wdt:P171+ wd:${qid} . ${forward} } UNION { ?item wdt:P279+ wd:${qid} . ${forward} }`;
+const notable = (n: number) => `?item wikibase:sitelinks ?sitelinks . FILTER(?sitelinks >= ${n})`;
+const job = (qid: string) => `?item wdt:P106 wd:${qid} .`;
+
+const film = { pattern: '?item wdt:P31 wd:Q11424 .', type: 'film' } as const;
+const tv = { pattern: isA('Q5398426'), type: 'concept' } as const;
+const boardGame = { pattern: kindOf('Q131436'), type: 'concept' } as const;
+
+export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
+  // people
+  'common male first name': { pattern: '?item wdt:P31 wd:Q12308941 .', type: 'concept' },
+  'common female first name': { pattern: '?item wdt:P31 wd:Q11879590 .', type: 'concept' },
+  woman: { pattern: '?item wdt:P31 wd:Q5 ; wdt:P21 wd:Q6581072 .', type: 'person' },
+  man: { pattern: '?item wdt:P31 wd:Q5 ; wdt:P21 wd:Q6581097 .', type: 'person' },
+  actor: { pattern: job('Q33999'), type: 'person' },
+  singer: { pattern: job('Q177220'), type: 'person' },
+  'football player': { pattern: job('Q937857'), type: 'person' },
+  'basketball player': { pattern: job('Q3665646'), type: 'person' },
+  'tennis player': { pattern: job('Q10833314'), type: 'person' },
+  // A person or group (not an album of the same name) whose genre is pop or a kind of pop.
+  'pop music artist or group': {
+    pattern: `{ ?item wdt:P31 wd:Q5 } UNION { ${isA('Q215380')} } ?item wdt:P136/wdt:P279* wd:Q37073 . ${forward}`,
+    type: 'person',
+  },
+  // screen and music
+  film,
+  'blockbuster film': { pattern: `${film.pattern} ${notable(40)}`, type: 'film' },
+  'animated film': { pattern: isA('Q202866'), type: 'film' },
+  'TV series': tv,
+  'television series': tv,
+  'anime series': { pattern: isA('Q63952888'), type: 'concept' },
+  'fictional character': { pattern: isA('Q95074'), type: 'concept' },
+  superhero: { pattern: isA('Q188784'), type: 'concept' },
+  band: { pattern: '?item wdt:P31 wd:Q215380 .', type: 'band' },
+  'musical instrument': { pattern: kindOf('Q34379'), type: 'concept' },
+  // games and sport
+  'video game': { pattern: isA('Q7889'), type: 'concept' },
+  'board game': boardGame,
+  'classic board game': boardGame,
+  'card game': { pattern: kindOf('Q142714'), type: 'concept' },
+  sport: { pattern: kindOf('Q349'), type: 'concept' },
+  'winter sport': { pattern: kindOf('Q204686'), type: 'concept' },
+  'sports venue': { pattern: isA('Q1076486'), type: 'building' },
+  'football stadium': { pattern: isA('Q483110'), type: 'building' },
+  // places and buildings
+  'landmark building or monument': {
+    // Any notable built structure, archaeological site, monument or World Heritage Site.
+    pattern: `{ ${isA('Q811979')} } UNION { ${isA('Q839954')} } UNION { ${isA('Q4989906')} } UNION { ?item wdt:P1435 wd:Q9259 } ${notable(20)}`,
+    type: 'building',
+  },
+  'train or railway system': {
+    // Trains and train types, railway and rapid-transit lines and networks (the Canada Line, the Shinkansen).
+    pattern: `{ ${kindOf('Q870')} } UNION { ${isA('Q728937')} } UNION { ${isA('Q22667')} } UNION { ${isA('Q5503')} }`,
+    type: 'concept',
+  },
+  museum: { pattern: isA('Q33506'), type: 'building' },
+  university: { pattern: isA('Q3918'), type: 'concept' },
+  mountain: { pattern: '?item wdt:P31 wd:Q8502 .', type: 'concept' },
+  island: { pattern: '?item wdt:P31 wd:Q23442 .', type: 'concept' },
+  'building material': { pattern: kindOf('Q206615'), type: 'concept' },
+  // things
+  company: { pattern: isA('Q4830453'), type: 'concept' },
+  'car manufacturer': { pattern: '?item wdt:P31 wd:Q786820 .', type: 'concept' },
+  'car model': { pattern: `{ ${isA('Q3231690')} } UNION { ${kindOf('Q1420')} }`, type: 'concept' },
+  'aircraft or type of aircraft': { pattern: `{ ${isA('Q11436')} } UNION { ${isA('Q15056993')} }`, type: 'concept' },
+  'programming language': { pattern: isA('Q9143'), type: 'concept' },
+  // food
+  dish: { pattern: kindOf('Q746549'), type: 'concept' },
+  fruit: { pattern: `{ ${kindOf('Q3314483')} } UNION { ${kindOf('Q1364')} }`, type: 'concept' },
+  vegetable: { pattern: kindOf('Q11004'), type: 'concept' },
+  'bread or pastry': { pattern: `{ ${kindOf('Q7802')} } UNION { ${kindOf('Q477248')} }`, type: 'concept' },
+  'coffee drink': { pattern: kindOf('Q37756327'), type: 'concept' },
+  // animals
+  mammal: { pattern: taxon('Q7377'), type: 'animal' },
+  bird: { pattern: taxon('Q5113'), type: 'animal' },
+  reptile: { pattern: taxon('Q10811'), type: 'animal' },
+  amphibian: { pattern: taxon('Q10908'), type: 'animal' },
+  marsupial: { pattern: taxon('Q25336'), type: 'animal' },
+  'dog breed': { pattern: '?item wdt:P31 wd:Q39367 .', type: 'concept' },
+};
+
+export function classRule(noun: string | undefined): ClassRule | undefined {
+  if (!noun) return undefined;
+  return CLASS_RULES[noun] ?? CLASS_RULES[noun.toLowerCase()];
+}

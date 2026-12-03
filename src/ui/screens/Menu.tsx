@@ -1,4 +1,3 @@
-import { useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
@@ -23,24 +22,12 @@ interface Props {
   onToggleSound(): void;
 }
 
-/** The four phases of every turn — the column rules light up as the dominoes fall. */
-const PHASES = ['Answer', 'Consequence', 'Chain', 'Collapse'];
-
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
 
 export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onToggleSound }: Props) {
-  const reduce = useReducedMotion();
-  const [phase, setPhase] = useState(0);
   const [setup, setSetup] = useState(false);
   const actions = useRef<Array<HTMLButtonElement | null>>([]);
-
-  // Phase marker steps in time with the domino cycle (7.2s / 4).
-  useEffect(() => {
-    if (reduce) return;
-    const id = window.setInterval(() => setPhase((p) => (p + 1) % 4), 1800);
-    return () => window.clearInterval(id);
-  }, [reduce]);
 
   useEffect(() => {
     if (setup) return;
@@ -70,7 +57,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
   const items: Array<{ label: string; key: string; onClick(): void; primary?: boolean; aria?: string }> = [
     { label: 'Start run', key: '↵', onClick: () => setSetup(true), primary: true },
     {
-      label: daily ? `Daily #${pad3(dailyNumber)} · ${daily.chain} answers` : `Daily #${pad3(dailyNumber)}`,
+      label: daily ? `Daily #${pad3(dailyNumber)} · ${daily.chain} ${daily.chain === 1 ? 'answer' : 'answers'}` : `Daily #${pad3(dailyNumber)}`,
       key: 'D',
       onClick: onDaily,
       aria: daily ? `Daily challenge ${dailyNumber}, played, chain ${daily.chain}. View result.` : undefined,
@@ -82,17 +69,6 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
   return (
     <main className="menu">
       <div className="grain" />
-
-      <div className="menu-rules" aria-hidden>
-        {PHASES.map((p, i) => (
-          <div key={p} className="menu-rule" data-on={i === phase} style={{ left: `${i * 25}%` }}>
-            <span className="micro menu-rule-top">
-              {pad3(i + 1)} / {p}
-              <span className="menu-rule-tick" />
-            </span>
-          </div>
-        ))}
-      </div>
 
       <header className="menu-top">
         <div className="flex items-baseline gap-4">

@@ -16,10 +16,14 @@ export interface Question {
   answers: string[];
   answerAliases?: { name: string; id: string }[];
   closed: boolean;
+  /** Explicit dataset for a scoped bank. Legacy saved questions may omit it. */
+  answerSource?: string;
   base: number;
   label: string;
   answerTypes: EType[];
   domain?: Domain;
+  /** For "another …" questions: the hub whose members answer it. */
+  via?: string;
 }
 
 const cache = new WeakMap<Graph, Map<string, Question[]>>();
@@ -51,7 +55,8 @@ export function questionsFor(g: Graph, node: string, topic?: Domain): Question[]
 }
 
 function generate(g: Graph, node: string): Question[] {
-  const me = g.entities.get(node)!;
+  const me = g.entities.get(node);
+  if (!me) return [];
   const qs: Question[] = [];
   const outBy = new Map<string, Edge[]>();
   const inBy = new Map<string, Edge[]>();
@@ -71,7 +76,7 @@ function generate(g: Graph, node: string): Question[] {
           text: e.q,
           answers: [e.o],
           ...(e.objectAliases && { answerAliases: e.objectAliases.map((name) => ({ name, id: e.o })) }),
-          closed: true,
+          closed: !/^Name\b/i.test(e.q),
           base: def.fwd?.base ?? def.inv?.base ?? 2,
           label: def.label,
           answerTypes: [g.entities.get(e.o)!.type],
@@ -98,6 +103,29 @@ function generate(g: Graph, node: string): Question[] {
     });
   }
 
+  // Sibling: a member of a bank can always lead on to "another one" from the same bank.
+  for (const e of outBy.get('member_of') ?? []) {
+    const hub = g.entities.get(e.o);
+    if (!hub || !hub.noun) continue;
+    const siblings = [...new Set((g.in.get(hub.id) ?? []).filter((x) => x.rel === 'member_of' && x.s !== node).map((x) => x.s))];
+    if (siblings.length < 2) continue;
+    qs.push({
+      id: `${node}|member_of|sibling|${hub.id}`,
+      subject: node,
+      rel: 'member_of',
+      dir: 'inv',
+      via: hub.id,
+      text: tidy(`Name another ${hub.noun}.`),
+      answers: siblings,
+      closed: !!hub.complete,
+      answerSource: hub.answerSource,
+      base: 0.9,
+      label: REL.member_of.label,
+      answerTypes: REL.member_of.subj,
+      domain: REL.member_of.domain ?? hub.domain,
+    });
+  }
+
   // Inverse: node is the object, answers are subjects.
   for (const [rel, es] of inBy) {
     const def = REL[rel];
@@ -110,7 +138,7 @@ function generate(g: Graph, node: string): Question[] {
           dir: 'edgeInv',
           text: e.qi,
           answers: [e.s],
-          closed: true,
+          closed: !/^Name\b/i.test(e.qi),
           base: def.inv?.base ?? def.fwd?.base ?? 2,
           label: def.label,
           answerTypes: [g.entities.get(e.s)!.type],
@@ -153,6 +181,7 @@ function generate(g: Graph, node: string): Question[] {
         text: tidy(cap(def.inv.text(me))),
         answers: subjects,
         closed,
+        ...(rel === 'member_of' && { answerSource: me.answerSource }),
         base: def.inv.base,
         label: def.label,
         answerTypes: def.subj,
@@ -165,6 +194,10 @@ function generate(g: Graph, node: string): Question[] {
 
 /** Human explanation for why `answer` satisfies `q`. */
 export function explain(g: Graph, q: Question, answer: string): string {
+  if (q.via) {
+    const hub = g.entities.get(q.via)!;
+    return REL.member_of.explain(g.entities.get(answer)!, hub).replace(/\*/g, '');
+  }
   const fwd = q.dir === 'fwd' || q.dir === 'edge';
   const s = fwd ? q.subject : answer;
   const o = fwd ? answer : q.subject;

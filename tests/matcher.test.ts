@@ -95,8 +95,9 @@ describe('judge', () => {
     }
   });
 
-  it('accepts a unique surname inside the answer set', () => {
-    expect(judge(g, founded, 'Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche', how: 'surname' });
+  it('accepts a unique surname and asks for clarification when founders share it', () => {
+    expect(judge(g, { ...founded, answers: ['ferdinand_porsche'] }, 'Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche', how: 'surname' });
+    expect(judge(g, founded, 'Porsche', none)).toEqual({ kind: 'ambiguous' });
   });
 
   it('accepts diacritic-free and lightly misspelled answers', () => {
@@ -112,8 +113,8 @@ describe('judge', () => {
     const germanCars = q('germany|hq_country|inv|automaker');
     // Ford is recorded as an American company → provably not German.
     expect(judge(g, germanCars, 'Ford', none)).toMatchObject({ kind: 'wrong', id: 'ford' });
-    // Wrong category entirely.
-    expect(judge(g, germanCars, 'Berlin', none)).toMatchObject({ kind: 'wrong' });
+    // The known city does not rule out a manufacturer with the same name.
+    expect(judge(g, germanCars, 'Berlin', none)).toEqual({ kind: 'unverified' });
     // Closed set: Germany's capital.
     expect(judge(g, q('germany|capital|fwd'), 'Munich', none)).toMatchObject({ kind: 'wrong', id: 'munich' });
   });
@@ -159,5 +160,24 @@ describe('judge', () => {
 
   it('treats empty input as empty', () => {
     expect(judge(g, founded, '   ', none)).toEqual({ kind: 'empty' });
+  });
+});
+
+describe('landmark bank', () => {
+  it('accepts world-famous landmarks', () => {
+    const landmark = questionsFor(g, 'architecture_landmark_buildings_and_monuments')
+      .find((x) => x.rel === 'member_of' && x.dir === 'inv' && !x.via)!;
+    for (const typed of ['great wall of china', 'CN Tower', 'Chichén Itzá', 'chichen itza', 'Machu Picchu', 'Statue of Liberty', 'the pyramids', 'Big Ben']) {
+      expect(judge(g, landmark, typed, none).kind, typed).toBe('accept');
+    }
+  });
+});
+
+describe('World Cup editions', () => {
+  it('accepts the usual ways of writing an edition', () => {
+    const won = q('france|world_cup_winner|inv');
+    for (const typed of ["2018 men's FIFA world cup", '2018 FIFA World Cup', 'World Cup 2018', '1998 World Cup', '2018 mens world cup']) {
+      expect(judge(g, won, typed, none).kind, typed).toBe('accept');
+    }
   });
 });

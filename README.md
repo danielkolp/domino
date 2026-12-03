@@ -23,9 +23,11 @@ OpenFootball, Nobel Prize Outreach and Wikidata. Answers
 outside the archive may come back **unverified**, so you can try another answer.
 
 Choose **Start run** to select Mixed topics or focus on one topic, including
-League of Legends Esports, Football (Soccer) and Pop Culture. Relaxed, Classic
-and Expert start at 90, 60 and 33 seconds respectively. Every mode increases
-the challenge as the chain grows. The daily challenge uses the Classic clock.
+League of Legends Esports, Football (Soccer) and Pop Culture. **Easy**, **Medium**
+and **Hard** change which questions you get, not the clock: Easy stays on broad
+prompts with many answers ("Name a woman."), Hard asks for specific facts from
+the start. Every mode uses the same clock and gets harder as the chain grows. The
+daily challenge uses Medium.
 
 ---
 
@@ -118,51 +120,58 @@ never rules an answer out because of them.
 
 ## Difficulty
 
-`difficultyOf()` scores a question on a 1–6 scale using five terms:
+`difficultyOf()` scores a question on a 1–6 scale by how hard it is to come up
+with *any* correct answer:
 
 - the relation's base difficulty;
 - the obscurity of its **best-known** valid answer;
-- the obscurity of the subject;
-- a discount for large answer sets;
+- the obscurity of the subject (weighted double when the subject is the category
+  itself, as in "Name a monotreme.");
+- a discount for a big **recall pool**: answers weighted by fame, so "Name a
+  woman." (hundreds of famous answers) is easier than "Name a city in Saudi
+  Arabia." (93 answers, few famous);
+- a surcharge when the question stacks two conditions ("Name an *astronomer*
+  born in *Germany*."), however famous the best answer;
 - a discount when the answer's name leaks into the question.
 
-Each tier has a target. The selector scores every askable question at the
-current node and picks among the top three by weight. The score combines:
+Each difficulty mode has its own target per tier and a band around it. The
+selector scores every askable question at the current node and picks among the
+top three by weight, but only from questions inside the band when the node has
+any. If every question about your answer is too hard for the mode (or, on Hard,
+far too easy), the game moves to a close neighbour that fits. The score combines:
 
 - distance from the tier's target (weighted more heavily in later tiers);
+- a lookahead: how close the likely next answers can get to the target;
 - a domain-shift bonus;
 - penalties for relation repeats and fatigue (`born_city` and `born_country`
-  count as one family);
-- a late-tier pull toward answers whose own questions are harder;
+  count as one family) and for "In which city was X born?" lookups;
 - seeded jitter.
 
 A two-step lookahead makes sure every viable answer can itself be asked about.
 
-| Tier | Questions | Timer | Target | Simulated mean |
-|---|---|---|---|---|
-| I Accessible | 1–3 | 60 s | 1.3 | 1.95 |
-| II Intermediate | 4–6 | 50 s | 2.3 | 2.44 |
-| III Advanced | 7–10 | 45 s | 3.1 | 2.84 |
-| IV Expert | 11–15 | 40 s | 3.9 | 3.18 |
-| V Obscure | 16–20 | 35 s | 4.6 | 3.34 |
-| VI Nightmare | 21+ | 30 s | 5.3 | 3.33 (q21–30), 3.18 (q31+) |
+| Tier | Questions | Clock | Easy target / actual | Medium target / actual | Hard target / actual |
+|---|---|---|---|---|---|
+| I Accessible | 1–3 | 60 s | 1.0 / 1.41 | 1.3 / 1.56 | 2.6 / 2.90 |
+| II Intermediate | 4–6 | 50 s | 1.0 / 1.41 | 2.2 / 2.02 | 3.1 / 3.44 |
+| III Advanced | 7–10 | 45 s | 1.2 / 1.48 | 2.9 / 2.51 | 3.5 / 3.52 |
+| IV Expert | 11–15 | 40 s | 1.5 / 1.54 | 3.4 / 2.83 | 3.9 / 3.75 |
+| V Obscure | 16–20 | 35 s | 1.8 / 1.69 | 3.8 / 2.90 | 4.2 / 3.82 |
+| VI Nightmare | 21+ | 30 s | 2.1 / 1.85 | 4.1 / 2.89 | 4.4 / 3.66 |
 
-These numbers are from `npm run graph:report` with 2,000 runs. In those runs an
-oracle player always picks a random valid answer and plays 60 deep.
+The actual values are from `npm run graph:report -- --difficulty=<relaxed|classic|expert>`
+with 2,000 runs. In those runs an oracle player picks a valid answer at random,
+weighted towards famous ones, and plays 60 deep. Add `--samples=N` to print
+example questions per tier.
 
-- Difficulty rises steadily through tier V. Tier VI holds level rather than rising.
-- 100% of runs reach 30. 2.4% of questions pivot through a neighbour.
-- Birthplace relations make up 27% of all questions.
+- Every run reaches 30 questions in every mode.
+- Neighbour pivots: Easy 17%, Medium 4%, Hard 31%. Easy and Hard hop to keep
+  the level; Medium almost always asks about your answer itself.
+- Birthplace questions: Easy 10%, Medium 25%, Hard 39%. Most of the archive's
+  hard material is birthplaces.
+- Hard tops out around 3.8. Going higher needs more hard data rather than tuning.
 
-The tier VI target is not reachable with this archive. At the nodes a run
-actually visits, the hardest question available averages only about 3.7. The
-selector already picks close to that ceiling, so going higher needs more data
-rather than more tuning.
-
-Timers live in `TIERS[].seconds`, and all tuning constants are in
-`src/config/difficulty.ts`. The table above shows Classic. Relaxed gives 50%
-more time and lowers the question target. Expert gives 55% of Classic time and
-raises the target.
+Mode ids stay `relaxed`, `classic` and `expert` for saved settings. Clock and
+tuning constants are in `src/config/difficulty.ts`.
 
 ## Daily challenge
 
@@ -190,6 +199,22 @@ shape:
   (2.5 s) falls back to the generated text.
 - **Configuration.** `PORT` (default 8787), `CORS_ORIGIN` (default
   `http://localhost:5173`), `DOMINO_LLM_MODEL` (default `claude-haiku-5-5`).
+
+## Coverage, live checking and multi-answer questions
+
+- **Bulk classes:** `npx tsx scripts/fetch-classes.ts [--fresh]` pulls the top members of ~30 Wikidata classes from QLever into `src/graph/data/classes.snapshot.json` (video games, board games, sports, venues, footballers and clubs, films and cast, characters, foods…). `data/classes.ts` merges them: curated entities win, and a class joins an existing hub with the same noun. The snapshot adds about 4 MB (≈2 MB gzipped) to the bundle.
+- **Live check (Wikidata as the answer source):** in free play, an answer the archive can't place is checked against Wikidata (`engine/live.ts`), so the game accepts any true answer, not only bundled ones. This covers every open question:
+  - **Banks** ("Name a woman.", "Name a train or railway system."): the bank's Wikidata classes. Hand-written rules in `graph/class-rules.ts` take precedence; every other bank's noun is resolved to classes by `scripts/resolve-wikidata.ts`.
+  - **Relations** ("Name a film starring Brad Pitt.", "Name an astronomer born in Germany."): each relation maps to a Wikidata property path in `graph/wikidata-map.ts`. The answer must also be the right type, and for person categories the right occupation.
+  - **Characters** count for the work, the work it's based on, its series and its franchise.
+  - The typed name must match an item's label or alias exactly. If several matching items pass, the archive's own or best-known one is credited.
+  - The clock pauses for up to 4 s of lookups per answer. The daily never looks answers up, so everyone plays the same archive. `VITE_LIVE_LOOKUP=off` disables it.
+- **Wikidata links:** `npx tsx scripts/resolve-wikidata.ts` gives every archive entity a Wikidata id (GeoNames cities by GeoNames id, countries by ISO code, the rest by exact label within their type), resolves each bank's noun to classes and each person category to an occupation, and writes `src/graph/data/qids.snapshot.json`. Rerun it after adding data.
+- **Name variants:** boilerplate words (Inc., F.C., Ltd…) are optional, a word-for-word beginning of a name counts when only one answer starts that way ("cross country" → "Cross-country skiing"), and dotted abbreviations fold ("F.C." = "FC").
+- **Variety:** free runs remember the last ~600 question ids (`Saved.seen`) and steer away from them; the selector penalises answers that sit next to already-visited topics and questions nobody could brainstorm.
+- **Several answers:** the run setup has an "Answers" option. With "several", about 45% of suitable questions ask for 2–5 different answers ("Name 3 footballers who played for Arsenal"), with 45% more time per extra answer. The last answer becomes the next subject; the chain tile shows "+N".
+- **Crazy (crowd answers):** the "Answers" option "Crazy" makes every question ask for a crowd ("Name 20 women.", "Name 50 common male first names."). The count grows with the chain: Easy 5 → 20, Medium 10 → 50, Hard 20 → 50. The clock is 20 s plus 6 s per answer. Only questions with a big enough pool qualify (in the archive, or a Wikidata-checkable bank with at least half as many bundled answers), and the selector prefers banks with enough well-known answers. Crazy runs keep their own personal best.
+- **First names:** "common male first name" and "common female first name" banks hold common names (with short forms). The live check accepts any other given name Wikidata records for that sex.
 
 ## Prototype vs production
 

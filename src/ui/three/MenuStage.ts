@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { brassPin, cascadeAngles, disposeObject, faceTexture, makeRenderer, shadowGround, tileGeometry, TILE, topple } from './core';
+import { brassPin, cascadeAngles, disposeObject, faceTexture, makeRenderer, softFloor, tileGeometry, TILE, topple } from './core';
 
 // Blanks and low numbers up front, like a set fresh out of the box.
 const FACES: Array<[number, number]> = [
@@ -34,6 +34,7 @@ export class MenuStage {
   private cycle: number;
   private fall: { first: number; rest: number[] };
   private bounds: THREE.Vector3[];
+  private floor: ReturnType<typeof softFloor>;
 
   static create(host: HTMLElement, reduced: boolean) {
     const r = makeRenderer();
@@ -62,9 +63,12 @@ export class MenuStage {
     key.shadow.camera.updateProjectionMatrix();
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const fill = new THREE.HemisphereLight('#ffffff', '#2a2925', 2.1);
-    const ground = shadowGround(0.38);
-    ground.position.x = 6;
-    this.scene.add(key, key.target, fill, ground);
+    // A floor that melts into the page: slightly lighter than the charcoal, fading out all round.
+    this.floor = softFloor(this.n * SPACING + 3.8, 4.6);
+    this.floor.tone('#0b0b0a', '#ece6d8', 0.1);
+    this.floor.shadowMat.opacity = 0.6;
+    this.floor.group.position.set(((this.n - 1) * SPACING + TILE.d + TILE.h) / 2 - 0.2, 0, 0);
+    this.scene.add(key, key.target, fill, this.floor.group);
 
     // Tiles stand thin side along the row (x); the pip face looks back at the viewer (-x).
     const geo = tileGeometry(TILE.d, TILE.h, TILE.w);
@@ -90,7 +94,8 @@ export class MenuStage {
     // Everything the run can occupy, standing or fallen: the frame is fitted to it.
     const x1 = (this.n - 1) * SPACING + TILE.d + TILE.h;
     this.bounds = [];
-    for (const x of [-0.1, x1]) for (const y of [0, TILE.h + 0.05]) for (const z of [-TILE.w / 2, TILE.w / 2]) this.bounds.push(new THREE.Vector3(x, y, z));
+    // Include the whole floor pool, so its fade finishes inside the canvas rather than at its edge.
+    for (const x of [-0.9, x1 + 0.9]) for (const y of [0, TILE.h + 0.05]) for (const z of [-2.1, 2.1]) this.bounds.push(new THREE.Vector3(x, y, z));
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -103,6 +108,7 @@ export class MenuStage {
     this.raf = 0;
     this.ro.disconnect();
     disposeObject(this.scene);
+    this.floor.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -131,7 +137,7 @@ export class MenuStage {
       minY = Math.min(minY, v.y);
       maxY = Math.max(maxY, v.y);
     }
-    const pad = 0.04;
+    const pad = 0.02;
     let bw = (maxX - minX) * (1 + pad * 2);
     let bh = (maxY - minY) * (1 + pad * 2);
     const aspect = w / h;

@@ -1,10 +1,13 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../../audio/sound';
-import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
+import { CROWD, DIFFICULTIES, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import type { Run } from '../../engine/game';
+import { LIVE_BUDGET_MS } from '../../engine/live';
+import type { Verdict } from '../../engine/matcher';
+import { key } from '../../engine/normalize';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import type { StageEvents } from '../three/ChainStage';
@@ -48,8 +51,18 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const qid = active ? `${active.n}:${active.picked.question.id}` : 'none';
 
   // A fresh deadline for every question; the clock starts the moment it renders.
-  const duration = tier.seconds * 1000;
+  // Several answers get proportionally more time: the base clock plus 45% per extra answer.
+  const need = active?.need ?? 1;
+  const got = active?.got ?? [];
+  const duration = run.answers === 'crowd'
+    ? (CROWD.baseSeconds + CROWD.secondsPerAnswer * need) * 1000
+    : tier.seconds * 1000 * (1 + 0.45 * (need - 1));
   const deadline = useMemo(() => performance.now() + duration, [qid, duration]);
+  const [grace, setGrace] = useState({ id: '', ms: 0 });
+  const [checking, setChecking] = useState(false);
+  const lookup = useRef<AbortController | null>(null);
+  const attempts = useRef({ id: '', keys: new Set<string>() });
+  const dl = deadline + (grace.id === qid ? grace.ms : 0);
 
   // Environment follows the tier.
   useEffect(() => {
@@ -57,6 +70,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     if (!breaking.current) sound.setTension(tension);
   }, [tier.index, tension]);
   useEffect(() => () => {
+    lookup.current?.abort();
     sound.stopTension();
     window.clearTimeout(finishTimer.current);
   }, []);
@@ -85,11 +99,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   );
 
   const onExpire = useCallback(() => {
-    if (collapsing || !run.active) return;
+    if (collapsing || !run.active || lookup.current) return;
     breakChain(source.timeout(run, value));
   }, [collapsing, run, value, source, breakChain]);
 
-  const left = useCountdown({ deadline, running: !!active && !collapsing, onExpire });
+  const left = useCountdown({ deadline: dl, running: !!active && !collapsing && !checking, onExpire });
 
   const reject = (msg: string) => {
     sound.reject();
@@ -97,24 +111,24 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     input.current?.select();
   };
 
-  const submitAnswer = () => {
-    if (!active || breaking.current || ended.current) return;
-    const now = performance.now();
-    if (now >= deadline) {
-      onExpire();
-      return;
-    }
-    sound.unlock();
-    if (!value.trim()) {
-      reject('Type an answer first.');
-      return;
-    }
-    sound.click();
-    const ms = now - (deadline - duration);
-    const { run: next, verdict } = source.submit(run, value, ms);
+  const qidRef = useRef(qid);
+  qidRef.current = qid;
+
+  /** Apply a verdict from the engine to the screen. */
+  const apply = (next: Run, verdict: Verdict, from: NonNullable<typeof active>) => {
     switch (verdict.kind) {
       case 'accept':
-        sound.place(active.tier.index);
+        if (next.chain.length === run.chain.length && !next.over) {
+          // One of several answers: the same question stays open.
+          sound.click();
+          sound.milestone();
+          setRun(next);
+          setValue('');
+          const corrected = verdict.how === 'fuzzy' ? source.entity(verdict.id)?.name : undefined;
+          setFeedback(corrected ? { msg: `Did you mean ${corrected}? Counted.`, key: Date.now() } : null);
+          break;
+        }
+        sound.place(from.tier.index);
         if (next.chain.length % 5 === 0) sound.milestone();
         setRun(next);
         setValue('');
@@ -131,10 +145,63 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       case 'unverified':
         reject('Couldn’t verify that answer. Try another.');
         break;
+      case 'ambiguous':
+        reject('That name fits more than one answer. Be more specific.');
+        break;
       case 'empty':
         reject('Type an answer first.');
         break;
     }
+  };
+
+  const submitAnswer = () => {
+    if (!active || breaking.current || ended.current || lookup.current) return;
+    const now = performance.now();
+    if (now >= dl) {
+      onExpire();
+      return;
+    }
+    sound.unlock();
+    if (!value.trim()) {
+      reject('Type an answer first.');
+      return;
+    }
+    sound.click();
+    const ms = now - (dl - duration);
+    const { run: next, verdict } = source.submit(run, value, ms);
+    // Each answer of a crowd question may need its own lookup.
+    const budget = LIVE_BUDGET_MS * need - (grace.id === qid ? grace.ms : 0);
+    if (attempts.current.id !== qid) attempts.current = { id: qid, keys: new Set() };
+    const guess = key(value);
+    if (verdict.kind !== 'unverified' || budget < 1 || attempts.current.keys.has(guess) || !source.verify || !source.canVerify?.(run)) {
+      apply(next, verdict, active);
+      return;
+    }
+    const controller = new AbortController();
+    lookup.current = controller;
+    attempts.current.keys.add(guess);
+    setChecking(true);
+    setFeedback(null);
+    const asked = qidRef.current;
+    const typed = value;
+    const t0 = performance.now();
+    source
+      .verify(run, typed, controller.signal, budget)
+      .catch(() => null)
+      .then((verified) => {
+        if (lookup.current !== controller || controller.signal.aborted) return;
+        lookup.current = null;
+        setChecking(false);
+        if (qidRef.current !== asked || breaking.current || ended.current) return;
+        const elapsed = Math.min(budget, performance.now() - t0);
+        setGrace((g) => ({ id: asked, ms: (g.id === asked ? g.ms : 0) + elapsed }));
+        if (!verified) {
+          apply(next, verdict, active);
+          return;
+        }
+        const hit = source.submit(run, typed, ms, verified);
+        apply(hit.run, hit.verdict, active);
+      });
   };
 
   // Keyboard: Enter submits (or skips the collapse), Esc abandons the run.
@@ -160,7 +227,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
 
   const items = useMemo<ChainItem[]>(() => run.chain.map((l) => ({
     n: l.n,
-    label: source.entity(l.answer)?.name ?? l.typed,
+    label: (source.entity(l.answer)?.name ?? l.typed) + (l.answers && l.answers.length > 1 ? ` +${l.answers.length - 1}` : ''),
     tier: l.tier,
   })), [run.chain, source]);
   const prev = run.chain[run.chain.length - 1];
@@ -170,8 +237,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const q = active?.picked.question;
   const urgent = left < 3000 && !!active && !collapsing;
   const label = run.mode === 'daily' && run.dateKey ? `DAILY #${pad3(dailyNumber(run.dateKey))}`
-    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}`;
-  const qLen = q ? plain(q.text).length : 0;
+    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.answers === 'crowd' ? ' · Crazy' : ''}`;
+  const shown = active?.text ?? q?.text ?? '';
+  const qLen = q ? plain(shown).length : 0;
   const qSize = compact
     ? qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
@@ -187,7 +255,6 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       {tier.index >= 5 && <div className="scanlines" aria-hidden />}
 
       {/* Tier columns: six thin rules, the current one lit. */}
-      {!compact && <TierColumns current={tier.index} />}
 
       {/* Impact flash on every accepted answer. */}
       <AnimatePresence>
@@ -211,25 +278,25 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
             domino
           </span>
-          <span className="micro" style={{ color: 'var(--muted)' }}>
+          <span className="micro hidden whitespace-nowrap min-[520px]:inline" style={{ color: 'var(--muted)' }}>
             {label}
           </span>
         </div>
-        <div className="micro flex items-baseline gap-4 md:gap-6" style={{ color: 'var(--muted)' }}>
+        <div className="micro flex items-baseline gap-3 whitespace-nowrap md:gap-6" style={{ color: 'var(--muted)' }}>
           <span>
             PB/<span style={{ color: 'var(--ink)' }}>{pad3(best)}</span>
           </span>
           <button
             type="button"
-            className="micro"
+            className="micro -my-3 px-2 py-3"
             onClick={onToggleSound}
             aria-pressed={!muted}
             style={{ color: 'var(--muted)' }}
           >
             SOUND {muted ? 'OFF' : 'ON'}
           </button>
-          <button type="button" className="micro" onClick={onQuit} style={{ color: 'var(--muted)' }}>
-            ESC QUIT
+          <button type="button" className="micro -my-3 px-2 py-3" onClick={onQuit} style={{ color: 'var(--muted)' }}>
+            <span className="hidden md:inline">ESC </span>QUIT
           </button>
         </div>
       </header>
@@ -268,7 +335,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           </div>
           <div className="mt-3 md:mt-6">
             <div className="micro" style={{ color: 'var(--muted)' }}>
-              TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {tier.seconds}S
+              TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {Math.round(duration / 1000)}S
             </div>
             <div className="mt-1" aria-hidden>
               <TimerDigits left={active ? Math.min(left, duration) : 0} size={compact ? 34 : 44 + tension * 26} />
@@ -318,11 +385,19 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                     textWrap: 'balance' as never,
                   }}
                 >
-                  <RichText text={q.text} />
+                  <RichText text={shown} />
                 </motion.h1>
               )}
             </AnimatePresence>
           </div>
+
+          {need > 1 && (
+            <p className="micro mt-3" role="status" style={{ color: 'var(--muted)' }}>
+              <span style={{ color: 'var(--accent)' }}>{got.length}/{need}</span>
+              {got.length > 0 && <> · {got.length > 8 && '… · '}{got.slice(-8).map((id) => source.entity(id)?.name ?? id).join(' · ')}</>}
+              {got.length === 0 && <> · different answers each time</>}
+            </p>
+          )}
 
           <form
             className="mt-6 md:mt-10"
@@ -370,7 +445,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
               {compact && !collapsing && (
-                <button type="submit" className="micro px-3 py-2" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                <button type="submit" className="micro min-h-11 whitespace-nowrap px-5" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
                   Submit ↵
                 </button>
               )}
@@ -384,23 +459,6 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           <Chain items={items} best={best} collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </footer>
       )}
-    </div>
-  );
-}
-
-function TierColumns({ current }: { current: number }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-0 grid grid-cols-6 px-8" aria-hidden>
-      {TIERS.map((t, i) => (
-        <div key={t.roman} className="relative" style={{ borderLeft: '1px solid var(--rule)' }}>
-          <div className="micro absolute left-2" style={{ bottom: 'calc(var(--stage-h) + 14px)', color: i === current ? 'var(--ink)' : 'var(--muted)', opacity: i === current ? 1 : 0.55 }}>
-            {String(i + 1).padStart(3, '0')}
-            <br />
-            TIER/<span style={{ color: i === current ? 'var(--accent)' : undefined }}>{t.label}</span>
-            <div className="mt-1" style={{ width: 10, height: 2, background: i <= current ? 'var(--accent)' : 'var(--rule)' }} />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

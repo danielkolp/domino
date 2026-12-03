@@ -46,7 +46,7 @@ export function App() {
   const startFree = useCallback((settings: RunSettings) => {
     sound.unlock();
     sound.click();
-    const run = source.start({ mode: 'free', seed: randomSeed(), startAt: devStartAt(), ...settings });
+    const run = source.start({ mode: 'free', seed: randomSeed(), startAt: devStartAt(), avoid: load().seen, ...settings });
     setHowTo(false);
     setScreen({ name: 'game', run, key: Date.now() });
   }, [source]);
@@ -76,6 +76,8 @@ export function App() {
         runs: s.runs + 1,
         answers: s.answers + n,
         totalMs: s.totalMs + averageMs(run) * n,
+        // Remember what was asked so the next free runs ask something new.
+        seen: run.mode === 'free' ? [...new Set([...(s.seen ?? []), ...run.usedQuestions])].slice(-600) : s.seen,
       };
       if (run.mode === 'daily' && run.dateKey && !s.daily[run.dateKey]) {
         out.daily = { ...s.daily, [run.dateKey]: { chain: n, share: scorecard(run), finishedAt: Date.now(), run } };

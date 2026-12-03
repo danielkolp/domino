@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DIFFICULTIES, runTier, type Difficulty } from '../../config/difficulty';
+import { DIFFICULTIES, type Difficulty } from '../../config/difficulty';
 import { isTopic, topicLabel } from '../../config/topics';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
@@ -71,18 +71,31 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                   value={id}
                   checked={id === difficulty}
                   aria-labelledby={`difficulty-${id}`}
-                  aria-describedby={`clock-${id}`}
+                  aria-describedby={`blurb-${id}`}
                   onChange={() => onSettings({ ...settings, difficulty: id })}
                 />
                 <span>
                   <Pips count={index + 1} size={20} />
                   <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
-                  <small id={`clock-${id}`}>{runTier(1, id).seconds}s to start</small>
+                  <small id={`blurb-${id}`}>{DIFFICULTIES[id].blurb}</small>
                 </span>
               </label>
             ))}
           </div>
         </fieldset>
+        <label className="setup-label" htmlFor="run-answers">Answers</label>
+        <select
+          id="run-answers"
+          value={settings.answers ?? 'one'}
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            onSettings({ ...settings, answers: value === 'several' || value === 'crowd' ? value : 'one' });
+          }}
+        >
+          <option value="one">One per question</option>
+          <option value="several">Several now and then (Name 3 …)</option>
+          <option value="crowd">Crazy: name a crowd every time (Name 20 women)</option>
+        </select>
         <button type="submit" className="setup-start">Start run <span aria-hidden>↵</span></button>
       </form>
     </dialog>

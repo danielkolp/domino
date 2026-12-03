@@ -5,3 +5,4 @@ dist
 *.tsbuildinfo
 .claude/
 *.log
+scripts/.cache/

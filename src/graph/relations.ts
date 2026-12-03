@@ -19,7 +19,13 @@ export function cap(s: string): string {
 
 /** Final punctuation clean-up: "Washington, D.C.." → "Washington, D.C.", "D.C.?" stays. */
 export function tidy(s: string): string {
-  return s.replace(/\.\.$/, '.').replace(/\.\*\.$/, '.*').replace(/\s+/g, ' ').trim();
+  return s
+    .replace(/\.\.$/, '.')
+    .replace(/\.\*\.$/, '.*')
+    .replace(/([?!])\.$/, '$1')
+    .replace(/([?!])\*\.$/, '$1*')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 const A_EXCEPTIONS = /^(eu|ur|uni|use|one|uk)/i;
@@ -649,14 +655,14 @@ export const RELATIONS: RelationDef[] = [
   R({
     id: 'archive_fact',
     label: 'CONNECTION',
-    subj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album'],
-    obj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
+    subj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'org', 'planet', 'animal', 'film', 'band', 'album'],
+    obj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'org', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
     explain: (s, o) => `${cap(nm(s))} connects to ${nm(o)}.`,
   }),
   R({
     id: 'member_of',
     label: 'MEMBER',
-    subj: ['element', 'planet', 'animal', 'deity', 'country', 'person', 'composition', 'building', 'theorem', 'concept', 'film', 'band'],
+    subj: ['element', 'planet', 'animal', 'deity', 'country', 'person', 'composition', 'building', 'sculpture', 'theorem', 'concept', 'film', 'band', 'org'],
     obj: ['hub'],
     inv: { text: (o) => `Name ${a(o.noun ?? 'member of ' + nm(o))}.`, base: 0.4 },
     invClosed: (o) => !!o.complete,
@@ -821,6 +827,26 @@ export const RELATIONS: RelationDef[] = [
     fwd: { text: (s) => `Name an actor who starred in ${nm(s)}.`, base: 1.8 },
     inv: { text: (o) => `Name a film starring ${nm(o)}.`, base: 1.4 },
     explain: (s, o) => `${cap(nm(o))} starred in ${nm(s)}.`,
+  }),
+  R({
+    id: 'played_for',
+    label: 'PLAYED FOR',
+    subj: ['person'],
+    obj: ['org'],
+    domain: 'soccer',
+    fwd: { text: (s) => `Which club did ${nm(s)} play for?`, base: 2.2 },
+    inv: { text: (o) => `Name a footballer who played for ${nm(o)}.`, base: 1.4 },
+    explain: (s, o) => `${cap(nm(s))} played for ${nm(o)}.`,
+  }),
+  R({
+    id: 'appears_in',
+    label: 'APPEARS IN',
+    subj: ['concept'],
+    obj: ['concept'],
+    domain: 'pop',
+    fwd: { text: (s) => `Which series or franchise features ${nm(s)}?`, base: 2.0 },
+    inv: { text: (o) => `Name a fictional character from ${nm(o)}.`, base: 1.6 },
+    explain: (s, o) => `${cap(nm(s))} appears in ${nm(o)}.`,
   }),
   R({
     id: 'adapted_from',

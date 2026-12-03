@@ -1,4 +1,5 @@
 import { buildGraph, type Graph } from './build';
+import { answerBanks } from './data/answer-banks';
 import art from './data/art';
 import architecture from './data/architecture';
 import coverage from './data/coverage';
@@ -14,7 +15,9 @@ import math from './data/math';
 import music from './data/music';
 import myth from './data/myth';
 import nature from './data/nature';
+import { classesModule } from './data/classes';
 import { openDataModule } from './data/open-data';
+import { applyWikidataIds } from './data/qids';
 import philosophy from './data/philosophy';
 import pop from './data/pop';
 import science from './data/science';
@@ -46,11 +49,15 @@ export const CURATED: DataModule[] = [
   ...topicPacks.map((pack) => pack.data),
   coverage,
 ];
+CURATED.push(answerBanks(CURATED));
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
 export function allModules(): DataModule[] {
   const existing = [...CURATED, wikidataModule(CURATED)];
-  return [...existing, openDataModule(existing)];
+  const withOpen = [...existing, openDataModule(existing)];
+  const all = [...withOpen, classesModule(withOpen)];
+  applyWikidataIds(all);
+  return all;
 }
 
 let cached: Graph | null = null;

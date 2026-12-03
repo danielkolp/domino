@@ -115,7 +115,7 @@ function Chain3D({ items, best, compact, collapsed, tier = 0, events, onFail }: 
       {items.length === 0 && !collapsed && (
         <span
           className="micro pointer-events-none absolute"
-          style={{ color: 'var(--muted)', left: compact ? '30%' : '12%', top: '42%', maxWidth: 320 }}
+          style={{ color: 'var(--muted)', left: compact ? '4%' : '12%', top: compact ? '30%' : '42%', maxWidth: compact ? '40%' : 320 }}
         >
           Your first correct answer goes here.
         </span>

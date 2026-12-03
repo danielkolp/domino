@@ -6,7 +6,7 @@
  * answers correctly (picking a random valid answer), and reports how deep
  * the archive can carry a chain before it runs out of connections.
  */
-import { TIERS, tierFor } from '../src/config/difficulty';
+import { DIFFICULTY, isDifficulty, runTier, TIERS, tierFor } from '../src/config/difficulty';
 import { buildGraph } from '../src/graph/build';
 import { allModules, CURATED, STARTERS } from '../src/graph/index';
 import { checkGraph, checkModules } from '../src/graph/validate';
@@ -40,6 +40,11 @@ if (process.argv.includes('--verbose')) for (const w of warns.slice(0, 60)) cons
 
 // ---- simulation ----
 const N = Number(process.argv.find((a) => a.startsWith('--runs='))?.slice(7) ?? 2000);
+const modeArg = process.argv.find((a) => a.startsWith('--difficulty='))?.slice(13) ?? 'classic';
+if (!isDifficulty(modeArg)) throw new Error(`Unknown difficulty: ${modeArg}`);
+const difficulty = modeArg;
+const samples = Number(process.argv.find((a) => a.startsWith('--samples='))?.slice(10) ?? 0);
+const sampleByTier: string[][] = TIERS.map(() => []);
 const depths: number[] = [];
 const tierHits = new Array(TIERS.length).fill(0);
 const diffByTier: number[][] = TIERS.map(() => []);
@@ -51,18 +56,22 @@ const viByDepth = { near: [] as number[], far: [] as number[] };
 const t0 = performance.now();
 for (let i = 0; i < N; i++) {
   const rng = mulberry32(i * 7919 + 13);
-  let run: Run = startRun(g, { mode: 'free', seed: `SIM-${i}`, starters: STARTERS });
+  let run: Run = startRun(g, { mode: 'free', seed: `SIM-${i}`, starters: STARTERS, difficulty });
   let switches = 0;
   let last: Domain | undefined;
   while (run.active && run.chain.length < 60) {
     const a = run.active;
     diffByTier[a.tier.index].push(a.picked.difficulty);
+    if (sampleByTier[a.tier.index].length < samples && (i * 31 + a.n) % 17 === 0) sampleByTier[a.tier.index].push(`${a.picked.difficulty.toFixed(1)}  ${(a.text ?? a.picked.question.text).replace(/\*/g, '')}`);
     rels.set(a.picked.question.rel, (rels.get(a.picked.question.rel) ?? 0) + 1);
     if (a.via) pivots++;
     questions++;
     if (a.tier.index === TIERS.length - 1) (a.n <= 30 ? viByDepth.near : viByDepth.far).push(a.picked.difficulty);
+    // Players type answers they know: pick in proportion to fame, not uniformly.
     const pool = a.picked.viable;
-    const ans = pool[Math.floor(rng() * pool.length)];
+    const weights = pool.map((id) => DIFFICULTY.fameWeight[g.entities.get(id)!.fame] || DIFFICULTY.fameWeight[1]);
+    let r = rng() * weights.reduce((x, y) => x + y, 0);
+    const ans = pool.find((_, j) => (r -= weights[j]) <= 0) ?? pool[pool.length - 1];
     const name = g.entities.get(ans)!.name;
     const res = submit(g, run, name, 3000);
     if (res.verdict.kind !== 'accept') {
@@ -91,7 +100,8 @@ console.log(`  mean difficulty by tier:`);
 TIERS.forEach((t, i) => {
   const xs = diffByTier[i];
   const m = xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-  console.log(`    ${t.roman.padEnd(3)} ${t.label.padEnd(13)} target ${t.target.toFixed(1)}  actual ${m.toFixed(2)}  (n=${xs.length})`);
+  console.log(`    ${t.roman.padEnd(3)} ${t.label.padEnd(13)} target ${runTier(t.from, difficulty).target.toFixed(1)}  actual ${m.toFixed(2)}  (n=${xs.length})`);
+  for (const line of sampleByTier[i]) console.log(`        ${line}`);
 });
 const mean = (xs: number[]) => (xs.reduce((a, b) => a + b, 0) / (xs.length || 1)).toFixed(2);
 console.log(`    (VI by depth: q${TIERS[TIERS.length - 1].from}–30 ${mean(viByDepth.near)} · q31+ ${mean(viByDepth.far)} — the archive thins out as a run uses it up)`);

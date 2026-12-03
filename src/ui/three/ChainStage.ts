@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STAGES } from '../theme';
-import { brassPin, disposeObject, faceTexture, leanAngles, makeRenderer, shadowGround, tileGeometry, TILE } from './core';
+import { brassPin, contactBlob, disposeObject, faceTexture, leanAngles, makeRenderer, softFloor, tileGeometry, TILE } from './core';
 
 export interface StageItem {
   n: number;
@@ -20,6 +20,8 @@ interface Tile {
   tier: number;
   index: number;
   pivot: THREE.Group;
+  /** Soft contact shadow under the tile. */
+  ao: THREE.Mesh;
   born: number;
   landed: boolean;
 }
@@ -56,7 +58,10 @@ export class ChainStage {
   private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private sun = new THREE.DirectionalLight('#fff4dd', 2.4);
   private fill = new THREE.HemisphereLight('#f3f7ff', '#807461', 1.2);
-  private ground = shadowGround(0.22);
+  /** Soft, shadowless light from the viewer's side so the tile faces stay readable. */
+  private faceLight = new THREE.DirectionalLight('#fff4e2', 1.1);
+  private floor = softFloor(60, 9);
+  private aoStrength = 0.5;
   private ghost: THREE.LineSegments;
   private ghostMat: THREE.LineDashedMaterial;
   private tiles: Tile[] = [];
@@ -91,13 +96,17 @@ export class ChainStage {
     this.renderer = renderer;
     host.appendChild(renderer.domElement);
 
+    // Variance shadow maps blur: a long soft shadow instead of a hard-edged cut-out.
+    renderer.shadowMap.type = THREE.VSMShadowMap;
+    this.sun.shadow.radius = 7;
+    this.sun.shadow.blurSamples = 16;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
     Object.assign(this.sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.5, far: 40 });
     this.sun.shadow.camera.updateProjectionMatrix();
-    this.scene.add(this.sun, this.sun.target, this.fill, this.ground);
+    this.scene.add(this.sun, this.sun.target, this.fill, this.faceLight, this.faceLight.target, this.floor.group);
 
     // The empty slot where the next answer will stand.
     const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(TILE.d, TILE.h, TILE.w));
@@ -138,8 +147,9 @@ export class ChainStage {
     // The chain only grows within a run; rebuild if it ever doesn't.
     if (items.length < this.tiles.length || this.tiles.some((t, i) => items[i]?.n !== t.n)) {
       for (const t of this.tiles) {
-        this.scene.remove(t.pivot);
+        this.scene.remove(t.pivot, t.ao);
         disposeObject(t.pivot);
+        disposeAo(t.ao);
       }
       this.tiles = [];
       this.fall = null;
@@ -201,11 +211,13 @@ export class ChainStage {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.ro.disconnect();
-    for (const t of this.tiles) disposeObject(t.pivot);
+    for (const t of this.tiles) {
+      disposeObject(t.pivot);
+      disposeAo(t.ao);
+    }
     this.ghost.geometry.dispose();
     this.ghostMat.dispose();
-    (this.ground.material as THREE.Material).dispose();
-    this.ground.geometry.dispose();
+    this.floor.dispose();
     this.sun.shadow.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -248,7 +260,9 @@ export class ChainStage {
     pivot.add(mesh);
     pivot.position.set(index * SPACING + TILE.d, 0, 0);
     this.scene.add(pivot);
-    return { n: it.n, tier: it.tier, index, pivot, born, landed: born < 0 };
+    const ao = contactBlob();
+    this.scene.add(ao);
+    return { n: it.n, tier: it.tier, index, pivot, ao, born, landed: born < 0 };
   }
 
   /** Redraw labels once the display face has loaded (canvas text falls back otherwise). */
@@ -269,6 +283,8 @@ export class ChainStage {
           this.scene.remove(t.pivot);
           disposeObject(t.pivot);
           t.pivot = fresh.pivot;
+          this.scene.remove(fresh.ao);
+          disposeAo(fresh.ao);
         }
         this.dirty = true;
       })
@@ -277,9 +293,12 @@ export class ChainStage {
 
   private applyStage() {
     const s = STAGES[Math.max(0, Math.min(STAGES.length - 1, this.tier))];
-    (this.ground.material as THREE.ShadowMaterial).opacity = s.dark ? 0.5 : 0.2;
+    this.floor.shadowMat.opacity = s.dark ? 0.7 : 0.5;
+    this.aoStrength = s.dark ? 0.85 : 0.8;
+    this.faceLight.intensity = s.dark ? 0.9 : 1.1;
+    this.floor.tone(s.bg, s.ink, s.dark ? 0.1 : 0.15);
     this.fill.intensity = s.dark ? 0.9 : 1.25;
-    this.sun.intensity = s.dark ? 2.8 : 2.2;
+    this.sun.intensity = s.dark ? 2.6 : 2.4;
     if (!this.broken) {
       this.ghostMat.color.set(s.dark ? s.accent : s.ink);
       this.ghostMat.opacity = s.dark ? 0.5 : 0.32;
@@ -395,6 +414,12 @@ export class ChainStage {
         tile.pivot.rotation.z = rz;
         busy = true;
       }
+      // Contact shadow: strongest when standing, spreading and fading as the tile tips or is lifted.
+      const lean = this.lean[i] ?? 0;
+      const k = 1 - Math.min(1, lean / 1.15);
+      (tile.ao.material as THREE.MeshBasicMaterial).opacity = (this.aoStrength * k) / (1 + Math.max(0, y) * 3);
+      tile.ao.scale.set(1.45 + lean * 1.8, 2.1, 1);
+      tile.ao.position.set(tile.pivot.position.x - TILE.d / 2 + lean * 0.55, 0.004, 0);
     }
 
     // Camera: hold on the newest tile from the front three-quarter; the run recedes behind it.
@@ -408,19 +433,27 @@ export class ChainStage {
     } else this.nudge = 0;
 
     const fov = (this.camera.fov * Math.PI) / 180;
-    const viewH = this.compact ? 3.7 : 3.3;
+    const viewH = this.compact ? 3.9 : 3.9;
     const dist = viewH / (2 * Math.tan(fov / 2));
     const cx = this.camX;
     const j = this.nudge ? (Math.random() - 0.5) * this.nudge : 0;
     // Look slightly behind the newest tile so it sits right of centre with the run on the left.
     const lookX = cx - (this.compact ? 0.7 : 1.4);
-    this.camera.position.set(lookX + DIR.x * dist, 0.9 + DIR.y * dist + j, DIR.z * dist);
-    this.camera.lookAt(lookX, 0.9 + j * 0.5, 0);
-    this.sun.position.set(cx + 4, 8, 6);
-    this.sun.target.position.set(cx - 1.5, 0, 0);
+    this.camera.position.set(lookX + DIR.x * dist, 0.7 + DIR.y * dist + j, DIR.z * dist);
+    this.camera.lookAt(lookX, 0.7 + j * 0.5, 0);
+    this.floor.group.position.set(cx - 1, 0, 1.7);
+    this.sun.position.set(cx - 5, 6.5, 5.5);
+    this.sun.target.position.set(cx + 0.5, 0, 0);
+    this.faceLight.position.set(cx + 7, 3.5, 6);
+    this.faceLight.target.position.set(cx - 1, 1, 0);
 
     if (busy) this.renderer.render(this.scene, this.camera);
   };
 }
 
-const DIR = new THREE.Vector3(1.25, 0.36, 1).normalize();
+function disposeAo(m: THREE.Mesh) {
+  m.geometry.dispose();
+  (m.material as THREE.Material).dispose();
+}
+
+const DIR = new THREE.Vector3(1.15, 0.52, 1).normalize();

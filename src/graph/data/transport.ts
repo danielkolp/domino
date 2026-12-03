@@ -31,12 +31,20 @@ export default topicPack('transport', [
     [['Bow', 5], 'Stern', 'What is the opposite end of a vessel from the bow called?', 'The bow is forward and the stern is aft.', 'What is the opposite end of a vessel from its stern called?'],
     [['Schooner', 4], ['Fore-and-aft sails', 3, 'Fore and aft rig'], 'What sail orientation characterizes a schooner’s main rig?', 'A schooner is predominantly rigged with its sails along the vessel rather than across it.'],
   ]],
-  ['Road vehicles', 'road vehicle or type of road vehicle', [
-    [['Ford Model T', 5, 'Model T|Tin Lizzie'], '@ford', 'Which company built the Model T?', 'Ford produced the Model T from 1908 to 1927.'],
-    [['Volkswagen Beetle', 5, 'VW Beetle|Volkswagen Type 1'], ['Air cooling', 4, 'Air cooled'], 'What type of engine cooling did the classic Volkswagen Beetle use instead of a liquid radiator?', 'The original Beetle used an air-cooled engine.'],
-    [['Toyota Prius', 5, 'Prius'], ['Hybrid', 5, 'Hybrid electric|Hybrid car'], 'What type of powertrain combines a gasoline engine and electric motor in a Toyota Prius?', 'The Prius is a hybrid that uses both an engine and electric drive.'],
+  ['Road vehicle types', 'type of road vehicle', [
     [['Trolleybus', 4, 'Trackless trolley'], ['Overhead wires', 4, 'Overhead lines|Trolley wires'], 'What suspended system supplies electricity to a traditional trolleybus?', 'Collectors on the bus draw power from overhead wires.'],
     [['Tandem bicycle', 4, 'Tandem'], ['Two riders', 4, 'Two|2'], 'How many riders is a standard tandem bicycle built for?', 'A standard tandem has places for two riders, one behind the other.'],
     [['Penny-farthing', 4, 'Penny farthing|High wheel bicycle'], ['Front wheel', 5], 'Which wheel on a penny-farthing is the much larger one?', 'The rider directly pedals the large front wheel.'],
+    [['Bus', 5, 'Coach|Omnibus'], ['Passenger', 4, 'Passengers'], 'Who does a bus carry?', 'A bus is a road vehicle built to carry many passengers.'],
+    [['Motorcycle', 5, 'Motorbike|Motor bike'], ['Two wheels', 5, 'Two|2'], 'How many wheels does a standard motorcycle have?', 'A motorcycle has two wheels.'],
+    [['Truck', 5, 'Lorry'], ['Cargo', 4, 'Freight|Goods'], 'What does a truck mainly carry?', 'A truck is a road vehicle built to carry cargo.'],
+    [['Bicycle', 5, 'Bike|Cycle'], ['Pedals', 5, 'Pedal'], 'What do you push with your feet to drive a bicycle?', 'A bicycle is propelled by pedals.'],
+    [['Tram', 4, 'Streetcar|Trolley'], ['Rails', 4, 'Rail|Tracks'], 'What do trams run on in city streets?', 'A tram runs on rails set into the street.'],
+    [['Scooter', 4, 'Kick scooter'], ['Footboard', 3, 'Deck'], 'What does the rider of a kick scooter stand on?', 'A kick scooter has a footboard between its wheels.'],
+  ]],
+  ['Famous cars', 'car model', [
+    [['Ford Model T', 5, 'Model T|Tin Lizzie'], '@ford', 'Which company built the Model T?', 'Ford produced the Model T from 1908 to 1927.'],
+    [['Volkswagen Beetle', 5, 'VW Beetle|Volkswagen Type 1'], ['Air cooling', 4, 'Air cooled'], 'What type of engine cooling did the classic Volkswagen Beetle use instead of a liquid radiator?', 'The original Beetle used an air-cooled engine.'],
+    [['Toyota Prius', 5, 'Prius'], ['Hybrid', 5, 'Hybrid electric|Hybrid car'], 'What type of powertrain combines a gasoline engine and electric motor in a Toyota Prius?', 'The Prius is a hybrid that uses both an engine and electric drive.'],
   ]],
 ]);

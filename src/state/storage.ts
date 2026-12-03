@@ -21,6 +21,8 @@ export interface Saved {
   daily: Record<string, DailyRecord>;
   settings: RunSettings;
   bests: Record<string, number>;
+  /** Recently asked question ids, newest last (keeps free runs fresh). */
+  seen: string[];
 }
 
 const DEFAULTS: Saved = {
@@ -33,6 +35,7 @@ const DEFAULTS: Saved = {
   daily: {},
   settings: {},
   bests: {},
+  seen: [],
 };
 
 export function bestFor(saved: Saved, settings: RunSettings): number {
@@ -40,7 +43,9 @@ export function bestFor(saved: Saved, settings: RunSettings): number {
   return key ? saved.bests[key] ?? 0 : saved.best;
 }
 
-export function bestKey({ topic, difficulty = 'classic' }: RunSettings): string | undefined {
+export function bestKey({ topic, difficulty = 'classic', answers }: RunSettings): string | undefined {
+  // Crowd runs are a different game: they keep their own best.
+  if (answers === 'crowd') return `${topic ?? 'mixed'}:${difficulty}:crowd`;
   if (topic || difficulty !== 'classic') return `${topic ?? 'mixed'}:${difficulty}`;
 }
 
