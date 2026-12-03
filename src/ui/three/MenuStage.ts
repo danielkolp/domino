@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { brassPin, cascadeAngles, disposeObject, faceTexture, makeRenderer, softFloor, tileGeometry, TILE, topple } from './core';
+import { push, release, standingRow, step, type Body } from './domino-physics';
 
 // Blanks and low numbers up front, like a set fresh out of the box.
 const FACES: Array<[number, number]> = [
@@ -24,13 +25,18 @@ const LIFT = 0.18;
  * seconds the first tile is pushed and the run goes down, then resets.
  *
  * Grabbing a tile (mouse or touch) stops the cascade for good: the run stands
- * up and every tile can be dragged around the floor.
+ * up and every tile can be dragged around the floor, with physics (see
+ * domino-physics.ts): tiles knock each other over, lean, slide and can be flicked.
  */
 export class MenuStage {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  /** Each tile turns about a hinge (its bottom edge) inside a base that carries its position. */
   private pivots: THREE.Group[] = [];
+  private bases: THREE.Group[] = [];
+  private meshes: THREE.Mesh[] = [];
+  private bodies: Body[] = [];
   private angles: number[] = [];
   private raf = 0;
   private t0 = 0;
@@ -90,11 +96,17 @@ export class MenuStage {
       pin.position.set(-TILE.d / 2 - 0.01, 0, 0);
       mesh.add(pin);
       const pivot = new THREE.Group();
-      pivot.position.set(i * SPACING + TILE.d, 0, 0);
+      pivot.position.set(TILE.d / 2, 0, 0);
       pivot.add(mesh);
-      this.scene.add(pivot);
+      const base = new THREE.Group();
+      base.position.set(i * SPACING + TILE.d / 2, 0, 0);
+      base.add(pivot);
+      this.scene.add(base);
       this.pivots.push(pivot);
+      this.bases.push(base);
+      this.meshes.push(mesh);
     });
+    this.bodies = standingRow(this.n, SPACING);
 
     // Everything the run can occupy, standing or fallen: the frame is fitted to it.
     const x1 = (this.n - 1) * SPACING + TILE.d + TILE.h;
@@ -120,10 +132,13 @@ export class MenuStage {
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   /** After the first grab the cascade is over: tiles only move when dragged. */
   private handled = false;
-  private drag: { i: number; dx: number; dz: number; pointer: number } | null = null;
+  private drag: { i: number; dx: number; dz: number; pointer: number; vx: number; vz: number; at: number } | null = null;
   private stopped = false;
   private hovering = false;
   private settle = 0;
+  private sim = 0;
+  private simAt = 0;
+  private still = 0;
 
   /** The ray under a pointer, or null when the pointer is outside the stage. */
   private aim(e: PointerEvent): boolean {
@@ -136,11 +151,8 @@ export class MenuStage {
 
   private tileAt(e: PointerEvent): number {
     if (this.stopped || !this.aim(e)) return -1;
-    const hit = this.ray.intersectObjects(this.pivots, true)[0];
-    if (!hit) return -1;
-    let o: THREE.Object3D | null = hit.object;
-    while (o && !this.pivots.includes(o as THREE.Group)) o = o.parent;
-    return o ? this.pivots.indexOf(o as THREE.Group) : -1;
+    const hit = this.ray.intersectObjects(this.meshes, false)[0];
+    return hit ? this.meshes.indexOf(hit.object as THREE.Mesh) : -1;
   }
 
   private floorPoint(e: PointerEvent): THREE.Vector3 | null {
@@ -156,11 +168,13 @@ export class MenuStage {
     if (!p) return;
     e.preventDefault(); // no text selection or focus change under the tile
     if (!this.handled) this.takeOver();
-    const pivot = this.pivots[i];
-    this.drag = { i, dx: pivot.position.x - p.x, dz: pivot.position.z - p.z, pointer: e.pointerId };
-    pivot.position.y = LIFT;
+    const b = this.bodies[i];
+    // Picked up as it is (upright, tipping or lying): it stops moving and nothing can knock it.
+    Object.assign(b, { held: true, omega: 0 });
+    this.drag = { i, dx: b.x - p.x, dz: b.z - p.z, pointer: e.pointerId, vx: 0, vz: 0, at: performance.now() };
+    this.bases[i].position.y = LIFT;
     this.setCursor('grabbing');
-    this.draw();
+    this.run();
   };
 
   private onMove = (e: PointerEvent) => {
@@ -178,18 +192,30 @@ export class MenuStage {
     const p = this.floorPoint(e);
     if (!p) return;
     const [x0, x1, z0, z1] = this.area;
-    const pivot = this.pivots[this.drag.i];
-    pivot.position.x = Math.min(x1, Math.max(x0, p.x + this.drag.dx));
-    pivot.position.z = Math.min(z1, Math.max(z0, p.z + this.drag.dz));
-    this.draw();
+    const b = this.bodies[this.drag.i];
+    const x = Math.min(x1, Math.max(x0, p.x + this.drag.dx));
+    const z = Math.min(z1, Math.max(z0, p.z + this.drag.dz));
+    // Smoothed hand speed, for shoves and for a flick on release.
+    const now = performance.now();
+    const dt = Math.max(1, now - this.drag.at) / 1000;
+    this.drag.vx = this.drag.vx * 0.5 + ((x - b.x) / dt) * 0.5;
+    this.drag.vz = this.drag.vz * 0.5 + ((z - b.z) / dt) * 0.5;
+    this.drag.at = now;
+    b.x = x;
+    b.z = z;
+    push(this.bodies, this.drag.i, this.drag.vx, this.drag.vz, this.area);
+    this.run();
   };
 
   private onUp = (e: PointerEvent) => {
     if (!this.drag || e.pointerId !== this.drag.pointer) return;
-    this.pivots[this.drag.i].position.y = 0;
+    const { i, vx, at } = this.drag;
+    // A hand that stopped before letting go doesn't throw.
+    release(this.bodies[i], performance.now() - at > 90 ? 0 : vx);
+    this.bases[i].position.y = 0;
     this.drag = null;
     this.setCursor(this.hovering ? 'grab' : '');
-    this.draw();
+    this.run();
   };
 
   /** A touch that grabbed a tile must not scroll the page. */
@@ -203,25 +229,44 @@ export class MenuStage {
     return [-0.8, x1 + 0.6, -2.1, 2.1];
   }
 
-  /** First grab: stop the cascade and stand the whole run back up. */
+  /** First grab: stop the cascade where it is; from here on the physics moves the tiles. */
   private takeOver() {
     this.handled = true;
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    const from = this.pivots.map((p) => -p.rotation.z);
-    const start = performance.now();
-    const step = (ms: number) => {
-      const u = Math.min(1, (ms - start) / 260);
-      const k = 1 - u * u * (3 - 2 * u);
-      this.pivots.forEach((p, i) => { p.rotation.z = -from[i] * k; });
-      this.renderer.render(this.scene, this.camera);
-      this.settle = u < 1 ? requestAnimationFrame(step) : 0;
-    };
-    this.settle = requestAnimationFrame(step);
+    this.pivots.forEach((p, i) => {
+      // The cascade only ever tips tiles towards +x, so its pose maps straight onto the bodies.
+      Object.assign(this.bodies[i], { dir: 1, theta: Math.max(0, -p.rotation.z), omega: 0 });
+    });
   }
 
-  private draw() {
-    if (!this.settle) this.renderer.render(this.scene, this.camera);
+  /** Run the simulation until everything is still and nothing is held. */
+  private run() {
+    if (this.sim) return;
+    this.simAt = performance.now();
+    this.still = 0;
+    this.sim = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (ms: number) => {
+    const dt = Math.min(0.05, Math.max(0, (ms - this.simAt) / 1000));
+    this.simAt = ms;
+    const moved = step(this.bodies, dt);
+    this.sync();
+    this.renderer.render(this.scene, this.camera);
+    this.still = moved || this.drag ? 0 : this.still + 1;
+    this.sim = this.still > 10 ? 0 : requestAnimationFrame(this.tick);
+  };
+
+  /** Place every tile where its body is. */
+  private sync() {
+    this.bodies.forEach((b, i) => {
+      this.bases[i].position.x = b.x;
+      this.bases[i].position.z = b.z;
+      this.pivots[i].position.x = b.dir * (TILE.d / 2);
+      this.meshes[i].position.x = -b.dir * (TILE.d / 2);
+      this.pivots[i].rotation.z = -b.dir * b.theta;
+    });
   }
 
   private setCursor(c: string) {
@@ -249,6 +294,7 @@ export class MenuStage {
   dispose() {
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.settle);
+    cancelAnimationFrame(this.sim);
     this.raf = 0;
     window.removeEventListener('pointerdown', this.onDown, true);
     window.removeEventListener('pointermove', this.onMove);
