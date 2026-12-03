@@ -7,8 +7,8 @@ import { judge } from '../src/engine/matcher';
 import { questionsFor } from '../src/engine/questions';
 import { difficultyOf } from '../src/engine/selector';
 import { scorecard } from '../src/engine/share';
-import { getSource } from '../src/engine/source';
-import { STARTERS } from '../src/graph/index';
+import { LocalGraphSource } from '../src/engine/source';
+import { getGraph, STARTERS } from '../src/graph/index';
 import { DOMAINS } from '../src/graph/schema';
 import { g } from './helpers';
 
@@ -184,13 +184,13 @@ describe('run setup', () => {
   });
 
   it('keeps the daily profile and opening regardless of free-play settings', () => {
-    const source = getSource();
+    const source = new LocalGraphSource(getGraph());
     const options = { mode: 'daily' as const, seed: dailySeed('2026-12-01'), dateKey: '2026-12-01' };
     expect(source.start({ ...options, topic: 'lol', difficulty: 'deathwish', multi: true })).toEqual(source.start(options));
   });
 
   it('plays through every topic in each mode, staying in the chosen question pool', () => {
-    const source = getSource();
+    const source = new LocalGraphSource(getGraph());
     for (const topic of DOMAINS) {
       for (const difficulty of Object.keys(DIFFICULTIES) as Difficulty[]) {
         let run = source.start({ mode: 'free', topic, difficulty, seed: 'TOPIC-COVERAGE' });

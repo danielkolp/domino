@@ -1,5 +1,7 @@
-import type { Graph } from '../graph/build';
-import { getGraph } from '../graph/index';
+import archiveUrl from 'virtual:archive-url';
+import { unpackGraph, type Archive } from '../graph/archive';
+import { warmNames, type Graph } from '../graph/graph';
+import { seedPromptGroups } from './selector';
 import type { Entity } from '../graph/schema';
 import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
 import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
@@ -12,8 +14,8 @@ type SourceStart = StartOptions;
 /**
  * The presentation layer only ever talks to a QuestionSource.
  *
- * LocalGraphSource (this prototype) answers synchronously from the curated
- * graph plus the bundled Wikidata snapshot: zero latency, works offline,
+ * LocalGraphSource (this prototype) answers synchronously from the prebuilt
+ * archive (the curated graph plus the bundled Wikidata snapshot): zero latency, works offline,
  * no API key.
  *
  * A production RemoteSource would implement the same contract against the
@@ -48,7 +50,7 @@ export class LocalGraphSource implements QuestionSource {
   private external = new Map<string, Entity>();
   readonly stats: QuestionSource['stats'];
 
-  constructor(graph = getGraph()) {
+  constructor(graph: Graph) {
     this.g = graph;
     this.stats = {
       entities: graph.entities.size,
@@ -132,7 +134,16 @@ export class LocalGraphSource implements QuestionSource {
   }
 }
 
-let local: LocalGraphSource | null = null;
-export function getSource(): QuestionSource {
-  return (local ??= new LocalGraphSource());
+/** Download the prebuilt archive and open it. `onLoaded` runs once it has arrived, before it is unpacked. */
+export async function loadSource(onLoaded?: () => void): Promise<QuestionSource> {
+  const response = await fetch(archiveUrl);
+  if (!response.ok) throw new Error(`Could not load the archive (${response.status})`);
+  const archive = (await response.json()) as Archive;
+  onLoaded?.();
+  // Let the loading bar paint before unpacking blocks the page.
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const graph = unpackGraph(archive);
+  if (archive.prompts) seedPromptGroups(graph, archive.prompts);
+  void warmNames(graph);
+  return new LocalGraphSource(graph);
 }

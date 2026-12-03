@@ -6,3 +6,9 @@ interface Window {
   /** Fill the loading bar and fade the loading screen out. */
   __bootDone?: () => void;
 }
+
+declare module 'virtual:archive-url' {
+  /** Address of the prebuilt question archive (see vite.config.ts). */
+  const url: string;
+  export default url;
+}

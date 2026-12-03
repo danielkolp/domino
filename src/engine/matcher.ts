@@ -1,4 +1,4 @@
-import { surnamesOf, type Graph } from '../graph/build';
+import { surnamesOf, type Graph } from '../graph/graph';
 import { REL } from '../graph/relations';
 import { GENERIC_WORDS, autoAliases, distance, key, singular, stemKey, tolerance, words } from './normalize';
 import type { Question } from './questions';

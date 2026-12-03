@@ -282,7 +282,7 @@ shape:
 
 | | This prototype | Production |
 |---|---|---|
-| Archive | 100,000+ entities in a lazily loaded chunk (~4 MB gzipped) | Full Wikidata-scale graph in a store |
+| Archive | About 180,000 entities, built once by `vite build` into one JSON file (~6.5 MB gzipped, `src/graph/archive.ts`) that the page preloads and opens in about 0.2 s | Full Wikidata-scale graph in a store |
 | Source | `LocalGraphSource`, synchronous | `RemoteSource` with prefetch per viable answer |
 | Phrasing | Templates | Templates, optionally reworded by an LLM behind the proxy |
 | Unknown answers | Checked live against Wikidata from the browser; otherwise unverified and the run continues | Same check server-side, plus logging to grow the archive |

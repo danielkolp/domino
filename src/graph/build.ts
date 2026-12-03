@@ -1,30 +1,9 @@
-import { key, words } from '../engine/normalize';
-import { resolvedQid } from './data/qids';
+import './data/qid-tables';
+import { indexGraph, type Graph } from './graph';
 import { REL } from './relations';
 import type { DataModule, Edge, Entity } from './schema';
 
-export interface Graph {
-  entities: Map<string, Entity>;
-  edges: Edge[];
-  out: Map<string, Edge[]>;
-  in: Map<string, Edge[]>;
-  /** normalised key → entity ids (aliases can collide across types: Mercury). */
-  alias: Map<string, string[]>;
-  /** All keys for an entity (name + aliases) — used for fuzzy matching. */
-  keys: Map<string, string[]>;
-  /** Surname keys for people. */
-  surname: Map<string, string>;
-  wikidataIds: Map<string, string>;
-  hubs: string[];
-}
-
-function pushMap<K, V>(m: Map<K, V[]>, k: K, v: V) {
-  const arr = m.get(k);
-  if (arr) arr.push(v);
-  else m.set(k, [v]);
-}
-
-const PARTICLES = new Set(['van', 'von', 'de', 'da', 'der', 'di', 'du', 'la', 'le', 'del', 'bin', 'ibn']);
+export { surnamesOf, type Graph } from './graph';
 
 const COMMON_TYPES = new Set(['concept', 'invention', 'law', 'theorem', 'animal', 'instrument']);
 const NAMED_TYPES = new Set(['person', 'deity', 'city', 'country', 'state', 'continent', 'planet', 'moon', 'river', 'mountain']);
@@ -108,57 +87,5 @@ export function buildGraph(modules: DataModule[]): Graph {
       add({ s: e.s, rel: 'hq_country', o: c, derived: true });
   }
 
-  const out = new Map<string, Edge[]>();
-  const inn = new Map<string, Edge[]>();
-  for (const e of edges) {
-    pushMap(out, e.s, e);
-    pushMap(inn, e.o, e);
-  }
-
-  const alias = new Map<string, string[]>();
-  const keys = new Map<string, string[]>();
-  const surname = new Map<string, string>();
-  for (const e of entities.values()) {
-    const ks = new Set<string>();
-    for (const n of [e.name, ...e.aliases]) {
-      const k = key(n);
-      if (k) ks.add(k);
-    }
-    keys.set(e.id, [...ks]);
-    for (const k of ks) {
-      const arr = alias.get(k);
-      if (!arr) alias.set(k, [e.id]);
-      else if (!arr.includes(e.id)) arr.push(e.id);
-    }
-    if (e.type === 'person') {
-      const w = words(e.name);
-      if (w.length >= 2) {
-        // "Ludwig van Beethoven" → "beethoven"; "Leonardo da Vinci" → "davinci" and "vinci"
-        const last = w[w.length - 1];
-        const prev = w[w.length - 2];
-        if (last.length >= 4) surname.set(e.id, last);
-        if (PARTICLES.has(prev)) surname.set(`${e.id}#p`, prev + last);
-      }
-    }
-  }
-
-  const hubs = [...entities.values()].filter((e) => e.type === 'hub').map((e) => e.id);
-
-  const wikidataIds = new Map<string, string>();
-  for (const e of entities.values()) {
-    const qid = e.qid ?? /^wd_(Q\d+)$/.exec(e.id)?.[1] ?? resolvedQid(e.id);
-    if (qid && (!wikidataIds.has(qid) || !e.id.startsWith('wd_'))) wikidataIds.set(qid, e.id);
-  }
-
-  return { entities, edges, out, in: inn, alias, keys, surname, wikidataIds, hubs };
+  return indexGraph(entities, edges);
 }
-
-export function surnamesOf(g: Graph, id: string): string[] {
-  const r: string[] = [];
-  const a = g.surname.get(id);
-  const b = g.surname.get(`${id}#p`);
-  if (a) r.push(a);
-  if (b) r.push(b);
-  return r;
-}
-

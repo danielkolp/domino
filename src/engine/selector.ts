@@ -63,19 +63,31 @@ export function relFamily(rel: string): string {
   return rel.replace(/_(city|country)$/, '');
 }
 
+/** A question sharing its wording with others: enough to tell them apart. */
+type Twin = Pick<Question, 'id' | 'subject'>;
 // A null group marks wording that points to incompatible answer sets.
-const repeatedPrompts = new WeakMap<Graph, Map<string, Question[] | null>>();
+const repeatedPrompts = new WeakMap<Graph, Map<string, Twin[] | null>>();
+
+/** The repeated-wording table as JSON, so the prebuilt archive can carry it (scanning every question takes a second). */
+export function promptGroupData(g: Graph): [string, [string, string][] | null][] {
+  return [...promptGroups(g)].map(([prompt, group]) => [prompt, group && group.map((q) => [q.id, q.subject])]);
+}
+
+/** Use a table from promptGroupData instead of scanning `g`. */
+export function seedPromptGroups(g: Graph, data: [string, [string, string][] | null][]): void {
+  repeatedPrompts.set(g, new Map(data.map(([prompt, group]) => [prompt, group && group.map(([id, subject]) => ({ id, subject }))])));
+}
 
 export function promptKey(q: Pick<Question, 'text'>): string {
   // Ignore display-only italics. Preserve symbols that distinguish C from C++.
   return q.text.replace(/\*/g, '').toLowerCase().trim();
 }
 
-function promptGroups(g: Graph): Map<string, Question[] | null> {
+function promptGroups(g: Graph): Map<string, Twin[] | null> {
   const cached = repeatedPrompts.get(g);
   if (cached) return cached;
   const first = new Map<string, Question>();
-  const repeated = new Map<string, Question[] | null>();
+  const repeated = new Map<string, Twin[] | null>();
   for (const id of g.entities.keys()) {
     for (const q of askableFor(g, id)) {
       const prompt = promptKey(q);

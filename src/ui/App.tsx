@@ -26,18 +26,17 @@ function devStartAt(): number | undefined {
 
 export function App() {
   const [source, setSource] = useState<QuestionSource | null>(null);
-  // The archive is a separate chunk. The loading bar in index.html shows each step.
+  // The archive is prebuilt JSON the page starts downloading at once. The loading bar in index.html shows each step.
   useEffect(() => {
     let live = true;
-    window.__boot?.(0.5, 0.82, 9000);
-    void import('../engine/source').then(async (m) => {
-      if (!live) return;
-      window.__boot?.(0.85, 0.97, 2500);
-      // Let the bar paint before building the archive blocks the page.
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-      if (!live) return;
-      setSource(m.getSource());
-    });
+    window.__boot?.(0.3, 0.7, 4000);
+    void import('../engine/source')
+      .then((m) => m.loadSource(() => live && window.__boot?.(0.75, 0.97, 1800)))
+      .then((loaded) => live && setSource(loaded))
+      .catch(() => {
+        const note = document.querySelector('#boot .note');
+        if (note) note.textContent = 'Couldn’t load the archive. Reload to try again.';
+      });
     return () => { live = false; };
   }, []);
   useEffect(() => {

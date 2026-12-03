@@ -13,12 +13,13 @@ import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { todayKey, dailyNumber } from '../../engine/daily';
 import type { Run } from '../../engine/game';
-import { getSource } from '../../engine/source';
+import { LocalGraphSource } from '../../engine/source';
+import { getGraph } from '../../graph/index';
 import { HowTo } from '../screens/HowTo';
 import { Menu } from '../screens/Menu';
 import { Results } from '../screens/Results';
 
-const source = getSource();
+const source = new LocalGraphSource(getGraph());
 
 function simulate(answers: number, ending: 'wrong' | 'timeout', mode: 'free' | 'daily' = 'free'): Run {
   const dateKey = todayKey();

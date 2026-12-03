@@ -7,7 +7,7 @@ import { questionsFor } from '../src/engine/questions';
 import { mulberry32 } from '../src/engine/rng';
 import { canVerify, checkPattern, verifyOnline } from '../src/engine/verify';
 import { runTier } from '../src/config/difficulty';
-import { getSource, LocalGraphSource } from '../src/engine/source';
+import { LocalGraphSource } from '../src/engine/source';
 import { footballPage, lookupFootballRoster, type FootballPage } from '../src/knowledge/football-roster';
 import { g, none } from './helpers';
 
@@ -624,7 +624,7 @@ describe('live verification against Wikidata', () => {
 
 describe('submitted answer checks', () => {
   it('keeps live answers out of the bundled archive and daily rounds', async () => {
-    const source = getSource();
+    const source = new LocalGraphSource(g);
     const run = source.start({ mode: 'free', seed: 'EXT-2', topic: 'soccer', starters: ['kg_footballer'] });
     const daily = source.start({ mode: 'daily', seed: 'DAILY-CHECK' });
     const size = g.entities.size;
@@ -682,7 +682,7 @@ describe('submitted answer checks', () => {
     await expect(lookupFootballRoster(g, hubQ('kg_video_game'), name, pages, signal)).resolves.toBeNull();
   });
   it('asks Wikidata once per answer text, and peek never changes the run', async () => {
-    const source = getSource();
+    const source = new LocalGraphSource(g);
     const run = source.start({ mode: 'free', seed: 'CACHE-1' });
     const original = globalThis.fetch;
     let calls = 0;
