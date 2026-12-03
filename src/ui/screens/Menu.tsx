@@ -3,6 +3,8 @@ import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import type { DailyRecord } from '../../state/storage';
 import { FallingDominoes } from '../components/FallingDominoes';
+import { LookPicker } from '../components/LookPicker';
+import { isLook, type Look } from '../three/menu-looks';
 import { RunSetup } from './RunSetup';
 import '../../styles/screens.css';
 
@@ -21,17 +23,38 @@ interface Props {
   onToggleSound(): void;
 }
 
+const LOOK_KEY = 'domino.tiles';
+function savedLook(): Look {
+  try {
+    const v = localStorage.getItem(LOOK_KEY);
+    return isLook(v) ? v : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
+
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
 
 export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onToggleSound }: Props) {
   const [setup, setSetup] = useState(false);
+  const [look, setLook] = useState<Look>(savedLook);
+  const pickLook = (l: Look) => {
+    setLook(l);
+    try {
+      localStorage.setItem(LOOK_KEY, l);
+    } catch {
+      /* private mode: it just won't be remembered */
+    }
+  };
   const actions = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (setup) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement) || document.activeElement?.matches('a[href]')) return;
+      // The tile-style menu handles its own keys.
+      if (document.activeElement?.closest('[data-own-keys]')) return;
       const focusIdx = actions.current.findIndex((b) => b === document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -73,8 +96,9 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         <div className="flex items-baseline gap-4">
           <span className="text-[19px] font-extrabold tracking-[-0.05em]">domino</span>
           <span className="micro hidden sm:inline" style={{ color: 'var(--muted)' }}>
-            A trivia roguelike
+            Chain trivia against the clock
           </span>
+          <LookPicker value={look} onChange={pickLook} />
         </div>
         <div className="flex items-baseline gap-5">
           <span className="micro" style={{ color: 'var(--muted)' }}>
@@ -87,22 +111,22 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         </div>
       </header>
 
-      <FallingDominoes className="menu-dominoes" paused={setup} />
+      <FallingDominoes className="menu-dominoes" paused={setup} look={look} />
 
       <h1 className="sr-only">Domino</h1>
 
       <section className="menu-tagline">
         <h2>
-          <span style={{ color: 'var(--accent)' }}>Everything you know</span>
+          <span style={{ color: 'var(--accent)' }}>Every answer</span>
           <br />
-          leads to something
+          tips over
           <br />
-          <span style={{ color: 'var(--accent)' }}>you don't.</span>
+          <span style={{ color: 'var(--accent)' }}>the next question.</span>
         </h2>
         <div className="menu-byline">
           <div>
             <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
-              Your answer becomes the next question’s subject.
+              Answer “Japan” and the next question is about Japan.
             </div>
           </div>
         </div>
@@ -133,7 +157,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
 
       <footer className="menu-foot">
         <span className="micro" style={{ color: 'var(--muted)' }}>
-          Local archive · {n(stats.entities)} entries · {n(stats.edges)} links
+          {n(stats.entities)} answers · {n(stats.edges)} links between them
         </span>
         <a className="micro underline pointer-events-auto" href={`${import.meta.env.BASE_URL}data-sources.txt`}>Data sources</a>
       </footer>

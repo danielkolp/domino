@@ -36,7 +36,7 @@ interface TileProps {
 
 /**
  * One answer in the chain. Top half: the tier as a domino face (I = one pip …
- * VI = six). Bottom half: the answer. A brass pin sits on the divider.
+ * VI = six). Bottom half: the answer.
  */
 export const DominoTile = forwardRef<HTMLDivElement, TileProps>(function DominoTile(
   { n, label, tier, compact, fresh, broken },

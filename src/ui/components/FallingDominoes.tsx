@@ -1,6 +1,7 @@
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { webglAvailable } from '../three/core';
+import type { Look } from '../three/menu-looks';
 import { MenuStage } from '../three/MenuStage';
 
 /**
@@ -8,18 +9,21 @@ import { MenuStage } from '../three/MenuStage';
  * Every few seconds the first is pushed and the row goes down, then stands
  * back up. Static under reduced motion; renders nothing without WebGL.
  */
-export function FallingDominoes({ className, style, paused = false }: { className?: string; style?: CSSProperties; paused?: boolean }) {
+export function FallingDominoes({ className, style, paused = false, look = 'classic' }: { className?: string; style?: CSSProperties; paused?: boolean; look?: Look }) {
   const host = useRef<HTMLDivElement>(null);
   const reduce = !!useReducedMotion();
   const stage = useRef<MenuStage | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const lookRef = useRef(look);
+  lookRef.current = look;
 
   useEffect(() => {
     if (!host.current || !webglAvailable()) return;
     const s = MenuStage.create(host.current, reduce);
     stage.current = s;
     if (pausedRef.current) s?.setPaused(true);
+    s?.setLook(lookRef.current);
     const onVisibility = () => s?.setPaused(document.hidden || pausedRef.current);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -28,6 +32,10 @@ export function FallingDominoes({ className, style, paused = false }: { classNam
       s?.dispose();
     };
   }, [reduce]);
+
+  useEffect(() => {
+    stage.current?.setLook(look);
+  }, [look]);
 
   // A dialog on top hides the stage: stop drawing it.
   useEffect(() => {

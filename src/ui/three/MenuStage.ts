@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { brassPin, cascadeAngles, disposeObject, ivoryFace, ivoryGrain, glossyFloor, makeRenderer, tileGeometry, TILE, topple } from './core';
+import { cascadeAngles, disposeObject, ivoryFace, ivoryGrain, glossyFloor, makeRenderer, tileGeometry, TILE, topple } from './core';
 import * as CANNON from 'cannon-es';
 import { allAsleep, dominoWorld, grip, handBody, letGo, LIFT, moveHand, nudge, stepWorld, tileBody } from './menu-world';
+import { jelloColor, jelloGlow, skin, type FaceMaps, type Look } from './menu-looks';
+import { bindSkin, JellyWorld, skin as skinJelly, type Pose } from './jelly';
 
 // Blanks and low numbers up front, like a set fresh out of the box.
 const FACES: Array<[number, number]> = [
@@ -55,6 +57,20 @@ export class MenuStage {
   private bounds: THREE.Vector3[];
   private floor: ReturnType<typeof glossyFloor>;
   private env: THREE.Texture;
+  /** The look the tiles wear. */
+  private look: Look = 'classic';
+  private faceMaps: FaceMaps[] = [];
+  private classic!: { body: THREE.Material; faces: THREE.Material[] };
+  private skins = new Map<Look, THREE.Material[][]>();
+  private geo!: THREE.BufferGeometry;
+  private poked = -1;
+  private glows: THREE.Mesh[] = [];
+  /** Jello: the tiles are soft bodies (see jelly.ts), drawn from per-tile meshes that bend with them. */
+  private jelly: JellyWorld | null = null;
+  private jellyGeos: THREE.BufferGeometry[] = [];
+  private jellyBind: ReturnType<typeof bindSkin> | null = null;
+  /** Jello's own show until someone touches it: wait, push the first tile, let the run fall and settle, stand back up. */
+  private show: { phase: 'wait' | 'fall' | 'rewind'; t: number } = { phase: 'wait', t: 0 };
 
   static create(host: HTMLElement, reduced: boolean) {
     const r = makeRenderer();
@@ -85,7 +101,7 @@ export class MenuStage {
     key.shadow.normalBias = 0.02;
     key.intensity = 1.15;
     const fill = new THREE.HemisphereLight('#ffffff', '#1d1d20', 0.55);
-    // A soft room to reflect: the polish and the brass pins pick up highlights from it.
+    // A soft room to reflect: the polish picks up highlights from it.
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
@@ -106,20 +122,21 @@ export class MenuStage {
 
     // Tiles stand thin side along the row (x); the pip face looks back at the viewer (-x).
     const geo = tileGeometry(TILE.d, TILE.h, TILE.w, 8, 0.1);
+    this.geo = geo;
     // Lacquered: a hard clear coat over the ivory catches sharp reflections of the room.
     const polish = { clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 0.8 };
     const body = new THREE.MeshPhysicalMaterial({ color: IVORY, map: ivoryGrain(), roughness: 0.22, ...polish });
+    this.classic = { body, faces: [] };
     FACES.forEach(([top, bottom], i) => {
       const maps = ivoryFace(renderer, top, bottom, IVORY);
-      const face = new THREE.MeshPhysicalMaterial({ ...maps, bumpScale: 2.5, roughness: 1, ...polish });
+      this.faceMaps.push(maps);
+      const { map, bumpMap, roughnessMap } = maps;
+      const face = new THREE.MeshPhysicalMaterial({ map, bumpMap, roughnessMap, bumpScale: 2.5, roughness: 1, ...polish });
+      this.classic.faces.push(face);
       const mesh = new THREE.Mesh(geo, [body, face, body, body, body, body]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.position.set(-TILE.d / 2, TILE.h / 2, 0);
-      const pin = brassPin();
-      pin.rotation.z = Math.PI / 2;
-      pin.position.set(-TILE.d / 2 - 0.01, 0, 0);
-      mesh.add(pin);
       const pivot = new THREE.Group();
       pivot.position.set(TILE.d / 2, 0, 0);
       pivot.add(mesh);
@@ -130,6 +147,10 @@ export class MenuStage {
       this.pivots.push(pivot);
       this.bases.push(base);
       this.meshes.push(mesh);
+      const glow = jelloGlow();
+      glow.visible = false;
+      this.scene.add(glow);
+      this.glows.push(glow);
     });
 
     // Everything the run can occupy, standing or fallen: the frame is fitted to it.
@@ -170,6 +191,8 @@ export class MenuStage {
     dz: number;
     target: CANNON.Vec3;
     joint: CANNON.PointToPointConstraint | null;
+    /** Picked up (rather than only pressed). */
+    held: boolean;
   } | null = null;
   private stopped = false;
   private hovering = false;
@@ -202,7 +225,8 @@ export class MenuStage {
     const hit = this.hitAt(e);
     if (!hit) return;
     e.preventDefault(); // no text selection or focus change under the tile
-    if (!this.handled) this.takeOver();
+    if (!this.handled && !this.jelly) this.takeOver();
+    this.handled = true;
     const { i, point } = hit;
     // The hand rises a little as it takes the weight, then follows the pointer at that height.
     this.handPlane.constant = -(point.y + LIFT);
@@ -217,6 +241,7 @@ export class MenuStage {
       dz: point.z - p.z,
       target: new CANNON.Vec3(point.x, point.y + LIFT, point.z),
       joint: null,
+      held: false,
     };
     this.setCursor('grabbing');
     this.run();
@@ -226,7 +251,15 @@ export class MenuStage {
     if (!this.drag) {
       // Hover feedback: an open hand over a tile.
       if (e.pointerType !== 'mouse' || this.stopped) return;
-      const over = !!this.hitAt(e);
+      const hit = this.hitAt(e);
+      const over = !!hit;
+      // Brushing the pointer across a jello tile makes it quiver.
+      if (hit && hit.i !== this.poked && this.jelly) {
+        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).multiplyScalar(Math.sign(e.movementX || 1));
+        this.jelly.poke(hit.i, [hit.point.x, hit.point.y, hit.point.z], [right.x, 0, right.z], 1.2);
+        this.run();
+      }
+      this.poked = hit ? hit.i : -1;
       if (over !== this.hovering) {
         this.hovering = over;
         this.setCursor(over ? 'grab' : '');
@@ -235,9 +268,15 @@ export class MenuStage {
     }
     if (e.pointerId !== this.drag.pointer) return;
     const d = this.drag;
-    if (!d.joint) {
+    if (!d.held) {
       if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
-      d.joint = grip(this.world!, this.bodies[d.i], this.hand, new CANNON.Vec3(d.at.x, d.at.y, d.at.z));
+      d.held = true;
+      if (this.jelly) {
+        this.jelly.grab(d.i, [d.at.x, d.at.y, d.at.z]);
+        this.hand.position.set(d.at.x, d.at.y, d.at.z);
+      } else {
+        d.joint = grip(this.world!, this.bodies[d.i], this.hand, new CANNON.Vec3(d.at.x, d.at.y, d.at.z));
+      }
     }
     const p = this.handPoint(e);
     if (!p) return;
@@ -249,14 +288,18 @@ export class MenuStage {
 
   private onUp = (e: PointerEvent) => {
     if (!this.drag || e.pointerId !== this.drag.pointer) return;
-    const { i, joint, at } = this.drag;
-    if (joint) {
+    const { i, joint, at, held } = this.drag;
+    const away = new THREE.Vector3();
+    this.camera.getWorldDirection(away);
+    if (this.jelly) {
+      if (held) this.jelly.release();
+      // A tap flicks it, away from the viewer.
+      else if (e.type === 'pointerup') this.jelly.poke(i, [at.x, at.y, at.z], [away.x, 0, away.z], 5);
+    } else if (joint) {
       // Let go: it keeps whatever speed and spin the hand gave it.
       letGo(this.world!, this.bodies[i], joint);
     } else if (e.type === 'pointerup') {
       // A tap: knock it over, away from the viewer.
-      const away = new THREE.Vector3();
-      this.camera.getWorldDirection(away);
       nudge(this.bodies[i], new CANNON.Vec3(at.x, at.y, at.z), new CANNON.Vec3(away.x, 0, away.z));
     }
     this.drag = null;
@@ -299,22 +342,180 @@ export class MenuStage {
 
   /** Run the simulation while anything moves or is held; it stops once every tile has come to rest. */
   private run() {
-    if (this.sim) return;
+    // While the cascade plays, its own loop draws every frame.
+    if (this.sim || this.raf) return;
     this.simAt = performance.now();
     this.sim = requestAnimationFrame(this.tick);
   }
 
   private tick = (ms: number) => {
     const world = this.world;
-    if (!world) return;
     const dt = Math.min(1 / 30, Math.max(0, (ms - this.simAt) / 1000));
     this.simAt = ms;
-    if (this.drag?.joint) moveHand(this.hand, this.drag.target, dt);
-    stepWorld(world, dt);
-    this.sync();
+    if (this.jelly) {
+      this.stepJelly(dt);
+    } else if (world) {
+      if (this.drag?.joint) moveHand(this.hand, this.drag.target, dt);
+      stepWorld(world, dt);
+      this.sync();
+    }
     this.draw();
-    this.sim = !this.drag && allAsleep(this.bodies) ? 0 : requestAnimationFrame(this.tick);
+    // The cascade's own loop has taken over drawing.
+    if (this.raf) {
+      this.sim = 0;
+      return;
+    }
+    const jelly = this.jelly;
+    const moving = jelly
+      ? !!this.drag || !jelly.asleep || (!this.handled && !this.reduced)
+      : !!world && (!!this.drag || !allAsleep(this.bodies));
+    this.sim = moving ? requestAnimationFrame(this.tick) : 0;
   };
+
+  /** Where each tile stands at the start of the run. */
+  private standing(): Pose[] {
+    return this.meshes.map((_, i) => ({ p: [i * SPACING + TILE.d / 2, TILE.h / 2, 0], q: [0, 0, 0, 1] }));
+  }
+
+  private stepJelly(dt: number) {
+    const jelly = this.jelly!;
+    if (this.drag?.held) {
+      moveHand(this.hand, this.drag.target, dt);
+      jelly.moveGrab([this.hand.position.x, this.hand.position.y, this.hand.position.z]);
+    }
+    let rewinding = false;
+    if (!this.handled && !this.reduced) {
+      const show = this.show;
+      show.t += dt;
+      if (show.phase === 'wait' && show.t > 1.2) {
+        jelly.poke(0, [0, TILE.h * 0.9, 0], [1, 0, 0], 6);
+        Object.assign(show, { phase: 'fall', t: 0 });
+      } else if (show.phase === 'fall' && show.t > 3 && (jelly.asleep || show.t > 10)) {
+        Object.assign(show, { phase: 'rewind', t: 0 });
+      } else if (show.phase === 'rewind') {
+        rewinding = true;
+        const done = show.t > 1.2;
+        jelly.blendTo(this.standing(), done ? 1 : 1 - Math.exp(-dt * 4));
+        if (done) Object.assign(show, { phase: 'wait', t: 0 });
+      }
+    }
+    if (!rewinding && (!jelly.asleep || this.drag)) jelly.step(dt);
+    this.syncJelly();
+  }
+
+  /** Bend each jello mesh to its tile's current shape. */
+  private syncJelly() {
+    const jelly = this.jelly!;
+    this.jellyGeos.forEach((g, i) => {
+      const attr = g.attributes.position as THREE.BufferAttribute;
+      skinJelly(jelly, i, this.jellyBind!, attr.array as Float32Array);
+      attr.needsUpdate = true;
+      g.computeVertexNormals();
+    });
+  }
+
+  /** Turn the tiles to jello: every tile, as it stands or lies, becomes a soft body. */
+  private enterJelly() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const poses: Pose[] = this.meshes.map((mesh) => {
+      this.scene.attach(mesh);
+      mesh.getWorldPosition(p);
+      mesh.getWorldQuaternion(q);
+      return { p: [p.x, Math.max(p.y, 0.15), p.z], q: [q.x, q.y, q.z, q.w] };
+    });
+    this.jelly = new JellyWorld(poses, this.area);
+    if (!this.jellyBind) {
+      // Rounder than a lacquered tile, and its vertices pinned to the soft body's lattice.
+      const base = tileGeometry(TILE.d, TILE.h, TILE.w, 4, 0.13);
+      this.jellyBind = bindSkin(base.attributes.position.array);
+      const [x0, x1, z0, z1] = this.area;
+      this.jellyGeos = this.meshes.map(() => {
+        const g = base.clone();
+        // The mesh moves in world space now; one sphere round the whole floor keeps picking working.
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, 1, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0));
+        return g;
+      });
+    }
+    this.meshes.forEach((mesh, i) => {
+      mesh.geometry = this.jellyGeos[i];
+      mesh.position.set(0, 0, 0);
+      mesh.quaternion.identity();
+      mesh.frustumCulled = false;
+    });
+    this.show = { phase: 'wait', t: 0 };
+    this.syncJelly();
+    this.run();
+  }
+
+  /** Back from jello to solid tiles: where they lie if someone has played with them, else back into the cascade. */
+  private leaveJelly() {
+    const jelly = this.jelly!;
+    this.jelly = null;
+    if (this.drag) this.drag = null;
+    this.meshes.forEach((mesh, i) => {
+      const pose = jelly.pose(i);
+      mesh.geometry = this.geo;
+      mesh.frustumCulled = true;
+      mesh.position.set(...pose.p);
+      mesh.quaternion.set(...pose.q);
+    });
+    if (this.handled) {
+      if (!this.world) {
+        this.handled = false;
+        this.takeOver();
+      } else {
+        this.bodies.forEach((b, i) => {
+          const m = this.meshes[i];
+          b.position.set(m.position.x, Math.max(m.position.y, TILE.d / 2), m.position.z);
+          b.quaternion.set(m.quaternion.x, m.quaternion.y, m.quaternion.z, m.quaternion.w);
+          b.velocity.setZero();
+          b.angularVelocity.setZero();
+          b.wakeUp();
+        });
+      }
+      return;
+    }
+    // Nobody has touched them: stand them back in the cascade and start it over.
+    this.meshes.forEach((mesh, i) => {
+      this.pivots[i].add(mesh);
+      mesh.position.set(-TILE.d / 2, TILE.h / 2, 0);
+      mesh.quaternion.identity();
+    });
+    this.t0 = 0;
+    if (!this.reduced && !this.stopped) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Put every tile in `look`'s materials. */
+  private dress(look: Look) {
+    let mats = this.skins.get(look);
+    if (!mats) {
+      mats = this.meshes.map((_, i) => skin(look, i, this.faceMaps[i], { body: this.classic.body, face: this.classic.faces[i] }));
+      this.skins.set(look, mats);
+    }
+    this.meshes.forEach((mesh, i) => (mesh.material = mats[i]));
+    if (look === 'jello' && !this.jelly) this.enterJelly();
+    else if (look !== 'jello' && this.jelly) this.leaveJelly();
+    // Light goes through jello: no hard black shadow, a coloured glow on the floor instead.
+    this.meshes.forEach((mesh, i) => {
+      mesh.castShadow = look !== 'jello';
+      this.glows[i].visible = look === 'jello';
+      (this.glows[i].material as THREE.MeshBasicMaterial).color.set(jelloColor(i));
+    });
+    this.look = look;
+  }
+
+  /** Change how the tiles look. */
+  setLook(look: Look) {
+    if (look === this.look) return;
+    this.dress(look);
+    if (this.raf) return;
+    this.simAt = performance.now();
+    this.draw();
+    this.run();
+  }
 
   /** Place every tile where its body is. */
   private sync() {
@@ -334,6 +535,15 @@ export class MenuStage {
     // Under a dialog the tiles can't be grabbed either.
     this.stopped = paused;
     if (paused && this.drag) this.onUp({ pointerId: this.drag.pointer } as PointerEvent);
+    if (this.jelly) {
+      if (paused) {
+        cancelAnimationFrame(this.sim);
+        this.sim = 0;
+      } else {
+        this.run();
+      }
+      return;
+    }
     if (this.reduced || this.handled) return;
     if (paused && this.raf) {
       cancelAnimationFrame(this.raf);
@@ -360,13 +570,29 @@ export class MenuStage {
     if (this.hovering || this.drag) this.setCursor('');
     this.ro.disconnect();
     disposeObject(this.scene);
+    // Looks not being worn right now aren't in the scene.
+    for (const mats of this.skins.values()) for (const set of mats) for (const m of set) m.dispose();
+    this.classic.body.dispose();
+    for (const f of this.classic.faces) f.dispose();
     this.floor.dispose();
+    for (const g of this.jellyGeos) g.dispose();
     this.env.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 
   private draw() {
+    // Each jello tile's glow sits on the floor under it.
+    if (this.look === 'jello') {
+      const p = new THREE.Vector3();
+      this.meshes.forEach((m, i) => {
+        if (this.jelly) p.set(...this.jelly.centre(i));
+        else m.getWorldPosition(p);
+        this.glows[i].position.set(p.x, 0.006, p.z);
+        // Brighter when it stands right on the floor, fading as it is lifted.
+        (this.glows[i].material as THREE.MeshBasicMaterial).opacity = 0.55 * Math.max(0, 1 - Math.max(0, p.y - 1.1) / 2);
+      });
+    }
     this.floor.reflect(this.renderer, this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
   }

@@ -3,7 +3,6 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 
 /** Real domino proportions: 1 : 2 : 0.3. */
 export const TILE = { w: 1, h: 2, d: 0.3, r: 0.07 };
-export const BRASS = '#b8995a';
 
 /** Pip layouts on a 3×3 grid. Index = pip count. */
 export const PIP_GRID: Array<Array<[number, number]>> = [
@@ -231,7 +230,7 @@ export function drawFace(canvas: HTMLCanvasElement, f: FaceSpec) {
 
   pips(ctx, f.top, 0, f.ink);
 
-  // Divider groove (the brass pin is real geometry).
+  // Divider groove.
   ctx.fillStyle = f.ink;
   ctx.globalAlpha = 0.8;
   ctx.fillRect(FACE_W * 0.13, FACE_H / 2 - 3, FACE_W * 0.74, 6);
@@ -418,6 +417,19 @@ export function ivoryFace(renderer: THREE.WebGLRenderer, top: number, bottom: nu
     ctx.fill();
   }
 
+  // Glow (emissive): the pips and groove alone, white on black.
+  const glow = canvas(IV_W, IV_H);
+  ctx = glow.ctx;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, IV_W, IV_H);
+  ctx.fillStyle = '#fff';
+  for (const [cx, cy] of pips) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillRect(IV_W * 0.12, mid - 4, IV_W * 0.76, 6);
+
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(c);
@@ -425,7 +437,7 @@ export function ivoryFace(renderer: THREE.WebGLRenderer, top: number, bottom: nu
     t.anisotropy = aniso;
     return t;
   };
-  return { map: tex(col.c, true), bumpMap: tex(bump.c, false), roughnessMap: tex(rough.c, false) };
+  return { map: tex(col.c, true), bumpMap: tex(bump.c, false), roughnessMap: tex(rough.c, false), glowMap: tex(glow.c, true) };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -441,16 +453,6 @@ export function tileGeometry(x: number, y: number, z: number, segments = 3, radi
     geoCache.set(k, g);
   }
   return g;
-}
-
-let pinGeo: THREE.CylinderGeometry | null = null;
-let pinMat: THREE.MeshStandardMaterial | null = null;
-export function brassPin() {
-  pinGeo ??= new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20);
-  pinMat ??= new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.85, roughness: 0.28 });
-  const m = new THREE.Mesh(pinGeo, pinMat);
-  m.castShadow = false;
-  return m;
 }
 
 export function shadowGround(opacity: number) {
@@ -599,7 +601,11 @@ export function glossyFloor(width: number, depth: number, { tint = '#171718', sm
   };
   const floorMat = new THREE.ShaderMaterial({
     uniforms,
-    transparent: true,
+    // Drawn with the opaque objects (blending by hand) so see-through tiles show the floor behind them.
+    transparent: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     depthWrite: false,
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -633,6 +639,7 @@ export function glossyFloor(width: number, depth: number, { tint = '#171718', sm
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.003;
+  floor.renderOrder = -1;
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.ShadowMaterial({ opacity: 0.5, transparent: true }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.receiveShadow = true;
@@ -679,11 +686,11 @@ export function disposeObject(root: THREE.Object3D) {
     if (m.material) {
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       for (const mat of mats) {
-        if (mat === pinMat) continue;
         const std = mat as THREE.MeshStandardMaterial;
         std.map?.dispose();
         std.bumpMap?.dispose();
         std.roughnessMap?.dispose();
+        std.emissiveMap?.dispose();
         mat.dispose();
       }
     }

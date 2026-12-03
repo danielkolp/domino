@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STAGES } from '../theme';
-import { brassPin, contactBlob, disposeObject, faceTexture, leanAngles, makeRenderer, softFloor, tileGeometry, TILE } from './core';
+import { contactBlob, disposeObject, faceTexture, leanAngles, makeRenderer, softFloor, tileGeometry, TILE } from './core';
 
 export interface StageItem {
   n: number;
@@ -250,10 +250,6 @@ export class ChainStage {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.position.set(-TILE.d / 2, TILE.h / 2, 0);
-    const pin = brassPin();
-    pin.rotation.z = Math.PI / 2;
-    pin.position.set(TILE.d / 2 + 0.01, 0, 0);
-    mesh.add(pin);
 
     // Pivot on the front-bottom edge: a tile tips forward, face first, onto the next.
     const pivot = new THREE.Group();

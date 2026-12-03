@@ -44,7 +44,7 @@ function verdictLine(run: Run): string {
   const r = run.over?.reason;
   if (r === 'exhausted') return 'No more questions in this chain.';
   if (r === 'timeout') return 'Time ran out.';
-  return 'Incorrect answer.';
+  return 'Wrong answer.';
 }
 
 export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props) {
