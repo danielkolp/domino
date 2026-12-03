@@ -13,7 +13,8 @@
     "data:wikidata": "tsx scripts/fetch-wikidata.ts",
     "data:knowledge": "tsx scripts/knowledge/fetch.ts && tsx scripts/knowledge/gen-index.ts",
     "data:lexicon": "tsx scripts/knowledge/build-lexicon.ts",
-    "sim": "tsx scripts/sim-chains.ts"
+    "sim": "tsx scripts/sim-chains.ts",
+    "report:banks": "tsx scripts/bank-report.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.3.0",

@@ -7,3 +7,4 @@ dist
 *.log
 scripts/.cache/
 .cache/
+bank-report.tsv
