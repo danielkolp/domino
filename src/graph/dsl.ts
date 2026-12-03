@@ -71,7 +71,7 @@ export function links(text: string): Edge[] {
   return out;
 }
 
-export type FactRow = [string, string, string, { q?: string; qi?: string; note?: string }?];
+export type FactRow = [string, string, string, Pick<Edge, 'q' | 'qi' | 'note' | 'objectAliases' | 'clueBase'>?];
 
 export function facts(rows: FactRow[]): Edge[] {
   return rows.map(([s, rel, o, x = {}]) => ({ s, rel, o, ...x }));

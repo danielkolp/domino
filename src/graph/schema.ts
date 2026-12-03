@@ -160,6 +160,8 @@ export interface Edge {
   q?: string;
   /** Edge-specific inverse question; single valid answer = s. */
   qi?: string;
+  /** Editorial difficulty for this forward clue, when it is easier or harder than its relation. */
+  clueBase?: number;
   /** Short factual explanation shown when a run ends on this edge. */
   note?: string;
   /** Alternate ways to type the object when answering this forward relation. */

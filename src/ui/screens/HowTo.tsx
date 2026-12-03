@@ -127,7 +127,7 @@ export function HowTo({ onClose }: { onClose(): void }) {
 
         <table className="howto-tiers">
           <caption className="micro" style={{ textAlign: 'left', color: 'var(--muted)', paddingBottom: 10 }}>
-            Classic clock by tier
+            Clock by tier for all modes
           </caption>
           <thead>
             <tr>

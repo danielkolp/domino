@@ -53,6 +53,9 @@ companies, foods, sports and more, with their English aliases and a few
 facts each (nationality, clubs, cast, director, developer, genre, country,
 manufacturer). When an answer is not in the snapshot the page may also ask
 Wikidata's public API whether it is correct; only the typed answer is sent.
+The supplemental class snapshot adds distinct entries from a Wikidata export
+queried through QLever. It is merged by Wikidata ID with the existing archive.
+https://qlever.dev/wikidata
 
 WordNet 3.1, Princeton University, https://wordnet.princeton.edu/
 WordNet license (permissive). Domino uses its noun taxonomy for everyday
@@ -80,3 +83,6 @@ https://developer.riotgames.com/docs/lol#data-dragon
 
 The World Meteorological Organization’s International Cloud Atlas supplies the ten standard cloud genera.
 https://cloudatlas.wmo.int/en/cloud-genera.html
+
+OpenAI’s 2022 introduction to ChatGPT supports the clue about conversational AI.
+https://openai.com/index/chatgpt/

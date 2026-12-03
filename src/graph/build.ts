@@ -70,6 +70,7 @@ export function buildGraph(modules: DataModule[]): Graph {
       existing.qi ??= e.qi;
       existing.note ??= e.note;
       existing.objectAliases ??= e.objectAliases;
+      existing.clueBase ??= e.clueBase;
       return;
     }
     seen.set(k, e);

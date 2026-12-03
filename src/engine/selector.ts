@@ -30,6 +30,8 @@ export interface PickContext {
   /** Is `node` a member of `hub`? Supplied with recentHubs. */
   inHub?: (node: string, hub: string) => boolean;
   tier: Tier;
+  clueFit?: number;
+  deepCuts?: boolean;
   topic?: Domain;
   allowDeadEnds?: boolean;
   /** Multiple-answer rounds: how many answers the player must give. */
@@ -279,8 +281,10 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const ti = ctx.tier.index;
   const avoid = ctx.avoidText ? key(ctx.avoidText) : '';
   const recentText = ctx.avoidText ? ` ${words(ctx.avoidText).join(' ')} ` : '';
-  const minAnswerFame = QUALITY.answerFame[Math.min(ti, 5)];
-  const minSubjectFame = QUALITY.subjectFame[Math.min(ti, 5)];
+  const fameCut = ctx.deepCuts ? 1 : 0;
+  const minAnswerFame = Math.max(2, QUALITY.answerFame[Math.min(ti, 5)] - fameCut);
+  const minSubjectFame = Math.max(2, QUALITY.subjectFame[Math.min(ti, 5)] - fameCut);
+  const singleAnswerFame = ctx.deepCuts ? minAnswerFame : ti >= 4 ? 3 : QUALITY.singleAnswerFame;
   // An obscure subject is only acceptable when the question asks for something familiar.
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;
@@ -301,7 +305,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
     // A rescue question should still offer a recognizable answer.
     if (g.entities.get(open[0])!.fame < (ctx.allowDeadEnds ? Math.max(2, minAnswerFame - 1) : minAnswerFame)) continue;
     if (!ctx.allowDeadEnds) {
-      if (open.length === 1 && g.entities.get(open[0])!.fame < (ti >= 4 ? 3 : QUALITY.singleAnswerFame)) continue;
+      if (open.length === 1 && g.entities.get(open[0])!.fame < singleAnswerFame) continue;
       // "Name a … born in X" with one possible answer is a riddle, not a brainstorm.
       if (open.length === 1 && q.dir === 'inv' && q.text.startsWith('Name ')) continue;
     }
@@ -332,7 +336,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
 export function score(p: Picked, ctx: PickContext): number {
   const t = ctx.tier.target;
   // Later tiers care more about hitting the target than about variety.
-  const fit = SELECTOR.fit * (1 + SELECTOR.fitRamp * (ctx.tier.index / 5));
+  const fit = SELECTOR.fit * (ctx.clueFit ?? 1) * (1 + SELECTOR.fitRamp * (ctx.tier.index / 5));
   let s = -fit * Math.abs(p.difficulty - t);
   if (ctx.recentPrompts?.includes(promptKey(p.question))) s -= 6;
   if (p.difficulty < t - 1.2) s -= SELECTOR.tooEasy * (t - 1.2 - p.difficulty);

@@ -86,6 +86,29 @@ describe('category coverage: every reasonable answer is accepted', () => {
     const q = hubQ('kg_sport');
     for (const a of ['ice hockey', 'baseball', 'basketball']) expect(judge(g, q, a, none).kind, a).toBe('accept');
   });
+
+  it('merges supplemental classes by identity and preserves familiar names', () => {
+    const film = hubQ('kg_film');
+    expect(judge(g, film, 'Titanic', none)).toMatchObject({ kind: 'accept', id: 'titanic' });
+    expect(judge(g, film, 'Titanic (1953)', none)).toMatchObject({ kind: 'accept', id: 'wd_Q1197729' });
+    for (const [hub, input] of [
+      ['kg_fictional_character', 'Dobby'],
+      ['kg_footballer', 'Sergio Ramos'],
+      ['kg_footballer', 'Jakub Blaszczykowski'],
+      ['kg_mountain', 'Muztagh Ata'],
+    ]) {
+      expect(judge(g, hubQ(hub), input, none).kind, input).toBe('accept');
+    }
+    expect(judge(g, hubQ('kg_video_game'), 'Duolingo', none).kind).not.toBe('accept');
+    expect(judge(g, hubQ('kg_footballer'), 'Albert Camus', none).kind).not.toBe('accept');
+  });
+
+  it('can check coffee drinks against the coffee-specific category', () => {
+    const q = hubQ('food_coffee_drinks');
+    expect(q.closed).toBe(false);
+    expect(checkPattern(g, q)).toBe('?x wdt:P279+ wd:Q37756327');
+    expect(judge(g, q, 'latte', none).kind).toBe('accept');
+  });
 });
 
 describe('national teams are accepted however people name them', () => {

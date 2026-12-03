@@ -1,5 +1,6 @@
+import { bestFor, bestKey, load } from '../src/state/storage';
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, tierFor, TIERS, type Difficulty } from '../src/config/difficulty';
+import { DIFFICULTIES, runTier, tierFor, TIERS, type Difficulty } from '../src/config/difficulty';
 import { dailyNumber, dailySeed } from '../src/engine/daily';
 import { startRun, submit, timeout, type Run } from '../src/engine/game';
 import { judge } from '../src/engine/matcher';
@@ -7,7 +8,7 @@ import { questionsFor } from '../src/engine/questions';
 import { difficultyOf } from '../src/engine/selector';
 import { scorecard } from '../src/engine/share';
 import { getSource } from '../src/engine/source';
-import { FREE_STARTERS, STARTERS } from '../src/graph/index';
+import { STARTERS } from '../src/graph/index';
 import { DOMAINS } from '../src/graph/schema';
 import { g } from './helpers';
 
@@ -107,21 +108,54 @@ describe('run lifecycle', () => {
 });
 
 describe('run setup', () => {
-  it('changes opening time and question targets between profiles', () => {
-    const play = (difficulty: Difficulty) => startRun(g, {
-      mode: 'free', difficulty, seed: 'PROFILES', starters: FREE_STARTERS,
-    }).active!;
-    const relaxed = play('relaxed');
-    const classic = play('classic');
-    const expert = play('expert');
-    expect([relaxed.tier.seconds, classic.tier.seconds, expert.tier.seconds]).toEqual([90, 60, 36]);
-    expect(relaxed.picked.difficulty).toBeLessThan(expert.picked.difficulty);
+  it('shares the same clock across modes and increases the clue target', () => {
+    const modes = Object.keys(DIFFICULTIES) as Difficulty[];
+    expect(modes.map((mode) => DIFFICULTIES[mode].label)).toEqual(['Easy', 'Medium', 'Hard', 'Expert', 'Deathwish']);
+    for (const tier of TIERS) {
+      expect(modes.map((mode) => runTier(tier.from, mode).seconds)).toEqual(modes.map(() => tier.seconds));
+    }
+    const targets = modes.map((mode) => runTier(1, mode).target);
+    for (let i = 1; i < targets.length; i++) expect(targets[i]).toBeGreaterThan(targets[i - 1]);
+  });
+
+  it('selects harder openings for Deathwish across the same set of seeds', () => {
+    const total = (difficulty: Difficulty) => Array.from({ length: 8 }, (_, n) => {
+      const run = startRun(g, { mode: 'free', seed: `METER-${n}`, difficulty });
+      expect(run.active!.picked.viable.length).toBeGreaterThan(0);
+      return run.active!.picked.difficulty;
+    }).reduce((a, b) => a + b, 0);
+    const modes = Object.keys(DIFFICULTIES) as Difficulty[];
+    const measured = modes.map(total);
+    for (let i = 1; i < measured.length; i++) expect(measured[i]).toBeGreaterThan(measured[i - 1]);
+  });
+
+  it('offers familiar Easy prompts and accepts short answers to them', () => {
+    const women = startRun(g, { mode: 'free', seed: 'EASY-WOMAN', difficulty: 'relaxed', starters: ['kg_woman'] });
+    expect(women.active?.picked.question.text).toBe('Name a woman.');
+    expect(submit(g, women, 'Beyonce', 1000).verdict.kind).toBe('accept');
+
+    const technology = startRun(g, { mode: 'free', seed: 'EASY-AI', difficulty: 'relaxed', starters: ['tech_chatgpt'] });
+    expect(technology.active?.picked.question.text).toBe('What kind of technology lets ChatGPT generate replies?');
+    for (const answer of ['AI', 'A.I.', 'Generative AI', 'large language model']) {
+      expect(submit(g, technology, answer, 1000).verdict.kind, answer).toBe('accept');
+    }
+  });
+
+  it('preserves existing records and separates Hard and Deathwish', () => {
+    const saved = { ...load(), best: 18, bests: { 'mixed:relaxed': 35, 'mixed:expert': 9, 'soccer:classic:several': 22 } };
+    expect(bestFor(saved, { difficulty: 'classic' })).toBe(18);
+    expect(bestFor(saved, { difficulty: 'relaxed' })).toBe(35);
+    expect(bestFor(saved, { difficulty: 'expert' })).toBe(9);
+    expect(bestFor(saved, { topic: 'soccer', difficulty: 'classic', multi: true })).toBe(22);
+    expect(bestFor(saved, { difficulty: 'deathwish' })).toBe(0);
+    expect(bestKey({ difficulty: 'hard' })).toBe('mixed:hard');
+    expect(bestKey({ difficulty: 'deathwish', multi: true })).toBe('mixed:deathwish:several');
   });
 
   it('keeps the daily profile and opening regardless of free-play settings', () => {
     const source = getSource();
     const options = { mode: 'daily' as const, seed: dailySeed('2026-12-01'), dateKey: '2026-12-01' };
-    expect(source.start({ ...options, topic: 'lol', difficulty: 'expert' })).toEqual(source.start(options));
+    expect(source.start({ ...options, topic: 'lol', difficulty: 'deathwish', multi: true })).toEqual(source.start(options));
   });
 
   it('plays through every topic in each mode, staying in the chosen question pool', () => {

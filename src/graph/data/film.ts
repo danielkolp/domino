@@ -72,7 +72,7 @@ const films = entities('film', [
   ['nosferatu', 'Nosferatu', 'film', 4],
   ['great_dictator', 'The Great Dictator', 'film', 4],
   ['modern_times', 'Modern Times', 'film', 4],
-  ['indiana_crystal_skull', 'Indiana Jones and the Kingdom of the Crystal Skull', 'film', 4, { a: 'Kingdom of the Crystal Skull|Crystal Skull|Indiana Jones 4', qid: 'Q20793139' }],
+  ['indiana_crystal_skull', 'Indiana Jones and the Kingdom of the Crystal Skull', 'film', 4, { a: 'Kingdom of the Crystal Skull|Crystal Skull|Indiana Jones 4', qid: 'Q182373' }],
   ['indiana_dial_of_destiny', 'Indiana Jones and the Dial of Destiny', 'film', 4, { a: 'Dial of Destiny|Indiana Jones 5', qid: 'Q24278982' }],
   ['star_wars', 'Star Wars', 'film', 5, { a: 'A New Hope|Star Wars: A New Hope|Star Wars Episode IV' }],
   ['titanic', 'Titanic', 'film', 5],

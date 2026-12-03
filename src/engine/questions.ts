@@ -74,7 +74,7 @@ function generate(g: Graph, node: string): Question[] {
           answers: [e.o],
           ...(e.objectAliases && { answerAliases: e.objectAliases.map((name) => ({ name, id: e.o })) }),
           closed: !/^Name\b/i.test(e.q),
-          base: def.fwd?.base ?? def.inv?.base ?? 2,
+          base: e.clueBase ?? def.fwd?.base ?? def.inv?.base ?? 2,
           label: def.label,
           answerTypes: [g.entities.get(e.o)!.type],
           domain: e.topic ?? def.domain,

@@ -94,6 +94,7 @@ export function answerBanks(curated: DataModule[]): DataModule {
     games_pac_man: { qid: 'Q173626', preferredAliases: ['Pac-Man'] },
     games_tetris: { qid: 'Q71910', preferredAliases: ['Tetris'] },
     games_among_us: { qid: 'Q96417649' },
+    titanic: { qid: 'Q44578', preferredAliases: ['Titanic'], aliases: ['Titanic (1997)', 'Titanic 1997'] },
     soccer_pele: { qid: 'Q12897' },
     soccer_old_trafford: { qid: 'Q83457' },
     sports_camp_nou: { qid: 'Q159848' },
@@ -144,6 +145,7 @@ export function answerBanks(curated: DataModule[]): DataModule {
   bank('pop_animated_oscar_winners', 'Animated Feature Oscar winners, 2002–2026', 'film that won the Oscar for Best Animated Feature from 2002 through 2026', 'pop', 'film', academy, animatedWinners);
   bank('games_chess_pieces_and_rules', 'Chess pieces and rules', 'chess piece or special move', 'games', 'concept', 'https://handbook.fide.com/chapter/E012023', []);
   bank('food_coffee_drinks', 'Coffee drinks', 'coffee drink', 'food', 'concept', 'https://www.ncausa.org/About-Coffee', coffee, false);
+  archive.get('food_coffee_drinks')!.wd = [{ p: 'P279', v: ['Q37756327'], closure: true }];
 
   bank('lol_playable_champions', 'League of Legends champions', 'playable champion in League of Legends', 'lol', 'concept',
     `https://ddragon.leagueoflegends.com/cdn/${champions.version}/data/en_US/champion.json`,

@@ -120,6 +120,8 @@ const founders = entities('technology', [
 ]);
 
 const software = entities('technology', [
+  ['tech_chatgpt', 'ChatGPT', 'software', 5, { a: 'Chat GPT', qid: 'Q115227873' }],
+  ['artificial_intelligence', 'Artificial intelligence', 'concept', 5, { a: 'AI|A.I.', qid: 'Q11660' }],
   ['python', 'Python', 'software', 5, { a: 'Python programming language' }],
   ['linux', 'Linux', 'software', 5, { a: 'Linux kernel' }],
   ['git', 'Git', 'software', 4],
@@ -377,6 +379,17 @@ ken_thompson worked_at bell_labs
 `);
 
 const techFacts = facts([
+  ['tech_chatgpt', 'archive_fact', 'artificial_intelligence', {
+    q: 'What kind of technology lets ChatGPT generate replies?',
+    qi: 'Which OpenAI chatbot launched in 2022 and made conversational AI widely familiar?',
+    note: 'ChatGPT uses a language model, a type of generative AI, to respond in conversation.',
+    objectAliases: ['Generative AI', 'Artificial intelligence model', 'Language model', 'Large language model', 'LLM', 'Machine learning', 'Neural network', 'Neural networks'],
+    clueBase: 1,
+  }],
+  ['artificial_intelligence', 'archive_fact', 'alan_turing', {
+    q: 'Which British computer scientist proposed the imitation game as a test of machine intelligence?',
+    note: 'Alan Turing described the imitation game in his 1950 paper Computing Machinery and Intelligence.',
+  }],
   ['ferdinand_porsche', 'born_country', 'czechia', {}],
   ['porsche', 'founded_by', 'ferdinand_porsche', {
     note: 'Ferdinand Porsche founded the company in Stuttgart in 1931; his son Ferry built its first car.',

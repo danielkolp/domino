@@ -763,6 +763,148 @@
 .difficulty-option small { font: 10px var(--font-mono); }
 .difficulty-option:has(input:checked) > span { border-color: var(--accent); background: rgba(212, 250, 117, .08); color: var(--accent); }
 .difficulty-option:has(input:focus-visible) > span { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Free Play modes retain the native radio group, including the featured card. */
+.mode-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 620px) {
+  .run-setup { padding: 14px; overflow: hidden; max-height: 94dvh; }
+  .run-setup form { max-height: calc(94dvh - 30px); }
+  .run-setup-head, .run-setup .setup-start { flex-shrink: 0; }
+  .setup-controls { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 3px 3px; margin: 0 -3px; }
+  .run-setup-head { align-items: center; gap: 8px; padding-bottom: 12px; }
+  .run-setup-head h2 { font-size: 26px; }
+  .run-setup .setup-label { margin: 14px 0 6px; }
+  .run-setup .difficulty-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .run-setup .difficulty-option > span { min-height: 68px; gap: 5px; padding: 8px 10px; }
+  .run-setup .setup-start { margin-top: 12px; }
+}
+@media (max-width: 420px) and (max-height: 700px) {
+  .run-setup .difficulty-option:not([data-mode='deathwish']) > span {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 3px 6px;
+  }
+  .run-setup .difficulty-option:not([data-mode='deathwish']) > span > small { grid-column: 1 / -1; }
+}
+.mode-options [data-mode='deathwish'] { grid-column: 1 / -1; }
+.mode-options [data-mode='deathwish'] > span {
+  position: relative;
+  isolation: isolate;
+  min-height: 80px;
+  overflow: hidden;
+  border-color: #765041;
+  background: linear-gradient(110deg, #201d1b 22%, #271a16 66%, #350f08);
+}
+.mode-options [data-mode='deathwish']:has(input:checked) > span {
+  border-color: #ff9a5c;
+  background: linear-gradient(110deg, #2b201a 22%, #3a2015 66%, #4e1609);
+}
+.mode-options [data-mode='deathwish']:has(input:focus-visible) > span { outline-color: #ffc18d; }
+.deathwish-copy { position: relative; z-index: 1; display: grid; gap: 3px; align-self: flex-start; }
+.mode-options .deathwish-copy strong { color: #fff0df; }
+.deathwish-copy small { color: #ffbd91; }
+.deathwish-scene { position: absolute; inset: 0; pointer-events: none; }
+.deathwish-flames {
+  position: absolute;
+  inset: 0 0 0 24%;
+  mask-image: linear-gradient(to right, transparent, #000 29%);
+}
+.deathwish-flames::before {
+  position: absolute;
+  inset: 16% 0 0;
+  background: radial-gradient(ellipse at 70% 115%, #fd6e3c53, transparent 66%);
+  content: '';
+}
+.deathwish-flames i {
+  --lean: 11deg;
+  position: absolute;
+  inset: auto auto -33px 40%;
+  width: clamp(30px, 8vw, 68px);
+  height: 70px;
+  clip-path: polygon(0 100%, 5% 77%, 19% 60%, 31% 38%, 29% 20%, 44% 40%, 54% 51%, 63% 30%, 63% 0, 77% 19%, 89% 44%, 98% 71%, 100% 100%);
+  background: radial-gradient(ellipse at 60% 92%, #ffe2a7 0%, #ff952b 33%, #e04b21 63%, #8b2919 98%);
+  opacity: .76;
+  transform: skewX(var(--lean)) rotate(-10deg);
+  transform-origin: 50% 92%;
+  animation: deathwish-flame 1.1s ease-in-out 3;
+}
+.deathwish-flames i:nth-child(1) { left: 8%; height: 52px; opacity: .42; animation-delay: .12s; }
+.deathwish-flames i:nth-child(2) { left: 23%; height: 63px; --lean: -9deg; animation-delay: .22s; }
+.deathwish-flames i:nth-child(3) { left: 39%; height: 75px; animation-delay: .04s; }
+.deathwish-flames i:nth-child(4) { left: 51%; height: 65px; --lean: -13deg; animation-delay: .35s; }
+.deathwish-flames i:nth-child(5) { left: 64%; height: 82px; animation-delay: .18s; }
+.deathwish-flames i:nth-child(6) { left: 77%; height: 61px; --lean: -8deg; animation-delay: .1s; }
+.deathwish-flames i:nth-child(7) { left: 88%; height: 76px; animation-delay: .29s; }
+.deathwish-embers { position: absolute; inset: 0; }
+.deathwish-embers i {
+  position: absolute;
+  right: 29%;
+  bottom: 17px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffc37a;
+  box-shadow: 0 0 5px #fa8251;
+  opacity: .4;
+  animation: deathwish-ember 1.65s ease-out 2;
+}
+.deathwish-embers i:nth-child(2) { right: 8%; bottom: 14px; animation-delay: .24s; }
+.deathwish-embers i:nth-child(3) { right: 42%; bottom: 10px; animation-delay: .38s; }
+.deathwish-embers i:nth-child(4) { right: 18%; bottom: 7px; animation-delay: .16s; }
+.deathwish-embers i:nth-child(5) { right: 3%; bottom: 23px; animation-delay: .47s; }
+.deathwish-skulls {
+  position: absolute;
+  right: clamp(14px, 5%, 28px);
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 3vw, 16px);
+  transform: translateY(-46%);
+}
+.deathwish-skulls i {
+  --tilt: -13deg;
+  position: relative;
+  width: 29px;
+  height: 25px;
+  margin-bottom: 7px;
+  border-radius: 52% 52% 40% 40%;
+  background:
+    radial-gradient(ellipse 4px 5px at 30% 60%, #2b1712 88%, transparent 100%),
+    radial-gradient(ellipse 4px 5px at 70% 60%, #2b1712 88%, transparent 100%),
+    radial-gradient(ellipse 2px 2.5px at 50% 78%, #45221a 88%, transparent 100%),
+    linear-gradient(145deg, #fff0d6, #d7a187);
+  box-shadow: 1px 3px 0 #591e12;
+  transform: rotate(var(--tilt));
+  animation: deathwish-skull 1.65s ease-in-out 2;
+}
+.deathwish-skulls i::after {
+  position: absolute;
+  inset: auto 22% -6px;
+  height: 8px;
+  border-radius: 0 0 27% 27%;
+  background: repeating-linear-gradient(90deg, #ebc3a7 0 4px, #9e6654 4px 5px);
+  content: '';
+}
+.deathwish-skulls i + i { --tilt: 12deg; scale: 1.28; animation-delay: .19s; }
+@keyframes deathwish-flame {
+  0%, 100% { transform: skewX(var(--lean)) rotate(-10deg) scaleY(1); }
+  45% { transform: skewX(var(--lean)) rotate(-4deg) scaleY(1.21); }
+  72% { transform: skewX(var(--lean)) rotate(-16deg) scaleY(.89); }
+}
+@keyframes deathwish-ember {
+  0% { transform: translate(0, 7px); opacity: 0; }
+  26% { opacity: .8; }
+  100% { transform: translate(-10px, -33px); opacity: 0; }
+}
+@keyframes deathwish-skull {
+  0%, 100% { transform: translateY(0) rotate(var(--tilt)); }
+  48% { transform: translateY(-6px) rotate(calc(var(--tilt) * .55)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deathwish-scene i { animation: none; }
+}
+
 .setup-start { display: flex; justify-content: space-between; align-items: center; min-height: 52px; margin-top: 24px; padding: 10px 16px; border: 0; background: var(--accent); color: #0d0d0c; font: 850 20px var(--font-display); letter-spacing: -.03em; text-transform: uppercase; }
 .setup-start:hover, .setup-start:focus-visible { background: var(--ink); }
 

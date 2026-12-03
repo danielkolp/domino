@@ -27,9 +27,12 @@ export function tierFor(questionNumber: number): Tier {
 }
 
 export const DIFFICULTIES = {
-  relaxed: { label: 'Relaxed', timeScale: 1.5, targetShift: -0.4 },
-  classic: { label: 'Classic', timeScale: 1, targetShift: 0 },
-  expert: { label: 'Expert', timeScale: 0.6, targetShift: 1.2 },
+  // The original keys keep saved preferences and personal bests usable.
+  relaxed: { label: 'Easy', detail: 'Broad, familiar clues', targetShift: [-0.65, -1.9], openingSample: 10, openingFit: 3, openingBreadth: 1.6, clueFit: 2, linkTolerance: 0.3 },
+  classic: { label: 'Medium', detail: 'Everyday trivia', targetShift: [0, 0], openingSample: 8, openingFit: 1, openingBreadth: 1.2, clueFit: 1, linkTolerance: Infinity },
+  hard: { label: 'Hard', detail: 'More specific clues', targetShift: [0.6, 0.6], openingSample: 10, openingFit: 1.15, openingBreadth: 0.95, clueFit: 2, linkTolerance: 0.45 },
+  expert: { label: 'Expert', detail: 'Deep cuts', targetShift: [1.2, 1.2], openingSample: 12, openingFit: 1.25, openingBreadth: 0.75, clueFit: 2.5, linkTolerance: 0.4 },
+  deathwish: { label: 'Deathwish', detail: 'The toughest clues', targetShift: [2, 2], openingSample: 18, openingFit: 1.45, openingBreadth: 0.45, clueFit: 3, linkTolerance: 0.35 },
 } as const;
 
 export type Difficulty = keyof typeof DIFFICULTIES;
@@ -42,10 +45,11 @@ export function runTier(questionNumber: number, difficulty: Difficulty = 'classi
   const tier = tierFor(questionNumber);
   if (difficulty === 'classic') return tier;
   const profile = DIFFICULTIES[difficulty];
+  const [first, last] = profile.targetShift;
+  const shift = first + (last - first) * (tier.index / (TIERS.length - 1));
   return {
     ...tier,
-    seconds: Math.round(tier.seconds * profile.timeScale),
-    target: Math.max(1, Math.min(6, tier.target + profile.targetShift)),
+    target: Math.max(1, Math.min(6, tier.target + shift)),
   };
 }
 

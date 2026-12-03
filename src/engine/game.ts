@@ -1,4 +1,4 @@
-import { SELECTOR, nearDomain, runTier, type Difficulty, type Tier } from '../config/difficulty';
+import { DIFFICULTIES, SELECTOR, nearDomain, runTier, type Difficulty, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
 import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
@@ -144,6 +144,8 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
     inHub: (n, hub) => n === hub || (g.out.get(n) ?? []).some((e) => e.rel === 'member_of' && e.o === hub),
     lastRel: run.chain[run.chain.length - 1]?.questionId.split('|')[1],
     tier,
+    clueFit: DIFFICULTIES[run.difficulty ?? 'classic'].clueFit,
+    deepCuts: run.difficulty === 'deathwish',
     topic: run.topic,
     allowDeadEnds,
     need,
@@ -205,15 +207,28 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number,
     shuffle(rng, own).slice(0, 12),
     shuffle(rng, related).slice(0, 12),
   ];
+  const tolerance = DIFFICULTIES[run.difficulty ?? 'classic'].linkTolerance;
+  let best: Active | null = null;
+  let bestCost = Infinity;
   for (const allowDeadEnds of [false, true]) {
-    for (const ids of stages) {
+    for (const [stage, ids] of stages.entries()) {
       if (!ids.length) continue;
       const picked = ask(g, run, ids, tier, `link:${ids[0]}`, allowDeadEnds, need, from);
       if (!picked) continue;
       const subject = picked.question.subject;
-      return activeFrom(g, picked, base(subject, subject === from ? {} : { via: from }), need);
+      const active = activeFrom(g, picked, base(subject, subject === from ? {} : { via: from }), need);
+      // Widen to other linked subjects if the direct clue misses the difficulty target.
+      // Favor short pivots and answers that have another question behind them.
+      const distance = Math.abs(picked.difficulty - tier.target);
+      const cost = distance + stage * 0.22 + (allowDeadEnds ? 0.35 : 0);
+      if (cost < bestCost) {
+        best = active;
+        bestCost = cost;
+      }
+      if (distance <= tolerance) return best;
     }
   }
+  if (best) return best;
 
   if (!allowFresh) return null;
   const candidates = run.topic
@@ -246,6 +261,15 @@ function advance(g: Graph, run: Run, from: string, n: number): Active | null {
   // a fresh single-answer clue, then look for a list again on the next round.
   return advanceOnce(g, run, from, n);
 }
+
+// Everyday categories give Easy a varied set of accessible first clues.
+const EASY_SUBJECTS = [
+  'kg_woman', 'kg_actor', 'kg_band', 'kg_video_game', 'kg_board_game', 'kg_sport', 'kg_footballer',
+  'food_coffee_drinks', 'lex_fruit', 'lex_vegetable', 'lex_bird', 'lex_mammal',
+  'periodic_table', 'solar_system', 'kg_company', 'kg_website', 'kg_programming_language', 'tech_chatgpt',
+  'lex_aircraft', 'lex_road_vehicle', 'weather_cloud_families',
+  'soccer_la_liga_2026', 'lol_playable_champions', 'math_primes_under_100', 'eu', 'olympians',
+];
 
 /** Famous, well-connected entities per domain: what a run may open with. */
 const pools = new WeakMap<Graph, Map<Domain, string[]>>();
@@ -298,11 +322,19 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     order = [];
     for (let i = 0; order.length < 200 && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) order.push(l[i]);
   }
+  if (difficulty === 'relaxed' && !opts.starters?.length) {
+    const familiar = EASY_SUBJECTS.filter((id) => {
+      const entity = g.entities.get(id);
+      return !!entity && (!topic || entity.domain === topic);
+    });
+    order = [...new Set([...shuffle(rng, familiar), ...order])];
+  }
   const need = multi ? needFor(tier) : undefined;
   const recent = new Set(run.recentPrompts);
+  const profile = DIFFICULTIES[difficulty ?? 'classic'];
   let opening: Active | undefined;
-  const fit = (x: Active) => Math.abs(x.picked.difficulty - tier.target)
-    + (x.picked.open < 3 ? 1.2 : 0) + (recent.has(promptKey(x.picked.question)) ? 8 : 0)
+  const fit = (x: Active) => profile.openingFit * Math.abs(x.picked.difficulty - tier.target)
+    + (x.picked.open < 3 ? profile.openingBreadth : 0) + (recent.has(promptKey(x.picked.question)) ? 8 : 0)
     - Math.min(multi ? 1.6 : 0.6, 0.13 * Math.log2(x.picked.open));
   for (const count of need ? [...Array.from({ length: need - 1 }, (_, j) => need - j), undefined] : [undefined]) {
     let found = 0;
@@ -312,7 +344,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
       const next = activeFrom(g, p, { n, subject, tier }, count);
       if (!opening || fit(next) < fit(opening)) opening = next;
       const fresh = !recent.has(promptKey(opening.picked.question));
-      if (++found >= 8 && fresh && opening.picked.open >= 3) break;
+      if (++found >= profile.openingSample && fresh && (opening.picked.open >= 3 || profile.openingBreadth < 1)) break;
       if (found >= 48) break;
     }
     if (opening) break;

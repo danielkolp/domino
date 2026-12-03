@@ -2,6 +2,7 @@ import { key } from '../../engine/normalize';
 import { LEXICON, REFS, WD, type LexCat, type WdRow } from '../../knowledge';
 import { SPEC, type CatSpec, type FacetKind } from '../../knowledge/spec';
 import { nearDomain } from '../../config/difficulty';
+import classSupplement from '../../knowledge/class-supplement.json';
 import olympicMedalists from '../../knowledge/olympic-medalists.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
@@ -19,6 +20,7 @@ import { vehicleTypes } from './vehicle-types';
  */
 
 const MAP_ONLY = new Set(['country_wd', 'capital_wd']);
+const CLASS_SUPPLEMENT = classSupplement as unknown as Record<string, WdRow[]>;
 
 const KIND_TYPE: Record<FacetKind, EType> = {
   country: 'country', team: 'team', company: 'company', genre: 'genre', sport: 'sport', person: 'person',
@@ -186,8 +188,11 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
   const hubFor = (spec: CatSpec) => `kg_${spec.id}`;
 
   for (const spec of SPEC) {
-    const rows = WD[spec.id];
-    if (!rows?.length) continue;
+    const primary = WD[spec.id] ?? [];
+    const primaryIds = new Set(primary.map(([id]) => id));
+    const extra = (CLASS_SUPPLEMENT[spec.id] ?? []).filter(([id]) => !primaryIds.has(id));
+    const rows = [...primary, ...extra];
+    if (!rows.length) continue;
     rowsBySpec.set(spec, rows);
     if (MAP_ONLY.has(spec.id)) {
       for (const r of rows) {
@@ -203,7 +208,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     };
     hubs.set(hub.id, hub);
     typeOf.set(hub.id, 'hub');
-    const sorted = rows.slice().sort((x, y) => y[2] - x[2]);
+    const sorted = primary.slice().sort((x, y) => y[2] - x[2]);
     const rank = new Map(sorted.map((r, i) => [r[0], i]));
     for (const r of rows) {
       r[1] = cleanLabel(r[1]);
@@ -211,7 +216,8 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
       if (!key(r[1])) continue;
       if (spec.id === 'sport' && / at the \d{4} (?:summer|winter) olympics\b/i.test(r[1])) continue;
       const qid = `Q${r[0]}`;
-      const fame = fameBands(rows.length, rank.get(r[0])!);
+      const rankInPrimary = rank.get(r[0]);
+      const fame = rankInPrimary === undefined ? refFame(r[2]) : fameBands(primary.length, rankInPrimary);
       let e = byQid.get(qid);
       if (e && e.type === 'concept' && spec.etype !== 'concept') {
         e.type = spec.etype;

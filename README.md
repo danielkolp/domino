@@ -34,8 +34,9 @@ can *prove* your answer wrong.
 Choose **Start run** to pick a topic, a difficulty and **One** or **Several** answers per
 question. In *Several* mode a question asks for a list ("Name 3 footballers.", "Name 4
 Brazilian footballers.", "Name 7 women."): every correct answer counts, in any order, and the
-clock grows with the number of answers. Relaxed, Classic and Expert start at 90, 60 and 36
-seconds respectively. The daily challenge uses the Classic clock.
+clock grows with the number of answers. Easy, Medium, Hard, Expert and Deathwish change
+which clues the game asks. All five modes use the same clock, starting at 60 seconds
+for one answer. The daily challenge uses the Medium clue profile.
 
 ---
 
@@ -178,7 +179,7 @@ within reach and the pressure comes from the clock and the chain.
 obscure its **best-known** valid answer and its subject are, a discount for large answer
 sets, and a discount when the answer's name leaks into the question.
 
-`QUALITY` in `src/config/difficulty.ts` sets hard floors that no tier can go below:
+`QUALITY` in `src/config/difficulty.ts` sets the standard clue pool's minimums:
 
 - the best-known valid answer must be reasonably famous (fame 3 of 5 up to tier III, 2 after);
 - the subject must be well known, so you are never asked about an obscure person or place;
@@ -210,9 +211,10 @@ what the archive actually offers. With 60 runs of 60 questions:
 - measured difficulty rises from about 1.3 in tier I to about 2.4 in tier VI. The archive can
   ask harder questions, but the floors above deliberately stop it.
 
-Relaxed gives 50% more time and lowers the target. Expert gives 60% of Classic time and
-raises the target. In Several mode a question with N answers gets `1 + 0.55 × (N − 1)` times
-the tier clock.
+Easy favors familiar subjects and broad answer sets. Medium follows the targets in the
+table. Hard, Expert and Deathwish raise those targets in order. Deathwish also allows
+lesser-known subjects and answers. In Several mode a question with N answers gets
+`1 + 0.55 × (N − 1)` times the tier clock in every difficulty.
 
 ## Daily challenge
 
@@ -281,6 +283,9 @@ men's and women's World Cups. To regenerate the additional snapshots, run
 `countryInfo.txt` and Nobel API `nobel.json`, the extracted GeoNames text in
 `cities/cities15000.txt`, and the OpenFootball archive extracted under
 `football/worldcup.json-master`.
+
+To merge an additional QLever class export into the supported answer banks, run
+`npx tsx scripts/knowledge/import-class-supplement.ts <classes.snapshot.json>`.
 
 Public references for selected topic packs include [Riot's Worlds archive](https://lolesports.com/en-GB/news/worlds-2024),
 the [FIFA World Cup archive](https://www.archives.fifa.com/fifa_world_cup),
