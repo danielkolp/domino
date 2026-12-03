@@ -22,8 +22,7 @@ export function tidy(s: string): string {
   return s
     .replace(/\.\.$/, '.')
     .replace(/\.\*\.$/, '.*')
-    .replace(/([?!])\.$/, '$1')
-    .replace(/([?!])\*\.$/, '$1*')
+    .replace(/([?!])(\*?)\.$/, '$1$2')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -127,6 +126,19 @@ export const TYPE_NOUNS: Partial<Record<EType, string>> = {
   animal: 'animal',
   instrument: 'instrument',
 };
+
+/** Nouns an imported entity can be grouped under ("footballer", "stadium"). */
+const kindGroup = (x: Entity) => x.kinds ?? [];
+/** "Name a Brazilian footballer." / "Name a stadium in Chad." */
+const demNoun = (o: Entity, g?: string) =>
+  o.dem ? (g && g.toLowerCase().startsWith(`${o.dem.toLowerCase()} `) ? a(g) : a(`${o.dem} ${g ?? 'person'}`)) : null;
+/** Team sports: a player is grouped by the team sport they play, not by every other occupation they had. */
+const TEAM_KINDS = new Set(['footballer', 'basketball player', 'baseball player', 'ice hockey player', 'American football player', 'rugby union player', 'woman', 'man']);
+/** Genre label that reads naturally before a noun ("jazz" + "album", "horror film" + "film"). */
+function genreNoun(genre: Entity, g?: string): string {
+  const base = genre.name.replace(/\s+(film|movie|music|video game|game|television series|series|novel|literature)$/i, '');
+  return `${base} ${g ?? ''}`.trim();
+}
 
 const personGroups = (x: Entity) => x.tags.filter((t) => t in PERSON_NOUNS);
 const companyGroups = (x: Entity) => x.tags.filter((t) => t in COMPANY_NOUNS);
@@ -655,14 +667,20 @@ export const RELATIONS: RelationDef[] = [
   R({
     id: 'archive_fact',
     label: 'CONNECTION',
-    subj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'org', 'planet', 'animal', 'film', 'band', 'album'],
-    obj: ['concept', 'building', 'city', 'country', 'person', 'invention', 'company', 'org', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
+    subj: ['concept', 'software', 'team', 'dish', 'game', 'sport', 'venue', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album'],
+    obj: ['concept', 'team', 'dish', 'game', 'sport', 'venue', 'building', 'city', 'country', 'person', 'invention', 'company', 'planet', 'animal', 'film', 'band', 'album', 'novel'],
     explain: (s, o) => `${cap(nm(s))} connects to ${nm(o)}.`,
   }),
   R({
     id: 'member_of',
     label: 'MEMBER',
-    subj: ['element', 'planet', 'animal', 'deity', 'country', 'person', 'composition', 'building', 'sculpture', 'theorem', 'concept', 'film', 'band', 'org'],
+    subj: [
+      'element', 'planet', 'animal', 'deity', 'country', 'person', 'composition', 'building', 'theorem', 'concept', 'film', 'band',
+      'continent', 'state', 'city', 'river', 'mountain', 'org', 'company', 'moon', 'event', 'treaty', 'language', 'family', 'script',
+      'novel', 'play', 'poem', 'book', 'opera', 'album', 'painting', 'sculpture', 'museum', 'university', 'movement', 'law',
+      'invention', 'software', 'instrument', 'game', 'show', 'song', 'team', 'venue', 'place', 'vehicle', 'dish', 'plant', 'genre',
+      'character', 'sport', 'thing',
+    ],
     obj: ['hub'],
     inv: { text: (o) => `Name ${a(o.noun ?? 'member of ' + nm(o))}.`, base: 0.4 },
     invClosed: (o) => !!o.complete,
@@ -708,7 +726,7 @@ export const RELATIONS: RelationDef[] = [
     obj: ['concept'],
     domain: 'soccer',
     fwd: { text: (s) => `Name a men's FIFA World Cup where ${nm(s)} started a match.`, base: 2.1 },
-    inv: { text: (o) => `Name a player who started a match at the ${nm(o)}.`, base: 1.5 },
+    inv: { text: (o) => `Name a player who started a match at the ${nm(o)}.`, base: 3.2 },
     explain: (s, o) => `${cap(nm(s))} started a match at the ${nm(o)}.`,
   }),
   R({
@@ -718,7 +736,7 @@ export const RELATIONS: RelationDef[] = [
     obj: ['concept'],
     domain: 'soccer',
     fwd: { text: (s) => `Name a men's FIFA World Cup where ${nm(s)} scored.`, base: 2.1 },
-    inv: { text: (o) => `Name a player who scored at the ${nm(o)}.`, base: 1.5 },
+    inv: { text: (o) => `Name a player who scored at the ${nm(o)}.`, base: 3.2 },
     explain: (s, o) => `${cap(nm(s))} scored at the ${nm(o)}.`,
   }),
   R({
@@ -789,7 +807,7 @@ export const RELATIONS: RelationDef[] = [
   R({
     id: 'performed_by',
     label: 'RECORDED BY',
-    subj: ['album'],
+    subj: ['album', 'song'],
     obj: ['band', 'person'],
     domain: 'music',
     fwd: { text: (s) => `Who recorded the album ${nm(s)}?`, base: 1.6 },
@@ -821,32 +839,12 @@ export const RELATIONS: RelationDef[] = [
   R({
     id: 'starring',
     label: 'STARRING',
-    subj: ['film'],
+    subj: ['film', 'show'],
     obj: ['person'],
     domain: 'film',
-    fwd: { text: (s) => `Name an actor who starred in ${nm(s)}.`, base: 1.8 },
-    inv: { text: (o) => `Name a film starring ${nm(o)}.`, base: 1.4 },
-    explain: (s, o) => `${cap(nm(o))} starred in ${nm(s)}.`,
-  }),
-  R({
-    id: 'played_for',
-    label: 'PLAYED FOR',
-    subj: ['person'],
-    obj: ['org'],
-    domain: 'soccer',
-    fwd: { text: (s) => `Which club did ${nm(s)} play for?`, base: 2.2 },
-    inv: { text: (o) => `Name a footballer who played for ${nm(o)}.`, base: 1.4 },
-    explain: (s, o) => `${cap(nm(s))} played for ${nm(o)}.`,
-  }),
-  R({
-    id: 'appears_in',
-    label: 'APPEARS IN',
-    subj: ['concept'],
-    obj: ['concept'],
-    domain: 'pop',
-    fwd: { text: (s) => `Which series or franchise features ${nm(s)}?`, base: 2.0 },
-    inv: { text: (o) => `Name a fictional character from ${nm(o)}.`, base: 1.6 },
-    explain: (s, o) => `${cap(nm(s))} appears in ${nm(o)}.`,
+    fwd: { text: (s) => `Name an actor who appeared in ${nm(s)}.`, base: 1.8 },
+    inv: { text: (o) => `Name a film or television series with ${nm(o)} in the cast.`, base: 1.4 },
+    explain: (s, o) => `${cap(nm(o))} appeared in ${nm(s)}.`,
   }),
   R({
     id: 'adapted_from',
@@ -905,7 +903,7 @@ export const RELATIONS: RelationDef[] = [
     label: 'MOVEMENT',
     subj: ['person'],
     obj: ['movement'],
-    fwd: { text: (s) => `Name an artistic or intellectual movement ${nm(s)} is associated with.`, base: 2.0 },
+    fwd: { text: (s) => `Name an artistic or intellectual movement that ${nm(s)} is associated with.`, base: 2.0 },
     inv: {
       text: (o, g) => `Name ${a(personNoun(g))} associated with ${nm(o)}.`,
       base: 1.8,
@@ -984,9 +982,119 @@ export const RELATIONS: RelationDef[] = [
     subj: ['person'],
     obj: ['animal', 'concept'],
     domain: 'nature',
-    fwd: { text: (s) => `Name a species or phenomenon ${nm(s)} is famous for studying.`, base: 2.6 },
+    fwd: { text: (s) => `Name a species or phenomenon that ${nm(s)} is famous for studying.`, base: 2.6 },
     inv: { text: (o) => `Which scientist is famous for studying ${nm(o)}?`, base: 2.4 },
     explain: (s, o) => `${cap(nm(s))} is famous for studying ${nm(o)}.`,
+  }),
+  /* ---------- imported knowledge (Wikidata facets) ---------- */
+  R({
+    id: 'citizen_of',
+    label: 'FROM',
+    subj: ['person'],
+    obj: ['country', 'state'],
+    fwd: { text: (s) => `Which country is ${nm(s)} from?`, base: 0.9 },
+    inv: {
+      text: (o, g) => (g ? (demNoun(o, g) ? `Name ${demNoun(o, g)}.` : `Name ${a(g)} from ${nm(o)}.`) : `Name a person from ${nm(o)}.`),
+      base: 1.1,
+      group: kindGroup,
+    },
+    explain: (s, o) => `${cap(nm(s))} is from ${nm(o)}.`,
+  }),
+  R({
+    id: 'plays_for',
+    label: 'PLAYED FOR',
+    subj: ['person'],
+    obj: ['team'],
+    fwd: { text: (s) => `Name a team that ${nm(s)} played for.`, base: 1.7 },
+    inv: { text: (o, g) => `Name ${a(g ?? 'player')} who played for ${nm(o)}.`, base: 1.7, group: (x) => kindGroup(x).filter((k) => TEAM_KINDS.has(k)) },
+    explain: (s, o) => `${cap(nm(s))} played for ${nm(o)}.`,
+  }),
+  R({
+    id: 'home_ground',
+    label: 'HOME GROUND',
+    subj: ['team'],
+    obj: ['venue'],
+    domain: 'sports',
+    fwd: { text: (s) => `Name a ground where ${nm(s)} have played home matches.`, base: 1.9 },
+    inv: { text: (o) => `Name a team that plays home matches at ${nm(o)}.`, base: 2.1 },
+    explain: (s, o) => `${cap(nm(s))} play at ${nm(o)}.`,
+  }),
+  R({
+    id: 'in_country',
+    label: 'LOCATED IN',
+    subj: ['team', 'venue', 'place', 'university', 'museum', 'company', 'org', 'building', 'event', 'vehicle'],
+    obj: ['country'],
+    fwd: { text: (s) => `In which country is ${nm(s)}?`, base: 0.9 },
+    inv: { text: (o, g) => `Name ${a(g ?? 'place')} in ${nm(o)}.`, base: 1.2, group: kindGroup },
+    explain: (s, o) => `${cap(nm(s))} is in ${nm(o)}.`,
+  }),
+  R({
+    id: 'origin_country',
+    label: 'ORIGIN',
+    subj: ['dish', 'sport', 'instrument', 'film', 'show', 'band', 'animal', 'vehicle', 'game', 'company', 'novel', 'song', 'album'],
+    obj: ['country'],
+    inv: {
+      text: (o, g) => (g ? (demNoun(o, g) ? `Name ${demNoun(o, g)}.` : `Name ${a(g)} from ${nm(o)}.`) : `Name something from ${nm(o)}.`),
+      base: 1.1,
+      group: kindGroup,
+    },
+    explain: (s, o) => `${cap(nm(s))} is associated with ${nm(o)}.`,
+  }),
+  R({
+    id: 'has_genre',
+    label: 'GENRE',
+    subj: ['film', 'show', 'game', 'album', 'song', 'novel', 'band'],
+    obj: ['genre'],
+    inv: { text: (o, g) => `Name ${a(genreNoun(o, g))}.`, base: 1.3, group: kindGroup },
+    explain: (s, o) => `${cap(nm(s))} is ${a(o.name)}.`.replace(/\*/g, ''),
+  }),
+  R({
+    id: 'game_developer',
+    label: 'DEVELOPED BY',
+    subj: ['game'],
+    obj: ['company'],
+    domain: 'games',
+    fwd: { text: (s) => `Which company developed ${nm(s)}?`, base: 1.6 },
+    inv: { text: (o) => `Name a video game developed by ${nm(o)}.`, base: 1.4 },
+    explain: (s, o) => `${cap(nm(s))} was developed by ${nm(o)}.`,
+  }),
+  R({
+    id: 'manufacturer',
+    label: 'MADE BY',
+    subj: ['vehicle'],
+    obj: ['company'],
+    domain: 'transport',
+    fwd: { text: (s) => `Which company makes ${nm(s)}?`, base: 1.5 },
+    inv: { text: (o, g) => `Name ${a(g ?? 'vehicle')} made by ${nm(o)}.`, base: 1.4, group: kindGroup },
+    explain: (s, o) => `${cap(nm(s))} is made by ${nm(o)}.`,
+  }),
+  R({
+    id: 'sport_of',
+    label: 'SPORT',
+    subj: ['team', 'venue', 'person', 'event'],
+    obj: ['sport'],
+    domain: 'sports',
+    fwd: { text: (s) => `Which sport is ${nm(s)} associated with?`, base: 1.2 },
+    inv: { text: (o, g) => `Name ${a(g ?? 'team')} associated with ${nm(o)}.`, base: 1.4, group: kindGroup },
+    explain: (s, o) => `${cap(nm(s))} is associated with ${nm(o)}.`,
+  }),
+  R({
+    id: 'appears_in',
+    label: 'APPEARS IN',
+    subj: ['character'],
+    obj: ['film', 'show', 'game', 'novel', 'book', 'play', 'concept', 'band'],
+    domain: 'pop',
+    fwd: { text: (s) => `In which work does ${nm(s)} appear?`, base: 1.6 },
+    inv: { text: (o) => `Name a fictional character from ${nm(o)}.`, base: 1.3 },
+    explain: (s, o) => `${cap(nm(s))} appears in ${nm(o)}.`,
+  }),
+  R({
+    id: 'related_topic',
+    label: 'RELATED',
+    subj: ['hub'],
+    obj: ['hub'],
+    symmetric: true,
+    explain: (s, o) => `${cap(nm(s))} relates to ${nm(o)}.`,
   }),
 ];
 

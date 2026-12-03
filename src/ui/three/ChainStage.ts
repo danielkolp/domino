@@ -433,19 +433,16 @@ export class ChainStage {
     } else this.nudge = 0;
 
     const fov = (this.camera.fov * Math.PI) / 180;
-    const viewH = this.compact ? 3.9 : 3.9;
+    const viewH = this.compact ? 2.75 : 3.3;
     const dist = viewH / (2 * Math.tan(fov / 2));
     const cx = this.camX;
     const j = this.nudge ? (Math.random() - 0.5) * this.nudge : 0;
     // Look slightly behind the newest tile so it sits right of centre with the run on the left.
-    const lookX = cx - (this.compact ? 0.7 : 1.4);
-    this.camera.position.set(lookX + DIR.x * dist, 0.7 + DIR.y * dist + j, DIR.z * dist);
-    this.camera.lookAt(lookX, 0.7 + j * 0.5, 0);
-    this.floor.group.position.set(cx - 1, 0, 1.7);
-    this.sun.position.set(cx - 5, 6.5, 5.5);
-    this.sun.target.position.set(cx + 0.5, 0, 0);
-    this.faceLight.position.set(cx + 7, 3.5, 6);
-    this.faceLight.target.position.set(cx - 1, 1, 0);
+    const lookX = cx - (this.compact ? 0.5 : 1.4);
+    this.camera.position.set(lookX + DIR.x * dist, 0.9 + DIR.y * dist + j, DIR.z * dist);
+    this.camera.lookAt(lookX, 0.9 + j * 0.5, 0);
+    this.sun.position.set(cx + 4, 8, 6);
+    this.sun.target.position.set(cx - 1.5, 0, 0);
 
     if (busy) this.renderer.render(this.scene, this.camera);
   };

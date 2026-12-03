@@ -18,6 +18,7 @@ export interface Saved {
   answers: number;
   totalMs: number;
   seenHowTo: boolean;
+  recentPrompts: string[];
   daily: Record<string, DailyRecord>;
   settings: RunSettings;
   bests: Record<string, number>;
@@ -32,6 +33,7 @@ const DEFAULTS: Saved = {
   answers: 0,
   totalMs: 0,
   seenHowTo: false,
+  recentPrompts: [],
   daily: {},
   settings: {},
   bests: {},
@@ -43,9 +45,10 @@ export function bestFor(saved: Saved, settings: RunSettings): number {
   return key ? saved.bests[key] ?? 0 : saved.best;
 }
 
-export function bestKey({ topic, difficulty = 'classic', answers }: RunSettings): string | undefined {
-  // Crowd runs are a different game: they keep their own best.
-  if (answers === 'crowd') return `${topic ?? 'mixed'}:${difficulty}:crowd`;
+export function bestKey({ topic, difficulty = 'classic', multi, crowd }: RunSettings): string | undefined {
+  // List runs count answers, so they keep their own records.
+  if (crowd) return `${topic ?? 'mixed'}:${difficulty}:crowd`;
+  if (multi) return `${topic ?? 'mixed'}:${difficulty}:several`;
   if (topic || difficulty !== 'classic') return `${topic ?? 'mixed'}:${difficulty}`;
 }
 
@@ -53,7 +56,13 @@ export function load(): Saved {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Saved>) };
+    const saved = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Saved>) };
+    // An earlier build stored the answer mode as `answers: 'one' | 'several' | 'crowd'`.
+    const { answers, ...settings } = saved.settings as RunSettings & { answers?: string };
+    if (answers === 'crowd') settings.crowd = true;
+    else if (answers === 'several') settings.multi = true;
+    saved.settings = settings;
+    return saved;
   } catch {
     return { ...DEFAULTS };
   }
@@ -71,4 +80,11 @@ export function update(fn: (s: Saved) => Saved): Saved {
   const next = fn(load());
   save(next);
   return next;
+}
+
+/** Remember displayed Free Play questions, including rounds the player quits. */
+export function rememberPrompt(prompt: string): void {
+  update((s) => ({
+    ...s, recentPrompts: [...(s.recentPrompts ?? []).filter((p) => p !== prompt), prompt].slice(-240),
+  }));
 }

@@ -1,14 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES, type Difficulty } from '../../config/difficulty';
-import { isTopic, topicLabel } from '../../config/topics';
+import { topicLabel } from '../../config/topics';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
 import { Pips } from '../components/DominoTile';
+import { TopicPicker } from '../components/TopicPicker';
 
 const featured: Domain[] = ['lol', 'soccer', 'pop'];
 const otherTopics = DOMAINS.filter((topic) => !featured.includes(topic))
   .sort((a, b) => topicLabel(a).localeCompare(topicLabel(b)));
 const difficulties = Object.keys(DIFFICULTIES) as Difficulty[];
+
+const ANSWER_MODES = [
+  { id: 'single', label: 'One', detail: 'Name a footballer', pips: 1 },
+  { id: 'multi', label: 'Several', detail: 'Up to 7 answers', pips: 3 },
+  { id: 'crowd', label: 'Crazy', detail: 'Name 20 women', pips: 6 },
+] as const;
+
+function answerMode(settings: RunSettings): (typeof ANSWER_MODES)[number]['id'] {
+  return settings.crowd ? 'crowd' : settings.multi ? 'multi' : 'single';
+}
 
 interface Props {
   settings: RunSettings;
@@ -19,13 +30,14 @@ interface Props {
 
 export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const topicInput = useRef<HTMLSelectElement>(null);
+  const [ignition, setIgnition] = useState(0);
+  const ignite = () => setIgnition((previous) => previous + 1);
   const difficulty = settings.difficulty ?? 'classic';
 
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    topicInput.current?.focus();
+    element.querySelector<HTMLElement>('.topic-button')?.focus();
     return () => element.close();
   }, []);
 
@@ -41,63 +53,101 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
           <h2 id="run-setup-title">Set up a run</h2>
           <button type="button" onClick={onClose}>Back <kbd>Esc</kbd></button>
         </header>
-        <label className="setup-label" htmlFor="run-topic">Topic</label>
-        <select
-          id="run-topic"
-          ref={topicInput}
-          value={settings.topic ?? ''}
-          onChange={(e) => {
-            const topic = e.currentTarget.value;
-            onSettings({ ...settings, topic: isTopic(topic) ? topic : undefined });
-          }}
-        >
-          <option value="">Mixed topics</option>
-          <optgroup label="Featured topics">
-            {featured.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
-          </optgroup>
-          <optgroup label="More topics">
-            {otherTopics.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
-          </optgroup>
-        </select>
-        <fieldset className="setup-difficulty">
-          <legend className="setup-label">Difficulty</legend>
-          <div className="difficulty-options">
-            {difficulties.map((id, index) => (
-              <label key={id} className="difficulty-option">
-                <input
-                  className="sr-only"
-                  type="radio"
-                  name="difficulty"
-                  value={id}
-                  checked={id === difficulty}
-                  aria-labelledby={`difficulty-${id}`}
-                  aria-describedby={`blurb-${id}`}
-                  onChange={() => onSettings({ ...settings, difficulty: id })}
-                />
-                <span>
-                  <Pips count={index + 1} size={20} />
-                  <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
-                  <small id={`blurb-${id}`}>{DIFFICULTIES[id].blurb}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="setup-label" htmlFor="run-answers">Answers</label>
-        <select
-          id="run-answers"
-          value={settings.answers ?? 'one'}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            onSettings({ ...settings, answers: value === 'several' || value === 'crowd' ? value : 'one' });
-          }}
-        >
-          <option value="one">One per question</option>
-          <option value="several">Several now and then (Name 3 …)</option>
-          <option value="crowd">Crazy: name a crowd every time (Name 20 women)</option>
-        </select>
+        <div className="setup-controls">
+          <span className="setup-label" id="run-topic-label">Topic</span>
+          <TopicPicker
+            value={settings.topic}
+            labelledBy="run-topic-label"
+            groups={[
+              { label: 'Featured topics', topics: featured },
+              { label: 'More topics', topics: otherTopics },
+            ]}
+            onChange={(topic) => onSettings({ ...settings, topic })}
+          />
+          <fieldset className="setup-difficulty">
+            <legend className="setup-label">Answers per question</legend>
+            <div className="difficulty-options">
+              {ANSWER_MODES.map((mode) => (
+                <label key={mode.id} className="difficulty-option">
+                  <input
+                    className="sr-only"
+                    type="radio"
+                    name="answers"
+                    value={mode.id}
+                    checked={answerMode(settings) === mode.id}
+                    aria-labelledby={`answers-${mode.id}`}
+                    onChange={() => onSettings({ ...settings, multi: mode.id === 'multi' || undefined, crowd: mode.id === 'crowd' || undefined })}
+                  />
+                  <span>
+                    <Pips count={mode.pips} size={20} />
+                    <strong id={`answers-${mode.id}`}>{mode.label}</strong>
+                    <small>{mode.detail}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="setup-difficulty">
+            <legend className="setup-label">Difficulty</legend>
+            <div className="difficulty-options mode-options">
+              {difficulties.map((id, index) => (
+                <label key={id} className="difficulty-option" data-mode={id}>
+                  <input
+                    className="sr-only"
+                    type="radio"
+                    name="difficulty"
+                    value={id}
+                    checked={id === difficulty}
+                    aria-labelledby={`difficulty-${id}`}
+                    aria-describedby={`mode-detail-${id}`}
+                    onFocus={(event) => {
+                      if (id === 'deathwish' && event.currentTarget.matches(':focus-visible')) ignite();
+                    }}
+                    onChange={() => {
+                      if (id === 'deathwish') ignite();
+                      onSettings({ ...settings, difficulty: id });
+                    }}
+                  />
+                  <span>
+                    {id === 'deathwish' ? (
+                      <>
+                        <span className="deathwish-copy">
+                          <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
+                          <small id={`mode-detail-${id}`}>{DIFFICULTIES[id].detail}</small>
+                        </span>
+                        <DeathwishScene key={ignition} />
+                      </>
+                    ) : (
+                      <>
+                        <Pips count={index + 1} size={20} />
+                        <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
+                        <small id={`mode-detail-${id}`}>{DIFFICULTIES[id].detail}</small>
+                      </>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
         <button type="submit" className="setup-start">Start run <span aria-hidden>↵</span></button>
       </form>
     </dialog>
+  );
+}
+
+function DeathwishScene() {
+  return (
+    <span className="deathwish-scene" aria-hidden="true">
+      <span className="deathwish-flames">
+        <i /><i /><i /><i /><i /><i /><i />
+      </span>
+      <span className="deathwish-embers">
+        <i /><i /><i /><i /><i />
+      </span>
+      <span className="deathwish-skulls">
+        <i /><i />
+      </span>
+    </span>
   );
 }

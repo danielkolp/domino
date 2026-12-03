@@ -1,10 +1,12 @@
 import { surnamesOf, type Graph } from '../graph/build';
 import { REL } from '../graph/relations';
-import { coreWords, distance, isWordPrefix, key, tolerance, words } from './normalize';
+import { GENERIC_WORDS, autoAliases, distance, key, singular, stemKey, tolerance, words } from './normalize';
 import type { Question } from './questions';
 
+export type AcceptHow = 'exact' | 'variant' | 'surname' | 'partial' | 'fuzzy' | 'external';
+
 export type Verdict =
-  | { kind: 'accept'; id: string; how: 'exact' | 'surname' | 'fuzzy' }
+  | { kind: 'accept'; id: string; how: AcceptHow }
   | { kind: 'wrong'; id: string }
   | { kind: 'duplicate'; id: string }
   | { kind: 'ambiguous' }
@@ -12,80 +14,160 @@ export type Verdict =
   | { kind: 'empty' };
 
 /**
+ * Everything needed to recognise an answer to one question, computed once per
+ * question (a "Name a footballer" question has thousands of valid answers).
+ */
+interface AnswerIndex {
+  /** key → answer ids (names, aliases and edge-specific aliases). */
+  exact: Map<string, string[]>;
+  canonical: Map<string, string[]>;
+  preferred: Map<string, string[]>;
+  /** plural-folded key → answer ids. */
+  stem: Map<string, string[]>;
+  /** Every name variant as words, for partial-name matching. */
+  seqs: { id: string; words: string[] }[];
+}
+
+const indexes = new WeakMap<Question, AnswerIndex>();
+
+function push(m: Map<string, string[]>, k: string, id: string) {
+  const arr = m.get(k);
+  if (!arr) m.set(k, [id]);
+  else if (!arr.includes(id)) arr.push(id);
+}
+
+function answerIndex(g: Graph, q: Question): AnswerIndex {
+  const hit = indexes.get(q);
+  if (hit) return hit;
+  const exact = new Map<string, string[]>();
+  const canonical = new Map<string, string[]>();
+  const preferred = new Map<string, string[]>();
+  const stem = new Map<string, string[]>();
+  const seqs: AnswerIndex['seqs'] = [];
+  const add = (id: string, name: string) => {
+    const w = words(name);
+    if (!w.length) return;
+    push(exact, w.join(''), id);
+    push(stem, w.map(singular).join(''), id);
+    if (w.length > 1 || w[0].length >= 4) seqs.push({ id, words: w });
+  };
+  for (const id of q.answers) {
+    const e = g.entities.get(id);
+    if (!e) continue;
+    add(id, e.name);
+    push(canonical, key(e.name), id);
+    for (const a of e.aliases) add(id, a);
+    for (const a of e.preferredAliases ?? []) {
+      push(preferred, key(a), id);
+      add(id, a);
+    }
+    for (const a of autoAliases(e.name, e.type === 'person' ? 'person' : undefined)) add(id, a);
+  }
+  for (const { name, id } of q.answerAliases ?? []) add(id, name);
+  const built = { exact, canonical, preferred, stem, seqs };
+  indexes.set(q, built);
+  return built;
+}
+
+/** Typed words are a run of consecutive words inside `name` (or the other way round for short names). */
+function containsRun(name: string[], typed: string[]): number {
+  for (let i = 0; i + typed.length <= name.length; i++) {
+    let ok = true;
+    for (let j = 0; j < typed.length; j++) if (name[i + j] !== typed[j]) { ok = false; break; }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+/**
  * Deterministic, conservative validation.
  *
  * Fatal only when the archive can *prove* the answer wrong. A typo, an
  * uncatalogued-but-plausible answer, or an incomplete record never ends a run:
- * it returns `unverified` and the clock keeps running.
+ * it returns `unverified` and the clock keeps running (the UI may then ask
+ * Wikidata, see engine/verify.ts).
  */
 export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<string>): Verdict {
   const k = key(input);
   if (!k) return { kind: 'empty' };
 
-  const answers = new Set(q.answers);
-  const aliases = q.answerAliases ?? [];
-  const scoped = aliases.filter(({ name }) => key(name) === k).map(({ id }) => id);
-  const kc = coreWords(input).join('');
-  const exact = [...new Set([...scoped, ...(g.alias.get(k) ?? []), ...(kc && kc !== k ? g.alias.get(kc) ?? [] : [])])];
-  const named = exact.filter((id) => key(g.entities.get(id)!.name) === k);
-  const resolve = (ids: string[], how: 'exact' | 'surname' | 'fuzzy'): Verdict | undefined => {
-    if (ids.length > 1) return { kind: 'ambiguous' };
+  const idx = answerIndex(g, q);
+  const resolve = (ids: string[], how: AcceptHow): Verdict | undefined => {
+    if (ids.length > 1) {
+      // A shared checklist name is a valid example when every referent is in
+      // this category. Count the name once and let scientific names distinguish
+      // its species. A partial name still needs clarification.
+      if (how !== 'exact' || q.rel !== 'member_of' || q.dir !== 'inv' || !ids.every((id) => g.entities.get(id)?.taxon)) {
+        return { kind: 'ambiguous' };
+      }
+      const seen = ids.find((id) => used.has(id));
+      if (seen) return { kind: 'duplicate', id: seen };
+    }
     const [id] = ids;
     if (!id) return undefined;
     return used.has(id) ? { kind: 'duplicate', id } : { kind: 'accept', id, how };
   };
 
-  const exactAnswer = resolve(named.filter((id) => answers.has(id)), 'exact') ??
-    resolve(exact.filter((id) => answers.has(id)), 'exact');
-  if (exactAnswer) return exactAnswer;
+  const exact = g.alias.get(k) ?? [];
+  const canonical = idx.canonical.get(k) ?? [];
+  const local = resolve(idx.preferred.get(k) ?? [], 'exact') ??
+    resolve(canonical, 'exact') ??
+    resolve(idx.exact.get(k) ?? [], 'exact') ??
+    resolve(idx.stem.get(stemKey(input)) ?? [], 'variant');
+  if (local) return local;
 
   if (k.length >= 4) {
     const surname = resolve(q.answers.filter((id) => surnamesOf(g, id).includes(k)), 'surname');
     if (surname) return surname;
   }
 
-  // Multi-word short forms can omit a trailing descriptor ("cross country skiing").
-  // For a single word, use known aliases unless it is an ambiguous beginning.
-  if (!exact.length) {
-    const typed = coreWords(input);
-    const byPrefix = q.answers.filter((id) => {
-      const e = g.entities.get(id)!;
-      return isWordPrefix(typed, words(e.name)) || isWordPrefix(typed, coreWords(e.name));
-    });
-    if (typed.length > 1 || byPrefix.length > 1) {
-      const prefix = resolve(byPrefix, 'exact');
-      if (prefix) return prefix;
+  const typed = words(input).map(singular);
+  const generic = typed.length === 1 && GENERIC_WORDS.has(typed[0]);
+  if (!generic && (typed.length > 1 || k.length >= 4)) {
+    const matches = new Set<string>();
+    for (const variant of idx.seqs) {
+      const name = variant.words.map(singular);
+      const at = containsRun(name, typed);
+      if (at < 0 || typed.length >= name.length) continue;
+      if (typed.length === 1 && (at !== 0 || g.entities.get(variant.id)?.type === 'person')) continue;
+      matches.add(variant.id);
+    }
+    if (!exact.length || matches.size > 1) {
+      const partial = resolve([...matches], 'partial');
+      if (partial) return partial;
     }
   }
 
   if (exact.length) {
     if (exact.length === 1 && used.has(exact[0])) return { kind: 'duplicate', id: exact[0] };
-    const candidates = named.length ? named : exact;
-    const wrong = candidates.filter((id) => definitelyWrong(g, q, id));
-    if (wrong.length === candidates.length) return { kind: 'wrong', id: wrong[0] };
+    const named = exact.filter((id) => key(g.entities.get(id)!.name) === k);
+    const hits = named.length ? named : exact;
+    const typedHits = hits.filter((id) => q.answerTypes.includes(g.entities.get(id)!.type));
+    const candidates = typedHits.length ? typedHits : hits;
+    if (candidates.every((id) => definitelyWrong(g, q, id))) return { kind: 'wrong', id: candidates[0] };
     return { kind: 'unverified' };
   }
 
-  // 4. Conservative fuzzy match, only if nothing outside the set is closer.
+  // 7. Conservative fuzzy match, only if nothing outside the set is closer.
   const short = /^[a-z]{4}$/.test(k);
   const tol = short ? 1 : tolerance(k.length);
   if (tol > 0) {
     let bestDistance = tol + 1;
     const bestIds = new Set<string>();
-    const answerKeys = new Set<string>();
-    for (const id of answers) {
-      const scopedKeys = aliases.filter((alias) => alias.id === id).map((alias) => key(alias.name));
-      for (const cand of [...(g.keys.get(id) ?? []), ...surnamesOf(g, id), ...scopedKeys]) {
-        answerKeys.add(cand);
-        if (short && !isAdjacentSwap(k, cand)) continue;
-        const d = distance(k, cand, tol);
-        if (d > tol || d > bestDistance) continue;
-        if (d < bestDistance) {
-          bestDistance = d;
-          bestIds.clear();
-        }
-        bestIds.add(id);
+    const answers = new Set(q.answers);
+    const answerKeys = new Map(idx.exact);
+    for (const id of q.answers) {
+      for (const name of surnamesOf(g, id)) push(answerKeys, name, id);
+    }
+    for (const [cand, ids] of answerKeys) {
+      if (short && !isAdjacentSwap(k, cand)) continue;
+      const d = distance(k, cand, tol);
+      if (d > tol || d > bestDistance) continue;
+      if (d < bestDistance) {
+        bestDistance = d;
+        bestIds.clear();
       }
+      for (const id of ids) bestIds.add(id);
     }
     if (bestIds.size === 1) {
       for (const [id, ks] of g.keys) {
@@ -93,8 +175,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
         for (const cand of [...ks, ...surnamesOf(g, id)]) {
           // A name shared by multiple places can still be clear in the clue's context.
           if (answerKeys.has(cand)) continue;
-          // For four-letter typos only a competing swap counts; an archive of tens of
-          // thousands of names always has some word one letter away.
+          // A four-letter transposition is only ambiguous with another transposition.
           if (short && !isAdjacentSwap(k, cand)) continue;
           if (distance(k, cand, bestDistance) <= bestDistance) return { kind: 'unverified' };
         }
@@ -120,9 +201,8 @@ export function definitelyWrong(g: Graph, q: Question, x: string): boolean {
   // x's own list for this relation is known to be partial: it can't be ruled out.
   if (q.dir === 'inv' && e.tags.includes(`open:${q.rel}`)) return false;
   if (q.closed) return true;
-  if (q.rel === 'member_of' || q.rel === 'archive_fact' || x.startsWith('cls_')) return false;
+  if (q.rel === 'member_of' || q.rel === 'archive_fact') return false;
   const def = REL[q.rel];
-  if (!def) return false;
   if (q.dir === 'inv') {
     // x's object list for this relation is complete and does not contain the subject.
     const mine = (g.out.get(x) ?? []).filter((ed) => ed.rel === q.rel);

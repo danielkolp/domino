@@ -1,4 +1,5 @@
-import { keyVariants, words } from '../engine/normalize';
+import { key, words } from '../engine/normalize';
+import { resolvedQid } from './data/qids';
 import { REL } from './relations';
 import type { DataModule, Edge, Entity } from './schema';
 
@@ -60,22 +61,21 @@ export function buildGraph(modules: DataModule[]): Graph {
   markCommonNouns(entities);
 
   const raw: Edge[] = modules.flatMap((m) => m.edges);
-  const seen = new Set<string>();
+  const seen = new Map<string, Edge>();
   const edges: Edge[] = [];
   const add = (e: Edge) => {
     const k = `${e.s}|${e.rel}|${e.o}`;
-    if (seen.has(k)) {
+    const existing = seen.get(k);
+    if (existing) {
       // Merge edge-specific text into the existing edge rather than duplicating.
-      const existing = edges.find((x) => x.s === e.s && x.rel === e.rel && x.o === e.o);
-      if (existing) {
-        existing.q ??= e.q;
-        existing.qi ??= e.qi;
-        existing.note ??= e.note;
-        existing.objectAliases ??= e.objectAliases;
-      }
+      existing.q ??= e.q;
+      existing.qi ??= e.qi;
+      existing.note ??= e.note;
+      existing.objectAliases ??= e.objectAliases;
+      existing.clueBase ??= e.clueBase;
       return;
     }
-    seen.add(k);
+    seen.set(k, e);
     edges.push(e);
   };
 
@@ -120,7 +120,10 @@ export function buildGraph(modules: DataModule[]): Graph {
   const surname = new Map<string, string>();
   for (const e of entities.values()) {
     const ks = new Set<string>();
-    for (const n of [e.name, ...e.aliases]) for (const k of keyVariants(n)) if (k) ks.add(k);
+    for (const n of [e.name, ...e.aliases]) {
+      const k = key(n);
+      if (k) ks.add(k);
+    }
     keys.set(e.id, [...ks]);
     for (const k of ks) {
       const arr = alias.get(k);
@@ -143,8 +146,8 @@ export function buildGraph(modules: DataModule[]): Graph {
 
   const wikidataIds = new Map<string, string>();
   for (const e of entities.values()) {
-    const qid = e.wikidataId ?? /^(?:wd|cls)_(Q\d+)$/.exec(e.id)?.[1];
-    if (qid && (!wikidataIds.has(qid) || !/^(?:wd|cls)_/.test(e.id))) wikidataIds.set(qid, e.id);
+    const qid = e.qid ?? /^wd_(Q\d+)$/.exec(e.id)?.[1] ?? resolvedQid(e.id);
+    if (qid && (!wikidataIds.has(qid) || !e.id.startsWith('wd_'))) wikidataIds.set(qid, e.id);
   }
 
   return { entities, edges, out, in: inn, alias, keys, surname, wikidataIds, hubs };

@@ -12,6 +12,13 @@ birthplace fields through 2025.
 OpenFootball, https://github.com/openfootball/worldcup.json
 CC0 1.0. Domino derives named starters and goalscorers from match records for
 the men's FIFA World Cup finals tournaments from 1930 through 2026.
+Recorded starters and goalscorers also qualify for footballer and athlete clues.
+
+Robert Griffin, Olympic history, CC0. Domino includes public names of medalists
+at the 1896–2016 Summer and Winter Games, with category membership for football
+and women's Olympic events.
+https://github.com/rgriff23/Olympic_history
+https://www.kaggle.com/datasets/heesoo37/120-years-of-olympic-history-athletes-and-results
 
 FIFA tournament records for winners and hosts.
 https://www.fifa.com/en/tournaments/mens/worldcup
@@ -33,19 +40,89 @@ https://awardsdatabase.oscars.org/
 FIDE Laws of Chess, Articles 2 and 3 for the pieces and special moves.
 https://handbook.fide.com/chapter/E012023
 
+Worlds finalists and champions, 2011–2026, cross-checked against tournament history.
+https://www.strafe.com/articles/read/league-of-legends-worlds-winners-list/
+
+Official club lists for the 2026–27 La Liga and Premier League seasons.
+https://www.laliga.com/en-ES/laliga-easports/standing
+https://www.premierleague.com/en/news/4365156
+
+Academy Awards Database, Animated Feature winners at the 2002–2026 ceremonies.
+https://awardsdatabase.oscars.org/
+
+FIDE Laws of Chess, Articles 2 and 3 for the pieces and special moves.
+https://handbook.fide.com/chapter/E012023
+
 IUPAC's naming announcement for Moscovium and BnF's Camus bibliography.
 https://iupac.org/iupac-announces-the-names-of-the-elements-113-115-117-and-118/
 https://www.bnf.fr/sites/default/files/2019-07/biblio_albert_camus.pdf
 
 Wikidata, https://www.wikidata.org/
 CC0 1.0. Domino includes a curated import of births, prizes, discoveries,
-eponyms and moons.
+eponyms and moons, and a large category snapshot: notable people, films,
+television series, video games, albums, songs, clubs, teams, venues,
+companies, foods, sports and more, with their English aliases and a few
+facts each (nationality, clubs, cast, director, developer, genre, country,
+manufacturer). When an answer is not in the snapshot, Free Play can search
+Wikidata for the submitted answer and check the resulting item IDs against
+Wikidata’s query service or its QLever index. If no name matches, it can
+look up an exact Wikipedia article title or redirect before checking the facts.
+The supplemental class snapshot adds distinct entries from a Wikidata export
+queried through QLever. It is merged by Wikidata ID with the existing archive.
+The relationship snapshot adds non-deprecated cast, director, character
+appearance and team membership records between identified archive entries.
+https://qlever.dev/wikidata
 
-Wikidata class snapshot (video games, board games, sports, venues, footballers
-and the clubs they played for, films and cast, actors, characters, dishes and
-more), fetched with QLever, https://qlever.dev/ — CC0 1.0. Top members of each
-class by Wikipedia coverage, with their English labels and aliases.
+The offline bird, mammal and amphibian answer banks derive species names
+and aliases from the following CC BY 4.0 checklists. Domino extracts and
+normalizes the names and combines them with its existing trivia entries.
+https://creativecommons.org/licenses/by/4.0/
 
-Live answer checking in Free Play: for supported clues, the submitted answer can
-be sent to Wikidata to look up a matching item and verify it against the clue.
-Daily games use the bundled archive. Set VITE_LIVE_LOOKUP=off to disable live checks.
+AviList Core Team (2026), AviList, The Global Avian Checklist, v2026.
+Species-rank records, including extinct species and regional English names
+supplied by the checklist. https://doi.org/10.2173/avilist.v2026
+https://explore.avilist.org/data/avilist-2026.json
+
+Mammal Diversity Database (2026), Version 2.5, American Society of Mammalogists.
+https://doi.org/10.5281/zenodo.21654811
+
+AmphibiaWeb, University of California, Berkeley, taxonomy snapshot of
+April 1, 2026. https://github.com/AmphibiaWeb/taxonomy-archive/blob/bb8062fa586828c8ddd88556c301eef146a79ad8/amphib_names_20260401.txt
+
+WordNet 3.1, Princeton University, https://wordnet.princeton.edu/
+WordNet license (permissive). Domino uses its noun taxonomy for everyday
+categories ("type of road vehicle", "fruit", "tool") and its synsets as
+synonyms.
+
+ConceptNet 5.7, https://conceptnet.io/
+Creative Commons Attribution-ShareAlike 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Domino uses English IsA and Synonym relations to add members and aliases to
+those everyday categories. The derived lexicon (src/knowledge/lexicon.json) is
+shared under the same license.
+
+
+Wikidata ids for curated and GeoNames entries (scripts/resolve-wikidata.ts),
+matched by GeoNames id, ISO code or exact English label, through QLever. CC0.
+
+Common first names: US Social Security Administration baby-name data,
+https://www.ssa.gov/oact/babynames/ (public domain).
+
+Landmarks: UNESCO World Heritage List, https://whc.unesco.org/en/list/
+
+Live verification in Free Play sends an unresolved submitted guess to Wikidata
+when the clue has a verifiable condition. Daily uses the bundled archive.
+
+Verified conventional names and film cast additions use BC Place, Hasbro, and Lucasfilm.
+https://www.bcplace.com/about-us/
+https://instructions.hasbro.com/en-us/instruction/chutes-and-ladders-board-game-instructions
+https://www.lucasfilm.com/productions/indiana-jones-and-the-kingdom-of-the-crystal-skull/
+https://www.lucasfilm.com/productions/indiana-jones-and-the-dial-of-destiny/
+
+Riot Data Dragon supplies the names of playable League of Legends champions.
+https://developer.riotgames.com/docs/lol#data-dragon
+
+The World Meteorological Organization’s International Cloud Atlas supplies the ten standard cloud genera.
+https://cloudatlas.wmo.int/en/cloud-genera.html
+
+OpenAI’s 2022 introduction to ChatGPT supports the clue about conversational AI.
+https://openai.com/index/chatgpt/

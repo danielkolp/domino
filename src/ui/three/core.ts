@@ -31,7 +31,9 @@ export function webglAvailable(): boolean {
 export function makeRenderer(): THREE.WebGLRenderer | null {
   try {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Phones are fill-rate limited: 1.5× is still crisp on a 3× screen at a fraction of the cost.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true;

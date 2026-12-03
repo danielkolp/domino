@@ -12,7 +12,7 @@ export default topicPack('food', [
     [['Neapolitan pizza', 5, 'Pizza Napoletana'], '@naples', 'What city gives Neapolitan pizza its name?', 'Neapolitan pizza takes its name from Naples.'],
   ]],
   ['Dishes around the world', 'dish', [
-    [['Hummus', 5, 'Houmous'], ['Chickpea', 5, 'Chickpeas|Garbanzo beans'], 'Which legume is blended with tahini in traditional hummus?', 'Chickpeas and tahini form the base of hummus.'],
+    [['Hummus', 5, 'Houmous'], ['Chickpea', 5, 'Chickpeas|Garbanzo beans'], 'Which legume is blended with tahini in traditional hummus?', 'Chickpeas and tahini form the base of hummus.', 'What Levantine dip is made by blending cooked chickpeas with tahini?'],
     [['Risotto', 5], ['Arborio', 4, 'Arborio rice'], 'Which short-grain Italian rice named after a town in Piedmont is often used for risotto?', 'Arborio releases starch that helps make risotto creamy.'],
     [['Paella', 5], ['Saffron', 5], 'Which red spice traditionally gives paella rice a golden color?', 'Saffron threads can color and flavor paella rice.'],
     [['Sushi', 5], ['Rice vinegar', 4], 'Which vinegar gives traditional sushi rice its characteristic tang?', 'Sushi rice is seasoned with rice vinegar, sugar and salt.'],

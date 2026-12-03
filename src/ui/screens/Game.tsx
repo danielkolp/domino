@@ -1,20 +1,21 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../../audio/sound';
-import { CROWD, DIFFICULTIES, runTier, tensionFor } from '../../config/difficulty';
+import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
-import type { Run } from '../../engine/game';
-import { LIVE_BUDGET_MS } from '../../engine/live';
-import type { Verdict } from '../../engine/matcher';
+import { roundSeconds, type Run } from '../../engine/game';
 import { key } from '../../engine/normalize';
+import { LIVE_BUDGET_MS } from '../../engine/verify';
+import { promptKey } from '../../engine/selector';
+import { rememberPrompt } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import type { StageEvents } from '../three/ChainStage';
 import { RichText, plain } from '../components/RichText';
 import { TimerBar, TimerDigits, useCountdown } from '../components/Timer';
 import { applyStage, stageVars } from '../theme';
-import { useMedia } from '../hooks/useMedia';
+import { useMedia, useShortViewport } from '../hooks/useMedia';
 
 interface Props {
   initial: Run;
@@ -37,32 +38,35 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [collapsing, setCollapsing] = useState(false);
   const [impact, setImpact] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const lookup = useRef<AbortController | null>(null);
+  const attempts = useRef({ qid: '', keys: new Set<string>() });
   const input = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
   const breaking = useRef(false);
   const finishTimer = useRef<number | undefined>(undefined);
   const reduce = useReducedMotion();
-  const compact = useMedia('(max-width: 767px)');
+  const narrow = useMedia('(max-width: 767px)');
+  const short = useShortViewport();
+  const compact = narrow || short;
 
   const active = run.active;
   const n = active?.n ?? (initial.active?.n ?? 1) + run.chain.length;
   const tier = active?.tier ?? runTier(n, run.difficulty);
   const tension = tensionFor(n);
   const qid = active ? `${active.n}:${active.picked.question.id}` : 'none';
+  const visiblePrompt = active && run.mode === 'free' ? promptKey(active.picked.question) : undefined;
+  useEffect(() => {
+    if (visiblePrompt) rememberPrompt(visiblePrompt);
+  }, [visiblePrompt]);
 
   // A fresh deadline for every question; the clock starts the moment it renders.
-  // Several answers get proportionally more time: the base clock plus 45% per extra answer.
-  const need = active?.need ?? 1;
-  const got = active?.got ?? [];
-  const duration = run.answers === 'crowd'
-    ? (CROWD.baseSeconds + CROWD.secondsPerAnswer * need) * 1000
-    : tier.seconds * 1000 * (1 + 0.45 * (need - 1));
-  const deadline = useMemo(() => performance.now() + duration, [qid, duration]);
-  const [grace, setGrace] = useState({ id: '', ms: 0 });
-  const [checking, setChecking] = useState(false);
-  const lookup = useRef<AbortController | null>(null);
-  const attempts = useRef({ id: '', keys: new Set<string>() });
-  const dl = deadline + (grace.id === qid ? grace.ms : 0);
+  const duration = roundSeconds(tier, active?.need, run.crowd) * 1000;
+  const baseDeadline = useMemo(() => performance.now() + duration, [qid, duration]);
+  // The clock is held while Wikidata is being asked, so a slow lookup never costs the player time.
+  const [held, setHeld] = useState({ qid, ms: 0 });
+  const heldMs = held.qid === qid ? held.ms : 0;
+  const deadline = baseDeadline + heldMs;
 
   // Environment follows the tier.
   useEffect(() => {
@@ -103,7 +107,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     breakChain(source.timeout(run, value));
   }, [collapsing, run, value, source, breakChain]);
 
-  const left = useCountdown({ deadline: dl, running: !!active && !collapsing && !checking, onExpire });
+  const left = useCountdown({ deadline, running: !!active && !collapsing && !checking, onExpire });
 
   const reject = (msg: string) => {
     sound.reject();
@@ -111,30 +115,24 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     input.current?.select();
   };
 
-  const qidRef = useRef(qid);
-  qidRef.current = qid;
-
-  /** Apply a verdict from the engine to the screen. */
-  const apply = (next: Run, verdict: Verdict, from: NonNullable<typeof active>) => {
+  const submitAnswer = () => {
+    if (!active || breaking.current || ended.current || lookup.current) return;
+    const now = performance.now();
+    if (now >= deadline) {
+      onExpire();
+      return;
+    }
+    sound.unlock();
+    if (!value.trim()) {
+      reject('Type an answer first.');
+      return;
+    }
+    sound.click();
+    const ms = now - (deadline - duration);
+    const { run: next, verdict } = source.submit(run, value, ms);
     switch (verdict.kind) {
       case 'accept':
-        if (next.chain.length === run.chain.length && !next.over) {
-          // One of several answers: the same question stays open.
-          sound.click();
-          sound.milestone();
-          setRun(next);
-          setValue('');
-          const corrected = verdict.how === 'fuzzy' ? source.entity(verdict.id)?.name : undefined;
-          setFeedback(corrected ? { msg: `Did you mean ${corrected}? Counted.`, key: Date.now() } : null);
-          break;
-        }
-        sound.place(from.tier.index);
-        if (next.chain.length % 5 === 0) sound.milestone();
-        setRun(next);
-        setValue('');
-        setFeedback(null);
-        setImpact((k) => k + 1);
-        if (next.over) finish(next); // archive exhausted: a win of sorts
+        acceptRun(next, active.tier.index);
         break;
       case 'wrong':
         breakChain(next);
@@ -143,7 +141,8 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
         reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
       case 'unverified':
-        reject('Couldn’t verify that answer. Try another.');
+        if (source.canVerify(run)) void checkOnline(value, ms);
+        else reject('Couldn’t verify that answer. Try another.');
         break;
       case 'ambiguous':
         reject('That name fits more than one answer. Be more specific.');
@@ -154,54 +153,46 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     }
   };
 
-  const submitAnswer = () => {
-    if (!active || breaking.current || ended.current || lookup.current) return;
-    const now = performance.now();
-    if (now >= dl) {
-      onExpire();
-      return;
-    }
-    sound.unlock();
-    if (!value.trim()) {
-      reject('Type an answer first.');
-      return;
-    }
-    sound.click();
-    const ms = now - (dl - duration);
-    const { run: next, verdict } = source.submit(run, value, ms);
-    // Each answer of a crowd question may need its own lookup.
-    const budget = LIVE_BUDGET_MS * need - (grace.id === qid ? grace.ms : 0);
-    if (attempts.current.id !== qid) attempts.current = { id: qid, keys: new Set() };
-    const guess = key(value);
-    if (verdict.kind !== 'unverified' || budget < 1 || attempts.current.keys.has(guess) || !source.verify || !source.canVerify?.(run)) {
-      apply(next, verdict, active);
+  const acceptRun = (next: Run, tierIndex: number) => {
+    sound.place(tierIndex);
+    if (next.chain.length % 5 === 0) sound.milestone();
+    setRun(next);
+    setValue('');
+    setFeedback(null);
+    setImpact((k) => k + 1);
+    if (next.over) finish(next); // archive exhausted: a win of sorts
+  };
+
+  const checkOnline = async (typed: string, ms: number) => {
+    if (!active) return;
+    // Each answer of a list round may need its own lookup.
+    const budget = LIVE_BUDGET_MS * (active.need ?? 1) - heldMs;
+    if (attempts.current.qid !== qid) attempts.current = { qid, keys: new Set() };
+    const normalized = key(typed);
+    if (budget < 1 || attempts.current.keys.has(normalized)) {
+      reject('Couldn’t verify that answer. Try another.');
       return;
     }
     const controller = new AbortController();
     lookup.current = controller;
-    attempts.current.keys.add(guess);
+    attempts.current.keys.add(normalized);
     setChecking(true);
     setFeedback(null);
-    const asked = qidRef.current;
-    const typed = value;
-    const t0 = performance.now();
-    source
-      .verify(run, typed, controller.signal, budget)
-      .catch(() => null)
-      .then((verified) => {
-        if (lookup.current !== controller || controller.signal.aborted) return;
-        lookup.current = null;
-        setChecking(false);
-        if (qidRef.current !== asked || breaking.current || ended.current) return;
-        const elapsed = Math.min(budget, performance.now() - t0);
-        setGrace((g) => ({ id: asked, ms: (g.id === asked ? g.ms : 0) + elapsed }));
-        if (!verified) {
-          apply(next, verdict, active);
-          return;
-        }
-        const hit = source.submit(run, typed, ms, verified);
-        apply(hit.run, hit.verdict, active);
-      });
+    const started = performance.now();
+    const ext = await source.verify(run, typed, controller.signal, budget).catch(() => null);
+    if (lookup.current !== controller || controller.signal.aborted) return;
+    lookup.current = null;
+    setHeld({ qid, ms: heldMs + Math.min(budget, performance.now() - started) });
+    setChecking(false);
+    if (breaking.current || ended.current) return;
+    if (!ext) {
+      reject('Couldn’t verify that answer. Try another.');
+      return;
+    }
+    const res = source.acceptExternal(run, ext, typed, ms);
+    if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
+    else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
+    else reject('Couldn’t verify that answer. Try another.');
   };
 
   // Keyboard: Enter submits (or skips the collapse), Esc abandons the run.
@@ -223,30 +214,37 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
   // Keep the cursor in the field at all times.
   useEffect(() => {
     if (!collapsing) input.current?.focus({ preventScroll: true });
-  }, [qid, collapsing]);
+  }, [qid, collapsing, checking]);
 
-  const items = useMemo<ChainItem[]>(() => run.chain.map((l) => ({
-    n: l.n,
-    label: (source.entity(l.answer)?.name ?? l.typed) + (l.answers && l.answers.length > 1 ? ` +${l.answers.length - 1}` : ''),
+  // One tile per answer (several answers can share a question number in Several mode).
+  const firstN = initial.active?.n ?? 1;
+  const items = useMemo<ChainItem[]>(() => run.chain.map((l, i) => ({
+    n: firstN + i,
+    label: source.entity(l.answer)?.name ?? l.typed,
     tier: l.tier,
-  })), [run.chain, source]);
+  })), [run.chain, source, firstN]);
   const prev = run.chain[run.chain.length - 1];
   const prevName = prev ? source.entity(prev.answer)?.name : undefined;
   const subjectName = active ? source.entity(active.subject)?.name ?? '' : '';
   const viaName = active?.via ? source.entity(active.via)?.name : undefined;
   const q = active?.picked.question;
+  const prompt = active?.prompt ?? q?.text ?? '';
+  const got = active?.got ?? [];
   const urgent = left < 3000 && !!active && !collapsing;
   const label = run.mode === 'daily' && run.dateKey ? `DAILY #${pad3(dailyNumber(run.dateKey))}`
-    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.answers === 'crowd' ? ' · Crazy' : ''}`;
-  const shown = active?.text ?? q?.text ?? '';
-  const qLen = q ? plain(shown).length : 0;
+    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.crowd ? ' · Crazy' : run.multi ? ' · Several' : ''}`;
+  const qLen = q ? plain(prompt).length : 0;
   const qSize = compact
-    ? qLen > 80 ? 24 : qLen > 50 ? 28 : 32
+    ? short
+      ? qLen > 80 ? 18 : qLen > 50 ? 21 : 24
+      : qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
 
   return (
     <div
-      className="relative flex flex-col overflow-hidden"
+      className="game-root relative flex flex-col overflow-hidden"
+      data-compact={compact}
+      data-short={short}
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) input.current?.focus({ preventScroll: true });
@@ -255,6 +253,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
       {tier.index >= 5 && <div className="scanlines" aria-hidden />}
 
       {/* Tier columns: six thin rules, the current one lit. */}
+      {!compact && <TierColumns current={tier.index} />}
 
       {/* Impact flash on every accepted answer. */}
       <AnimatePresence>
@@ -278,39 +277,39 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
             domino
           </span>
-          <span className="micro hidden whitespace-nowrap min-[520px]:inline" style={{ color: 'var(--muted)' }}>
+          <span className="micro" style={{ color: 'var(--muted)' }}>
             {label}
           </span>
         </div>
-        <div className="micro flex items-baseline gap-3 whitespace-nowrap md:gap-6" style={{ color: 'var(--muted)' }}>
+        <div className="micro flex items-baseline gap-4 md:gap-6" style={{ color: 'var(--muted)' }}>
           <span>
             PB/<span style={{ color: 'var(--ink)' }}>{pad3(best)}</span>
           </span>
           <button
             type="button"
-            className="micro -my-3 px-2 py-3"
+            className="micro"
             onClick={onToggleSound}
             aria-pressed={!muted}
             style={{ color: 'var(--muted)' }}
           >
             SOUND {muted ? 'OFF' : 'ON'}
           </button>
-          <button type="button" className="micro -my-3 px-2 py-3" onClick={onQuit} style={{ color: 'var(--muted)' }}>
-            <span className="hidden md:inline">ESC </span>QUIT
+          <button type="button" className="micro" onClick={onQuit} style={{ color: 'var(--muted)' }}>
+            ESC QUIT
           </button>
         </div>
       </header>
 
-      {compact && (
-        <div className="relative z-10" style={{ height: 'clamp(110px, 27%, 230px)', flex: 'none' }}>
+      {compact && !short && (
+        <div className="relative z-10" style={{ height: 'clamp(150px, 33%, 300px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
       )}
 
       {/* Stage */}
-      <main className="relative z-10 grid flex-1 grid-cols-12 gap-x-4 px-4 md:px-8" style={{ minHeight: 0 }}>
+      <main className="game-main relative z-10 grid flex-1 grid-cols-12 gap-x-4 px-4 md:px-8" style={{ minHeight: 0 }}>
         {/* Chain length — the score is the size of the thing you built. */}
-        <section className="col-span-12 flex items-end justify-between md:col-span-4 md:flex-col md:items-start md:justify-center">
+        <section className="game-score col-span-12 flex items-end justify-between md:col-span-4 md:flex-col md:items-start md:justify-center">
           <div>
             <div className="micro" style={{ color: 'var(--muted)' }}>
               CHAIN
@@ -322,7 +321,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
               transition={{ type: 'spring', stiffness: 700, damping: 30 }}
               className="font-black tabular-nums"
               style={{
-                fontSize: compact ? 96 : 'clamp(120px, 19vw, 330px)',
+                fontSize: compact ? (short ? 52 : 96) : 'clamp(120px, 19vw, 330px)',
                 letterSpacing: '-0.075em',
                 lineHeight: 0.78,
                 color: tier.index >= 2 ? 'var(--accent)' : 'var(--ink)',
@@ -338,69 +337,80 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
               TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {Math.round(duration / 1000)}S
             </div>
             <div className="mt-1" aria-hidden>
-              <TimerDigits left={active ? Math.min(left, duration) : 0} size={compact ? 34 : 44 + tension * 26} />
+              <TimerDigits left={active ? Math.min(left, duration) : 0} size={compact ? (short ? 26 : 34) : 44 + tension * 26} />
             </div>
           </div>
         </section>
 
         {/* Question */}
-        <section className="col-span-12 flex flex-col justify-center pb-4 md:col-span-8 md:pl-6 md:pb-0">
-          <div className="micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
-            {prevName ? (
-              <>
-                <span>
-                  FROM ▸ <span style={{ color: 'var(--ink)' }}>{prevName}</span>
-                </span>
-                {viaName && (
+        <section className="game-question col-span-12 flex flex-col justify-center pb-4 md:col-span-8 md:pl-6 md:pb-0">
+          <div className="game-prompt">
+            <div className="micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
+              {active?.topicPivot ? (
+                <span>NEW TOPIC ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span></span>
+              ) : prevName ? (
+                <>
                   <span>
-                    {active?.topicPivot ? 'TOPIC PIVOT' : 'VIA'} ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                    FROM ▸ <span style={{ color: 'var(--ink)' }}>{prevName}</span>
                   </span>
-                )}
-              </>
-            ) : (
-              <span>
-                ORIGIN ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
-              </span>
-            )}
-            {q && <span>— {q.label}</span>}
-            <span className="ml-auto hidden md:inline">Q/{pad3(n)}</span>
-          </div>
-
-          <div aria-live="polite" className="relative" style={{ minHeight: compact ? 90 : '2.3em' }}>
-            <AnimatePresence mode="popLayout" initial={false}>
-              {q && (
-                <motion.h1
-                  key={qid}
-                  className={urgent && !reduce ? 'disturb' : undefined}
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, transition: { duration: 0.09 } }}
-                  transition={{ duration: 0.18, ease: [0.2, 0.7, 0.1, 1] }}
-                  style={{
-                    fontSize: qSize,
-                    fontWeight: tension > 0.5 ? 800 : 700,
-                    letterSpacing: `${-0.02 - tension * 0.03}em`,
-                    lineHeight: 0.98,
-                    maxWidth: '22ch',
-                    textWrap: 'balance' as never,
-                  }}
-                >
-                  <RichText text={shown} />
-                </motion.h1>
+                  {viaName && (
+                    <span>
+                      VIA ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>
+                  ORIGIN ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span>
+                </span>
               )}
-            </AnimatePresence>
-          </div>
+              {q && <span>— {q.label}</span>}
+              <span className="ml-auto hidden md:inline">Q/{pad3(n)}</span>
+            </div>
 
-          {need > 1 && (
-            <p className="micro mt-3" role="status" style={{ color: 'var(--muted)' }}>
-              <span style={{ color: 'var(--accent)' }}>{got.length}/{need}</span>
-              {got.length > 0 && <> · {got.length > 8 && '… · '}{got.slice(-8).map((id) => source.entity(id)?.name ?? id).join(' · ')}</>}
-              {got.length === 0 && <> · different answers each time</>}
-            </p>
-          )}
+            <div aria-live="polite" className="relative" style={{ minHeight: compact ? (short ? 52 : 90) : '2.3em' }}>
+              <AnimatePresence mode="popLayout" initial={false}>
+                {q && (
+                  <motion.h1
+                    key={qid}
+                    className={urgent && !reduce ? 'disturb' : undefined}
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12, transition: { duration: 0.09 } }}
+                    transition={{ duration: 0.18, ease: [0.2, 0.7, 0.1, 1] }}
+                    style={{
+                      fontSize: qSize,
+                      fontWeight: tension > 0.5 ? 800 : 700,
+                      letterSpacing: `${-0.02 - tension * 0.03}em`,
+                      lineHeight: 0.98,
+                      maxWidth: '22ch',
+                      textWrap: 'balance' as never,
+                    }}
+                  >
+                    <RichText text={prompt} />
+                  </motion.h1>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {active?.need && run.crowd ? (
+              <div className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
+                <span className="round-count">{got.length}/{active.need}</span>
+                {!short && got.slice(-6).map((id) => <span key={id} className="round-chip">{source.entity(id)?.name ?? ''}</span>)}
+              </div>
+            ) : active?.need ? (
+              <ol className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
+                {Array.from({ length: active.need }, (_, i) => (
+                  <li key={i} data-filled={i < got.length} aria-label={got[i] ? source.entity(got[i])?.name : `Answer ${i + 1} pending`}>
+                    {got[i] && !short ? source.entity(got[i])?.name ?? '' : <span aria-hidden>{got[i] ? '✓' : i + 1}</span>}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
 
           <form
-            className="mt-6 md:mt-10"
+            className={short ? 'game-answer-form mt-2' : 'game-answer-form mt-6 md:mt-10'}
             onSubmit={(e) => {
               e.preventDefault();
               submitAnswer();
@@ -416,11 +426,14 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                 id="answer"
                 ref={input}
                 className="answer py-2"
-                style={{ fontSize: compact ? 26 : 'clamp(28px, 3.2vw, 52px)' }}
+                style={{ fontSize: compact ? (short ? 22 : 26) : 'clamp(28px, 3.2vw, 52px)' }}
                 value={value}
                 onChange={(e) => {
                   setValue(e.target.value);
                   if (feedback) setFeedback(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
                 }}
                 autoComplete="off"
                 autoCorrect="off"
@@ -428,13 +441,15 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                 spellCheck={false}
                 enterKeyHint="go"
                 placeholder={run.chain.length === 0 ? 'Type, then press Enter' : ''}
-                disabled={collapsing || !active}
+                disabled={collapsing || !active || checking}
                 aria-describedby="feedback"
               />
             </div>
             <div className="mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
               <p id="feedback" className="micro" role="status" style={{ color: feedback ? 'var(--signal)' : 'var(--muted)' }}>
-                {collapsing
+                {checking
+                  ? 'Checking answer…'
+                  : collapsing
                   ? run.over?.reason === 'timeout'
                     ? 'Time’s up.'
                     : 'Incorrect.'
@@ -442,10 +457,14 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                     ? <span key={feedback.key} className="inline-block shake">{feedback.msg}</span>
                     : prev?.spellingCorrected && prevName
                       ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
+                      : prev?.verified && prevName
+                      ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.</span>
+                      : active?.need ? `${got.length} of ${active.need} · every correct answer counts`
+                      : run.multi ? 'Single-answer round'
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
               {compact && !collapsing && (
-                <button type="submit" className="micro min-h-11 whitespace-nowrap px-5" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                <button type="submit" disabled={checking || !active} className="game-submit micro px-3 py-2" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
                   Submit ↵
                 </button>
               )}
@@ -459,6 +478,23 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
           <Chain items={items} best={best} collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </footer>
       )}
+    </div>
+  );
+}
+
+function TierColumns({ current }: { current: number }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-0 grid grid-cols-6 px-8" aria-hidden>
+      {TIERS.map((t, i) => (
+        <div key={t.roman} className="relative" style={{ borderLeft: '1px solid var(--rule)' }}>
+          <div className="micro absolute left-2" style={{ bottom: 'calc(var(--stage-h) + 14px)', color: i === current ? 'var(--ink)' : 'var(--muted)', opacity: i === current ? 1 : 0.55 }}>
+            {String(i + 1).padStart(3, '0')}
+            <br />
+            TIER/<span style={{ color: i === current ? 'var(--accent)' : undefined }}>{t.label}</span>
+            <div className="mt-1" style={{ width: 10, height: 2, background: i <= current ? 'var(--accent)' : 'var(--rule)' }} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

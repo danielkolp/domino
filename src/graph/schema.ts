@@ -96,7 +96,20 @@ export type EType =
   | 'invention'
   | 'software'
   | 'animal'
-  | 'instrument';
+  | 'instrument'
+  | 'game' // video, board and card games
+  | 'show' // television and anime series
+  | 'song'
+  | 'team'
+  | 'venue' // stadiums, parks, landmarks, airports
+  | 'place' // islands, lakes, volcanoes …
+  | 'vehicle'
+  | 'dish' // food and drink
+  | 'plant'
+  | 'genre'
+  | 'character' // fictional characters
+  | 'sport'
+  | 'thing'; // everyday common nouns from the lexicon
 
 export interface Entity {
   id: string;
@@ -106,10 +119,11 @@ export interface Entity {
   /** 1 = deeply obscure … 5 = everyone knows it */
   fame: number;
   aliases: string[];
+  /** Reviewed conventional short names that take precedence over imported aliases. */
+  preferredAliases?: string[];
+  /** Current scientific name in the species checklist. */
+  taxon?: string;
   tags: string[];
-  wikidataId?: string;
-  /** Source for a reviewed answer bank and its stated scope. */
-  answerSource?: string;
   /** Adjective form used in generated questions ("German", "European"). */
   dem?: string;
   /** Rendered with a leading "the" inside sentences. */
@@ -120,11 +134,24 @@ export interface Entity {
   noun?: string;
   /** For hubs: membership in the archive is exhaustive. */
   complete?: boolean;
+  /** Source for a reviewed answer bank and its stated scope. */
+  answerSource?: string;
   /**
    * The name is a common noun ("Periodic table", "Kangaroo"): lower-case its
    * first letter inside a sentence. Derived in buildGraph unless set explicitly.
    */
   common?: boolean;
+  /** Wikidata item id ("Q42") when the entity came from, or was matched to, Wikidata. */
+  qid?: string;
+  /**
+   * Nouns this entity can be grouped under in questions ("footballer", "stadium").
+   * Assigned from the categories it belongs to.
+   */
+  kinds?: string[];
+  /** Plural of `noun` for hubs ("Name 3 footballers."). */
+  plural?: string;
+  /** Wikidata check describing hub membership, for live verification. */
+  wd?: { p: string; v: string[]; closure?: boolean }[];
 }
 
 export interface Edge {
@@ -135,6 +162,8 @@ export interface Edge {
   q?: string;
   /** Edge-specific inverse question; single valid answer = s. */
   qi?: string;
+  /** Editorial difficulty for this forward clue, when it is easier or harder than its relation. */
+  clueBase?: number;
   /** Short factual explanation shown when a run ends on this edge. */
   note?: string;
   /** Alternate ways to type the object when answering this forward relation. */

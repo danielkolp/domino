@@ -1,4 +1,3 @@
-import type { DataModule } from '../schema';
 import snapshot from './qids.snapshot.json';
 
 /**
@@ -17,12 +16,11 @@ const snap = snapshot as Snap;
 export const HUB_CLASSES: Readonly<Record<string, readonly string[]>> = snap.hubClasses;
 export const OCCUPATIONS: Readonly<Record<string, string>> = snap.occupations;
 
-/** Give every entity the snapshot knows a Wikidata id (existing ids win). */
-export function applyWikidataIds(modules: DataModule[]): void {
-  for (const m of modules) {
-    for (const e of m.entities) {
-      const q = snap.entities[e.id];
-      if (q && !e.wikidataId && !/^(?:wd|cls)_Q\d+$/.test(e.id)) e.wikidataId = q;
-    }
-  }
+/**
+ * The Wikidata id resolved for an archive entity. Kept apart from `Entity.qid`
+ * (reviewed ids the knowledge import merges on): a label match is good enough
+ * to ask Wikidata about a clue, not to merge two records.
+ */
+export function resolvedQid(id: string): string | undefined {
+  return Object.hasOwn(snap.entities, id) ? snap.entities[id] : undefined;
 }

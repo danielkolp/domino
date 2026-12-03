@@ -26,7 +26,7 @@ import { dailySeed, todayKey } from '../src/engine/daily';
 import { startRun, submit, timeout, type Run } from '../src/engine/game';
 import { questionsFor } from '../src/engine/questions';
 import { randomSeed } from '../src/engine/rng';
-import { FREE_STARTERS, getGraph, STARTERS } from '../src/graph/index';
+import { getGraph } from '../src/graph/index';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const g = getGraph();
@@ -148,8 +148,7 @@ const server = createServer(async (req, res) => {
       if (body.topic !== undefined && !isTopic(body.topic)) return send(res, 400, { error: 'unknown topic' });
       const run = startRun(g, {
         mode, seed, dateKey: mode === 'daily' ? dateKey : undefined,
-        starters: mode === 'daily' ? STARTERS : FREE_STARTERS,
-        difficulty: body.difficulty, topic: body.topic,
+        difficulty: body.difficulty, topic: body.topic, multi: body.multi === true, crowd: body.crowd === true,
       });
       return send(res, 200, { run: await withPhrasing(run) });
     }

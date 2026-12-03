@@ -6,8 +6,8 @@ import type { EType } from './schema';
  *
  * REL_PATHS: a SPARQL property path from a relation's subject to its object.
  * "Name a film starring Brad Pitt" (starring, inverse) checks
- * `?item wdt:P161 wd:<Brad Pitt>`; "Who directed Heat?" (director, forward)
- * checks `wd:<Heat> wdt:P57 ?item`.
+ * `?x wdt:P161 wd:<Brad Pitt>`; "Who directed Heat?" (director, forward)
+ * checks `wd:<Heat> wdt:P57 ?x`.
  *
  * Relations left out have no clean Wikidata equivalent (treaties carving up
  * empires, mythological equivalents) or are complete in the archive.
@@ -51,7 +51,7 @@ export const REL_PATHS: Partial<Record<string, string>> = {
   band_member: 'wdt:P463',
   director: 'wdt:P57',
   starring: 'wdt:P161',
-  played_for: 'wdt:P54',
+  plays_for: 'wdt:P54',
   adapted_from: 'wdt:P144',
   based_on: 'wdt:P144',
   painted_by: 'wdt:P170',

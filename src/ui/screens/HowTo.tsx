@@ -10,7 +10,11 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Time', body: <>The run ends when you give a wrong answer or run out of time.</> },
   {
     head: 'Spelling',
-    body: <>Close spellings count. If the game can’t verify your answer, you can try another while the clock runs.</>,
+    body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game checks Wikidata for it while the clock runs.</>,
+  },
+  {
+    head: 'Several',
+    body: <>In <strong>Several</strong> mode a question asks for more than one answer: “Name 3 footballers.” Every correct answer counts, in any order, and you get extra time for each one.</>,
   },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];

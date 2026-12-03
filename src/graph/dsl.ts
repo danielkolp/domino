@@ -21,7 +21,7 @@ export interface Extra {
   d?: Domain;
   noun?: string;
   complete?: boolean;
-  wikidataId?: string;
+  qid?: string;
   answerSource?: string;
 }
 
@@ -54,7 +54,7 @@ export function entities(domain: Domain, rows: Row[]): Entity[] {
     title: TITLE_TYPES.has(type) || undefined,
     noun: x.noun,
     complete: x.complete,
-    wikidataId: x.wikidataId,
+    qid: x.qid,
     answerSource: x.answerSource,
   }));
 }
@@ -71,7 +71,7 @@ export function links(text: string): Edge[] {
   return out;
 }
 
-export type FactRow = [string, string, string, { q?: string; qi?: string; note?: string }?];
+export type FactRow = [string, string, string, Pick<Edge, 'q' | 'qi' | 'note' | 'objectAliases' | 'clueBase'>?];
 
 export function facts(rows: FactRow[]): Edge[] {
   return rows.map(([s, rel, o, x = {}]) => ({ s, rel, o, ...x }));

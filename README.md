@@ -17,17 +17,28 @@ entities and typed relationships, and the entity you type becomes the subject of
 the next question. A run ends when the clock runs out or when the archive can
 *prove* your answer wrong.
 
-The bundled archive has over 40,000 entities and 47,000 connections across 23
-topics. It combines curated facts with offline snapshots of GeoNames,
-OpenFootball, Nobel Prize Outreach and Wikidata. Answers
-outside the archive may come back **unverified**, so you can try another answer.
+The archive is a **knowledge graph assembled from open data**, not a list of questions:
 
-Choose **Start run** to select Mixed topics or focus on one topic, including
-League of Legends Esports, Football (Soccer) and Pop Culture. **Easy**, **Medium**
-and **Hard** change which questions you get, not the clock: Easy stays on broad
-prompts with many answers ("Name a woman."), Hard asks for specific facts from
-the start. Every mode uses the same clock and gets harder as the chain grows. The
-daily challenge uses Medium.
+| Source | What it supplies |
+|---|---|
+| [Wikidata](https://www.wikidata.org/) (CC0) | ~120 categories (footballers, actors, video games, films, stadiums, companies, dishes …), their members' aliases, and facts: nationality, clubs, cast, director, developer, genre, country, manufacturer … |
+| [WordNet 3.1](https://wordnet.princeton.edu/) + [ConceptNet 5.7](https://conceptnet.io/) | everyday nouns and their taxonomy ("type of road vehicle", "fruit", "tool"), synonyms accepted as aliases |
+| GeoNames, OpenFootball, Nobel Prize Outreach | cities and countries, World Cup lineups, laureates |
+| Curated modules | hand-checked links for history, science, literature, art, language … |
+| Live Wikidata lookup | answers the bundled archive has never heard of (see *Validation*) |
+
+Questions are generated from the graph's relationships, and the entity you type becomes
+the subject of the next question. A run ends when the clock runs out or when the archive
+can *prove* your answer wrong.
+
+Choose **Start run** to pick a topic, a difficulty and **One** or **Several** answers per
+question. In *Several* mode a question asks for a list ("Name 3 footballers.", "Name 4
+Brazilian footballers.", "Name 7 women."): every correct answer counts, in any order, and the
+clock grows with the number of answers. **Crazy** asks for a crowd every question ("Name 20
+women.", "Name 50 common male first names."): 10 at first on Medium, rising to 50, with 20 s
+plus 6 s per answer on the clock. Easy, Medium, Hard, Expert and Deathwish change
+which clues the game asks. All five modes use the same clock, starting at 60 seconds
+for one answer. The daily challenge uses the Medium clue profile.
 
 ---
 
@@ -39,7 +50,10 @@ npm run dev            # game at http://localhost:5173 (no server, no API key)
 npm test               # vitest: matcher, engine determinism, graph integrity, oracle
 npm run graph:report   # archive stats + 2,000 simulated runs (--runs=N, --verbose)
 npm run server         # optional HTTP API on :8787 (see below)
-npm run data:wikidata  # refresh the Wikidata snapshot (network; rarely needed)
+npm run sim            # print oracle-player chains to eyeball question quality
+npm run data:knowledge # re-download the Wikidata snapshot (network, ~30 min; resumable)
+npm run data:lexicon -- <wordnet-dict> <conceptnet-en.tsv>   # rebuild the WordNet/ConceptNet lexicon
+npm run data:wikidata  # refresh the older curated Wikidata snapshot (rarely needed)
 ```
 
 `npx tsx scripts/difficulty-probe.ts` prints a histogram of question difficulty
@@ -54,22 +68,26 @@ src/
     dsl.ts          entities(), links(), facts(): compact data authoring
     data/*.ts       curated modules, one per domain
     data/wikidata.* CC0 snapshot + merge rules (curated always wins)
+    data/knowledge.ts  merges the big Wikidata/WordNet snapshot: hubs, aliases, facets → edges
     relations.ts    every relation: question templates, closedness, explanations
     build.ts        indexes, derived edges, alias keys, common-noun casing
     validate.ts     dangling ids, type mismatches, dead ends
   engine/           pure TypeScript, no DOM, no timers
-    normalize.ts    answer keys: case, diacritics, articles, numerals, St/Mt
+    normalize.ts    answer keys: case, diacritics, soccer=football, UK/US spelling, plurals, aliases
     matcher.ts      judge(): accept / wrong / duplicate / unverified / empty
+    verify.ts       live Wikidata check for answers the archive lacks
+    plural.ts       "Name a footballer" → "Name 3 footballers" for Several mode
     questions.ts    questionsFor(node): every question the graph can ask
     selector.ts     difficulty model + question picker with lookahead
     game.ts         run state machine (start → submit/timeout → over)
     daily.ts        daily seed and number (#001 = 2026-12-01)
     share.ts        spoiler-free scorecard
     source.ts       QuestionSource interface (local graph today, remote later)
-  config/difficulty.ts  tiers, timers and every tuning constant
+  knowledge/        shipped snapshots: wd/*.json (Wikidata), lexicon.json (WordNet + ConceptNet), spec.ts (what to fetch)
+  config/difficulty.ts  tiers, timers, quality floors and every tuning constant
   ui/ audio/ state/ styles/   presentation (React, Framer Motion, Three)
 server/index.ts     dependency-free Node HTTP API + optional LLM phrasing
-scripts/            graph report, difficulty probe, Wikidata fetcher
+scripts/            graph report, chain simulator, knowledge fetch + lexicon build
 tests/              vitest suites
 ```
 
@@ -89,6 +107,33 @@ Each relation in `relations.ts` defines:
 country gained Transylvania under the Treaty of Trianon?"). These always have a
 single answer.
 
+**Category questions** ("Name a footballer.") come from hubs: every Wikidata category
+(and every WordNet/ConceptNet noun class) is a hub whose members are all valid answers,
+so the answer set is thousands long, not a handful. **Facet questions** ("Name a Brazilian
+footballer.", "Name a footballer who played for Santos.", "Name a film directed by Nolan.")
+come from the facts attached to entities: nationality, club, cast, developer, genre,
+country, manufacturer and so on.
+
+The next question is linked to your answer in two ways:
+
+- a question about the answer itself ("Which club did Pelé play for?"), or
+- a **sibling** question about something the answer is linked to, which always contains
+  the answer in its own answer set: after Pelé, "Name a Brazilian footballer." Siblings
+  must stay in the answer's own topic.
+
+When an answer has nothing left to ask, the chain pivots in stages: related facts, then
+explicitly related topic hubs (footballer ↔ football club ↔ stadium), then earlier
+subjects. A pivot never jumps to an unrelated domain while a related one exists.
+
+What the picker will not ask:
+
+- the same prompt twice in a run, or about the same subject twice while a fresh one exists;
+- anything whose answer is named in the question, or in the previous two questions
+  ("What is the opposite of luge?" → *skeleton* → "the opposite of skeleton?");
+- a question nobody could brainstorm: its best-known valid answer must be reasonably
+  famous (`QUALITY.answerFame`), and one-answer riddles must be about very famous things;
+- a fourth question in a row about countries, treaties or the same topic hub.
+
 Edges the build derives automatically:
 
 - borders are made symmetric;
@@ -98,21 +143,30 @@ Edges the build derives automatically:
 
 ## Validation (`engine/matcher.ts`)
 
-Validation is deterministic and conservative. It runs these steps in order:
+Validation is deterministic and conservative; it only ends a run when the archive can
+*prove* an answer wrong. The steps, in order:
 
-1. **Exact.** An exact key match against any name or alias of an open answer.
-   "USA", "US" and "America" all count; "Bucuresti" is accepted for Bucharest.
-2. **Surname.** A surname of length ≥4 inside the answer set ("Porsche" →
-   Ferdinand Porsche). If several answers share it, the best-known one is used.
-3. **Duplicate.** An answer already in the chain is flagged and the clock keeps
-   running.
-4. **Wrong.** An exact archive entity is wrong only if the archive can prove it:
-   wrong type, a closed set, or the entity's own complete record contradicts it.
-   Ford is recorded as American, so it is wrong for "Name a German car manufacturer".
-5. **Fuzzy.** A typo allowance scales with length (0 / 1 / 2 / 3 edits). The
-   closest match must be unique and correct. The game credits the answer and
-   displays its spelling in a “Did you mean…?” message.
-6. Anything else is **unverified**, and the run continues.
+1. **Exact.** An exact key match against any name or alias of an open answer. Keys fold
+   case, accents (`ê`, `ø`, `ł`, `ß`, `Æ`), punctuation and apostrophes, `&`/`and`,
+   roman/arabic numerals, `St`/`Mt`, `+`/`#` (so C++ ≠ C), **soccer = football**, and
+   UK/US spellings (colour/color, aluminium/aluminum). Aliases come from Wikidata, WordNet
+   synonyms and generated variants: "Apple" for *Apple Inc.*, "FC Barcelona" → "Barcelona",
+   "Fortnite: Battle Royale" → "Fortnite", initialisms such as "GTA V".
+2. **Duplicate.** An answer already in the chain is flagged; the clock keeps running.
+3. **Plural / singular.** "snakes and ladders", "strawberries".
+4. **Surname.** A surname of length ≥4 inside the answer set ("Porsche", "Zidane").
+5. **Part of a longer name.** The typed words are a run inside one open answer's name:
+   "cross country" → *Cross-country skiing*. If the name fits multiple eligible answers, the player is asked to be more specific.
+   Generic words alone ("new", "united") and bare first names never match.
+6. **Wrong.** An exact archive entity is wrong only if the archive can prove it: wrong
+   a reviewed complete set excludes it, or the entity's own complete record contradicts it. Open
+   categories (footballers, video games …) never prove anything wrong by themselves.
+7. **Fuzzy.** A typo allowance scales with length. The closest match must be unique.
+8. Anything else is **unverified**.
+
+**Answer lists.** Domino combines reviewed lists with imported Wikidata, GeoNames, OpenFootball, Nobel, WordNet and ConceptNet data. A question has its own eligible answers and aliases. Reviewed lists cover the full stated scope, such as a named league season. Broader example lists can grow over time. Run `npm run graph:report -- --coverage --runs=0` to audit question families.
+
+**Live check.** In Free Play, Domino sends an unresolved submitted answer to Wikidata only when it can check the exact condition in the clue (see *Coverage* below). It pauses the timer for at most three seconds per answer and lets players retry if the lookup fails. Daily play uses the bundled answer lists. Set `VITE_LIVE_LOOKUP=off` to disable live checks.
 
 Some subjects' lists are known to be partial, such as regional official languages
 in India or Spain. The data tags these `open:<relation>`, and the matcher then
@@ -120,58 +174,59 @@ never rules an answer out because of them.
 
 ## Difficulty
 
-`difficultyOf()` scores a question on a 1–6 scale by how hard it is to come up
-with *any* correct answer:
+The game is meant to make you brainstorm, not to give up at once, so the questions are kept
+within reach and the pressure comes from the clock and the chain.
+
+`difficultyOf()` scores a question on a 1–6 scale by how hard it is to come up with *any*
+correct answer (for a list, with N of them):
 
 - the relation's base difficulty;
-- the obscurity of its **best-known** valid answer;
-- the obscurity of the subject (weighted double when the subject is the category
-  itself, as in "Name a monotreme.");
-- a discount for a big **recall pool**: answers weighted by fame, so "Name a
-  woman." (hundreds of famous answers) is easier than "Name a city in Saudi
-  Arabia." (93 answers, few famous);
-- a surcharge when the question stacks two conditions ("Name an *astronomer*
-  born in *Germany*."), however famous the best answer;
+- the obscurity of its **best-known** valid answer (for a list, of the N-th best-known);
+- the obscurity of the subject, weighted double when the subject is the category itself
+  ("Name a monotreme.");
+- a discount for a big **recall pool**: answers weighted by fame, so "Name a woman."
+  (thousands of famous answers) is easier than "Name a city in Saudi Arabia.";
+- a surcharge when the question stacks two conditions ("Name an *astronomer* born in
+  *Germany*."), however famous the best answer;
 - a discount when the answer's name leaks into the question.
 
-Each difficulty mode has its own target per tier and a band around it. The
-selector scores every askable question at the current node and picks among the
-top three by weight, but only from questions inside the band when the node has
-any. If every question about your answer is too hard for the mode (or, on Hard,
-far too easy), the game moves to a close neighbour that fits. The score combines:
+`QUALITY` in `src/config/difficulty.ts` sets the standard clue pool's minimums:
 
-- distance from the tier's target (weighted more heavily in later tiers);
-- a lookahead: how close the likely next answers can get to the target;
-- a domain-shift bonus;
-- penalties for relation repeats and fatigue (`born_city` and `born_country`
-  count as one family) and for "In which city was X born?" lookups;
-- seeded jitter.
+- the best-known valid answer must be reasonably famous (fame 3 of 5 up to tier III, 2 after);
+- the subject must be well known, so you are never asked about an obscure person or place;
+- one-answer questions are only asked about very famous things;
+- "Name a … born in X" with a single possible answer is never asked;
+- questions with several valid answers are preferred, and openers are brainstorms.
 
-A two-step lookahead makes sure every viable answer can itself be asked about.
+Each tier then aims for a target difficulty, and the selector picks among the top three
+questions. Scores combine: distance from the tier target, same-topic and neighbouring-topic
+bonuses (an unrelated jump is penalised), penalties for repeated relations, subject types
+and topic hubs, a bonus for large answer sets, and seeded jitter. Birthplace relations are
+down-weighted because the archive has more of them than anything else.
 
-| Tier | Questions | Clock | Easy target / actual | Medium target / actual | Hard target / actual |
+| Tier | Questions | Timer | Easy target / actual | Medium target / actual | Hard target / actual |
 |---|---|---|---|---|---|
-| I Accessible | 1–3 | 60 s | 1.0 / 1.41 | 1.3 / 1.56 | 2.6 / 2.90 |
-| II Intermediate | 4–6 | 50 s | 1.0 / 1.41 | 2.2 / 2.02 | 3.1 / 3.44 |
-| III Advanced | 7–10 | 45 s | 1.2 / 1.48 | 2.9 / 2.51 | 3.5 / 3.52 |
-| IV Expert | 11–15 | 40 s | 1.5 / 1.54 | 3.4 / 2.83 | 3.9 / 3.75 |
-| V Obscure | 16–20 | 35 s | 1.8 / 1.69 | 3.8 / 2.90 | 4.2 / 3.82 |
-| VI Nightmare | 21+ | 30 s | 2.1 / 1.85 | 4.1 / 2.89 | 4.4 / 3.66 |
+| I Accessible | 1–3 | 60 s | 1.0 / 1.10 | 1.2 / 1.39 | 1.8 / 1.73 |
+| II Intermediate | 4–6 | 55 s | 1.0 / 1.19 | 1.8 / 1.75 | 2.4 / 2.26 |
+| III Advanced | 7–10 | 50 s | 1.1 / 1.15 | 2.3 / 1.97 | 2.9 / 2.54 |
+| IV Expert | 11–15 | 45 s | 1.4 / 1.35 | 2.8 / 2.38 | 3.4 / 3.03 |
+| V Obscure | 16–20 | 40 s | 1.6 / 1.45 | 3.2 / 2.45 | 3.8 / 3.33 |
+| VI Nightmare | 21+ | 35 s | 1.7 / 1.68 | 3.6 / 2.72 | 4.2 / 3.26 |
 
-The actual values are from `npm run graph:report -- --difficulty=<relaxed|classic|expert>`
-with 2,000 runs. In those runs an oracle player picks a valid answer at random,
-weighted towards famous ones, and plays 60 deep. Add `--samples=N` to print
-example questions per tier.
+`npm run graph:report -- --difficulty=<relaxed|classic|hard|expert|deathwish>` plays oracle
+runs (a player who always answers correctly) and reports what the archive actually offers.
+The actual values above are from 40 runs of 60 questions per mode:
 
-- Every run reaches 30 questions in every mode.
-- Neighbour pivots: Easy 17%, Medium 4%, Hard 31%. Easy and Hard hop to keep
-  the level; Medium almost always asks about your answer itself.
-- Birthplace questions: Easy 10%, Medium 25%, Hard 39%. Most of the archive's
-  hard material is birthplaces.
-- Hard tops out around 3.8. Going higher needs more hard data rather than tuning.
+- every run reached 60 questions in every mode;
+- 73–83% of questions have three or more valid answers;
+- birthplace questions are 5% (Easy), 9% (Medium) and 10% (Hard) of all questions;
+- Medium and Hard fall short of their late targets: the quality floors above keep obscure
+  subjects out, so the hardest material left is stacked conditions and cast lists.
 
-Mode ids stay `relaxed`, `classic` and `expert` for saved settings. Clock and
-tuning constants are in `src/config/difficulty.ts`.
+Easy favors familiar subjects and broad answer sets. Medium follows the targets in the
+table. Hard, Expert and Deathwish raise those targets in order. Deathwish also allows
+lesser-known subjects and answers. In Several mode a question with N answers gets
+`1 + 0.55 × (N − 1)` times the tier clock in every difficulty.
 
 ## Daily challenge
 
@@ -202,28 +257,34 @@ shape:
 
 ## Coverage, live checking and multi-answer questions
 
-- **Bulk classes:** `npx tsx scripts/fetch-classes.ts [--fresh]` pulls the top members of ~30 Wikidata classes from QLever into `src/graph/data/classes.snapshot.json` (video games, board games, sports, venues, footballers and clubs, films and cast, characters, foods…). `data/classes.ts` merges them: curated entities win, and a class joins an existing hub with the same noun. The snapshot adds about 4 MB (≈2 MB gzipped) to the bundle.
-- **Live check (Wikidata as the answer source):** in free play, an answer the archive can't place is checked against Wikidata (`engine/live.ts`), so the game accepts any true answer, not only bundled ones. This covers every open question:
-  - **Banks** ("Name a woman.", "Name a train or railway system."): the bank's Wikidata classes. Hand-written rules in `graph/class-rules.ts` take precedence; every other bank's noun is resolved to classes by `scripts/resolve-wikidata.ts`.
-  - **Relations** ("Name a film starring Brad Pitt.", "Name an astronomer born in Germany."): each relation maps to a Wikidata property path in `graph/wikidata-map.ts`. The answer must also be the right type, and for person categories the right occupation.
-  - **Characters** count for the work, the work it's based on, its series and its franchise.
-  - The typed name must match an item's label or alias exactly. If several matching items pass, the archive's own or best-known one is credited.
-  - The clock pauses for up to 4 s of lookups per answer. The daily never looks answers up, so everyone plays the same archive. `VITE_LIVE_LOOKUP=off` disables it.
-- **Wikidata links:** `npx tsx scripts/resolve-wikidata.ts` gives every archive entity a Wikidata id (GeoNames cities by GeoNames id, countries by ISO code, the rest by exact label within their type), resolves each bank's noun to classes and each person category to an occupation, and writes `src/graph/data/qids.snapshot.json`. Rerun it after adding data.
-- **Name variants:** boilerplate words (Inc., F.C., Ltd…) are optional, a word-for-word beginning of a name counts when only one answer starts that way ("cross country" → "Cross-country skiing"), and dotted abbreviations fold ("F.C." = "FC").
-- **Variety:** free runs remember the last ~600 question ids (`Saved.seen`) and steer away from them; the selector penalises answers that sit next to already-visited topics and questions nobody could brainstorm.
-- **Several answers:** the run setup has an "Answers" option. With "several", about 45% of suitable questions ask for 2–5 different answers ("Name 3 footballers who played for Arsenal"), with 45% more time per extra answer. The last answer becomes the next subject; the chain tile shows "+N".
-- **Crazy (crowd answers):** the "Answers" option "Crazy" makes every question ask for a crowd ("Name 20 women.", "Name 50 common male first names."). The count grows with the chain: Easy 5 → 20, Medium 10 → 50, Hard 20 → 50. The clock is 20 s plus 6 s per answer. Only questions with a big enough pool qualify (in the archive, or a Wikidata-checkable bank with at least half as many bundled answers), and the selector prefers banks with enough well-known answers. Crazy runs keep their own personal best.
+- **Live check (Wikidata as the answer source):** in free play, an answer the archive can't place is checked against Wikidata (`engine/verify.ts`), so the game accepts any true answer, not only bundled ones. The typed name is resolved through Wikidata labels and aliases (or an exact Wikipedia title), then proved with one SPARQL query (WDQS, with QLever as the fallback) or, for direct facts, the item's own statements. The checks, in order:
+  - **Direct statements:** a category's own Wikidata conditions (`wd` on the hub) or the relation's property (`WD_PROP`).
+  - **Banks** without their own conditions ("Name a landmark building or monument.", "Name a bird."): hand-written rules in `graph/class-rules.ts`, else the classes `scripts/resolve-wikidata.ts` found for the bank's noun.
+  - **Other relations** ("Name an astronomer born in Germany."): a Wikidata property path in `graph/wikidata-map.ts`, narrowed to the answer's type and, for person categories, the occupation.
+  - **Characters** count for the work, the work it's based on, its series and its franchise (Homer Simpson for *The Simpsons Movie*).
+  - If several items with that exact name pass, they are all correct answers: the archive's own or the best-known one is credited ("solitaire").
+- **Wikidata links:** `npx tsx scripts/resolve-wikidata.ts` finds a Wikidata id for archive entities that have none (GeoNames cities by GeoNames id, countries by ISO code, the rest by exact label within their type, rejecting barely-linked namesakes of famous entities), resolves each bank's noun to classes and each person category to an occupation, and writes `src/graph/data/qids.snapshot.json`. These ids are only used to ask Wikidata about clues; the knowledge import merges records on reviewed ids (`Entity.qid`) alone. Rerun it after adding data.
+- **Crazy (crowd answers):** the "Answers" option "Crazy" makes every question ask for a crowd ("Name 20 women.", "Name 50 common male first names."). The count grows with the chain: Easy 5 → 20, Medium 10 → 50, Hard 15 → 50, Expert 20 → 50, Deathwish 25 → 50; when no question has that many answers left, the round asks for the largest number that fits. The clock is 20 s plus 6 s per answer, and every answer is a link in the chain. Crazy runs keep their own personal best.
 - **First names:** "common male first name" and "common female first name" banks hold common names (with short forms). The live check accepts any other given name Wikidata records for that sex.
 
 ## Prototype vs production
 
 | | This prototype | Production |
 |---|---|---|
-| Archive | 40,000+ entities in the bundle | Full Wikidata-scale graph in a store |
+| Archive | 100,000+ entities in a lazily loaded chunk (~4 MB gzipped) | Full Wikidata-scale graph in a store |
 | Source | `LocalGraphSource`, synchronous | `RemoteSource` with prefetch per viable answer |
 | Phrasing | Templates | Templates, optionally reworded by an LLM behind the proxy |
-| Unknown answers | Unverified, run continues | Same, plus logging to grow the archive |
+| Unknown answers | Checked live against Wikidata from the browser; otherwise unverified and the run continues | Same check server-side, plus logging to grow the archive |
+
+## Deploying
+
+Pushing to `main` publishes the game to GitHub Pages through `.github/workflows/pages.yml`
+(build, upload, deploy; run `npm test` locally before pushing). In the repository settings, **Pages → Source** must be
+**GitHub Actions**. The site is served at `https://<user>.github.io/domino/`; the build uses
+a relative base (`base: './'`), so the same output works under any path.
+
+If a deploy fails with `Failed to create deployment (status: 422)`, an earlier run for the
+same commit is still pending: let it finish, or push a new commit, which supersedes it.
 
 ## Data and attribution
 
@@ -238,7 +299,7 @@ and lives in `src/graph/data/wikidata.snapshot.json`. The merge rules are:
 - A place is imported only when its country resolves unambiguously.
 - Conflicting birth records are dropped rather than guessed.
 
-The [public source credits](public/data-sources.txt) cover the GeoNames cities
+The [public source credits](public/data-sources.txt) (which also cover WordNet and ConceptNet) cover the GeoNames cities
 and countries, Nobel laureates through 2025 and men's World Cup lineups and
 scorers through 2026. The archive also includes winners and hosts for both the
 men's and women's World Cups. To regenerate the additional snapshots, run
@@ -246,6 +307,14 @@ men's and women's World Cups. To regenerate the additional snapshots, run
 `countryInfo.txt` and Nobel API `nobel.json`, the extracted GeoNames text in
 `cities/cities15000.txt`, and the OpenFootball archive extracted under
 `football/worldcup.json-master`.
+
+To merge an additional QLever class export into the supported answer banks, run
+`npx tsx scripts/knowledge/import-class-supplement.ts <classes.snapshot.json>`.
+To refresh the Wikidata relationships between entries already in the archive,
+run `npx tsx scripts/knowledge/fetch-relationships.ts`.
+To rebuild the offline species banks, run
+`python scripts/knowledge/build-species.py <AviList JSON> <MDD CSV> <AmphibiaWeb TSV>`
+with the editions linked in [public/data-sources.txt](public/data-sources.txt).
 
 Public references for selected topic packs include [Riot's Worlds archive](https://lolesports.com/en-GB/news/worlds-2024),
 the [FIFA World Cup archive](https://www.archives.fifa.com/fifa_world_cup),

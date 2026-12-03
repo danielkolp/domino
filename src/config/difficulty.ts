@@ -11,19 +11,15 @@ export interface Tier {
   to: number; // inclusive; Infinity for the last tier
   seconds: number;
   target: number;
-  /** How far below and above `target` a question may sit when the node offers one that fits. */
-  band?: readonly [below: number, above: number];
-  /** Hop to a neighbour when every question here is too easy (otherwise only when too hard). */
-  climb?: boolean;
 }
 
 export const TIERS: Tier[] = [
-  { index: 0, roman: 'I', label: 'ACCESSIBLE', from: 1, to: 3, seconds: 60, target: 1.3 },
-  { index: 1, roman: 'II', label: 'INTERMEDIATE', from: 4, to: 6, seconds: 50, target: 2.2 },
-  { index: 2, roman: 'III', label: 'ADVANCED', from: 7, to: 10, seconds: 45, target: 2.9 },
-  { index: 3, roman: 'IV', label: 'EXPERT', from: 11, to: 15, seconds: 40, target: 3.4 },
-  { index: 4, roman: 'V', label: 'OBSCURE', from: 16, to: 20, seconds: 35, target: 3.8 },
-  { index: 5, roman: 'VI', label: 'NIGHTMARE', from: 21, to: Infinity, seconds: 30, target: 4.1 },
+  { index: 0, roman: 'I', label: 'ACCESSIBLE', from: 1, to: 3, seconds: 60, target: 1.2 },
+  { index: 1, roman: 'II', label: 'INTERMEDIATE', from: 4, to: 6, seconds: 55, target: 1.8 },
+  { index: 2, roman: 'III', label: 'ADVANCED', from: 7, to: 10, seconds: 50, target: 2.3 },
+  { index: 3, roman: 'IV', label: 'EXPERT', from: 11, to: 15, seconds: 45, target: 2.8 },
+  { index: 4, roman: 'V', label: 'OBSCURE', from: 16, to: 20, seconds: 40, target: 3.2 },
+  { index: 5, roman: 'VI', label: 'NIGHTMARE', from: 21, to: Infinity, seconds: 35, target: 3.6 },
 ];
 
 export function tierFor(questionNumber: number): Tier {
@@ -37,26 +33,13 @@ export function tierFor(questionNumber: number): Tier {
  * while Hard moves quickly to questions with one or two answers.
  */
 export const DIFFICULTIES = {
-  relaxed: {
-    label: 'Easy',
-    blurb: 'Broad prompts with many answers',
-    targets: [1, 1, 1.2, 1.5, 1.8, 2.1],
-    band: [9, 0.9],
-  },
-  classic: {
-    label: 'Medium',
-    blurb: 'Starts broad, gets specific',
-    targets: TIERS.map((t) => t.target),
-    band: [1.4, 1.4],
-  },
-  expert: {
-    label: 'Hard',
-    blurb: 'Specific facts from the start',
-    targets: [2.6, 3.1, 3.5, 3.9, 4.2, 4.4],
-    band: [1, 9],
-    climb: true,
-  },
-} as const satisfies Record<string, { label: string; blurb: string; targets: readonly number[]; band: readonly [number, number]; climb?: boolean }>;
+  // The original keys keep saved preferences and personal bests usable.
+  relaxed: { label: 'Easy', detail: 'Broad, familiar clues', targetShift: [-0.65, -1.9], openingSample: 10, openingFit: 3, openingBreadth: 1.6, clueFit: 2, linkTolerance: 0.3 },
+  classic: { label: 'Medium', detail: 'Everyday trivia', targetShift: [0, 0], openingSample: 8, openingFit: 1, openingBreadth: 1.2, clueFit: 1, linkTolerance: Infinity },
+  hard: { label: 'Hard', detail: 'More specific clues', targetShift: [0.6, 0.6], openingSample: 10, openingFit: 1.15, openingBreadth: 0.95, clueFit: 2, linkTolerance: 0.45 },
+  expert: { label: 'Expert', detail: 'Deep cuts', targetShift: [1.2, 1.2], openingSample: 12, openingFit: 1.25, openingBreadth: 0.75, clueFit: 2.5, linkTolerance: 0.4 },
+  deathwish: { label: 'Deathwish', detail: 'The toughest clues', targetShift: [2, 2], openingSample: 18, openingFit: 1.45, openingBreadth: 0.45, clueFit: 3, linkTolerance: 0.35 },
+} as const;
 
 export type Difficulty = keyof typeof DIFFICULTIES;
 
@@ -67,12 +50,13 @@ export function isDifficulty(value: unknown): value is Difficulty {
 /** The tier for question `n` with the mode's question target. The clock is the same in every mode. */
 export function runTier(questionNumber: number, difficulty: Difficulty = 'classic'): Tier {
   const tier = tierFor(questionNumber);
-  const mode = DIFFICULTIES[difficulty];
+  if (difficulty === 'classic') return tier;
+  const profile = DIFFICULTIES[difficulty];
+  const [first, last] = profile.targetShift;
+  const shift = first + (last - first) * (tier.index / (TIERS.length - 1));
   return {
     ...tier,
-    target: mode.targets[tier.index] ?? tier.target,
-    band: mode.band,
-    ...('climb' in mode && { climb: mode.climb }),
+    target: Math.max(1, Math.min(6, tier.target + shift)),
   };
 }
 
@@ -85,7 +69,9 @@ export const CROWD = {
   needs: {
     relaxed: [5, 8, 10, 12, 15, 20],
     classic: [10, 12, 15, 20, 25, 30, 40, 50],
+    hard: [15, 20, 25, 30, 40, 50],
     expert: [20, 25, 30, 40, 50],
+    deathwish: [25, 30, 40, 50],
   } satisfies Record<Difficulty, number[]>,
   baseSeconds: 20,
   secondsPerAnswer: 6,
@@ -122,7 +108,7 @@ export const DIFFICULTY = {
   breadth: 0.35,
   maxBreadth: 2.5,
   /** Two conditions at once ("an astronomer" + "born in Germany"). */
-  conjunction: 0.8,
+  conjunction: 1.3,
   /** Answer name appears in the question ("Who founded Porsche?"). */
   leakDiscount: 0.9,
 };
@@ -134,8 +120,10 @@ export const SELECTOR = {
   fitRamp: 1.5,
   /** Extra penalty when a question is far easier than the tier wants. */
   tooEasy: 0.6,
-  /** Bonus for dragging the player into a new domain. */
-  domainShift: 0.7,
+  /** Bonus for moving to a *neighbouring* domain (never a random one). */
+  domainShift: 0.5,
+  /** Penalty for jumping to an unrelated domain. */
+  domainJump: 1.6,
   /** Penalty when the domain repeats the last two questions. */
   domainRepeat: 0.9,
   /** Penalty for reusing the previous relation. */
@@ -144,34 +132,67 @@ export const SELECTOR = {
   relFatigue: 1.0,
   /** How many recent questions the fatigue window remembers. */
   fatigueWindow: 16,
-  /**
-   * Pull towards answers whose own questions can hit the target: per point of
-   * distance between the target and the closest question at the likely answers.
-   */
-  lookFit: 1.0,
-  /**
-   * Penalty for "In which city was X born?"-style lookups: recall of a single
-   * record, not brainstorming. Half as much for "Name a chemist born in Moscow".
-   */
-  birthLookup: 0.8,
+  /** Late-tier pull towards answers that are less famous (harder next subjects). */
+  descend: 1.2,
   /** Bonus for hand-written, edge-specific questions. */
-  curatedBonus: 0.5,
+  curatedBonus: 0.1,
   /** Random jitter amplitude (seeded). */
   jitter: 0.6,
   /** Weighted pick among the top N. */
   topWeights: [0.55, 0.3, 0.15],
-  /** Penalty when the answers sit next to topics already visited (chess → knight → pawn → chess). */
-  loopBack: 2.6,
-  /** Penalty when nobody could plausibly name an answer (no well-known entry). */
-  noFamous: 2.8,
-  /** Smaller penalty when only one well-known answer exists. */
-  fewFamous: 0.8,
-  /** Tiers I–II: penalty for single-answer questions (hard to guess, easy to miss). */
-  singleAnswerEarly: 1.4,
-  /** Bonus per well-known answer (up to four). */
-  brainstorm: 0.25,
-  /** Penalty for a question the player met in a recent run. */
-  seenBefore: 2.4,
-  /** Crowd answers: penalty when a bank has fewer well-known answers than asked for (scaled 0–1). */
-  crowdShort: 3,
 };
+
+/**
+ * Question quality floors by tier index. A question is only asked when somebody
+ * who knows the subject can brainstorm an answer: its best-known valid answer
+ * must be at least this famous (1–5), and the subject at least `subjectFame`.
+ */
+export const QUALITY = {
+  answerFame: [3, 3, 3, 2, 2, 2],
+  subjectFame: [3, 3, 2, 2, 2, 2],
+  /** A single-answer question must be this easy before tier IV. */
+  singleAnswerFame: 4,
+  /** Preferred minimum size of an open answer set for "Name …" questions. */
+  minChoices: 3,
+  /** Penalty for questions with a single valid answer. */
+  singlePenalty: 1.9,
+  /** Penalty per recent visit to the same topic hub. */
+  hubRepeat: 0.9,
+  /** A sibling/pivot question whose topic differs from the answer's own topic. */
+  offTopic: 2.4,
+  /** Penalty per recent question about the same type of subject (countries, treaties …). */
+  subjectTypeRepeat: 0.55,
+  /** Relation families that are overused by the archive's shape. */
+  familyBias: { born: -0.9, died: -0.9, borders: -0.4 } as Record<string, number>,
+};
+
+/** Domains that sit next to each other: pivots and domain shifts stay within these. */
+export const DOMAIN_NEIGHBOURS: Record<string, string[]> = {
+  geography: ['history', 'language', 'nature', 'transport', 'architecture', 'weather', 'food', 'sports'],
+  history: ['geography', 'philosophy', 'myth', 'language', 'literature', 'architecture', 'sports', 'pop', 'science'],
+  science: ['math', 'space', 'technology', 'nature', 'philosophy', 'weather'],
+  space: ['science', 'technology', 'math'],
+  math: ['science', 'philosophy', 'technology', 'games'],
+  literature: ['language', 'film', 'philosophy', 'history', 'myth', 'pop', 'art'],
+  music: ['film', 'pop', 'art', 'language', 'literature'],
+  film: ['music', 'pop', 'literature', 'art', 'games'],
+  philosophy: ['history', 'science', 'literature', 'myth', 'math'],
+  language: ['literature', 'geography', 'history'],
+  technology: ['science', 'games', 'transport', 'space', 'math'],
+  nature: ['science', 'geography', 'food', 'weather'],
+  art: ['architecture', 'music', 'film', 'history', 'literature', 'pop'],
+  myth: ['history', 'literature', 'art', 'philosophy'],
+  sports: ['soccer', 'games', 'pop', 'history', 'geography'],
+  food: ['nature', 'geography', 'history'],
+  games: ['technology', 'film', 'pop', 'sports', 'math', 'lol'],
+  transport: ['technology', 'geography', 'architecture'],
+  weather: ['geography', 'nature', 'science'],
+  architecture: ['art', 'history', 'geography', 'transport'],
+  soccer: ['sports', 'geography', 'pop', 'history'],
+  lol: ['games', 'pop', 'technology'],
+  pop: ['film', 'music', 'games', 'sports', 'soccer', 'art', 'lol'],
+};
+
+export function nearDomain(a: string, b: string): boolean {
+  return a === b || (DOMAIN_NEIGHBOURS[a]?.includes(b) ?? false);
+}

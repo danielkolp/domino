@@ -110,7 +110,7 @@ const countries = entities('geography', [
 
 const capitals = entities('geography', [
   ['berlin', 'Berlin', 'city', 5],
-  ['paris', 'Paris', 'city', 5, { wikidataId: 'Q90' }],
+  ['paris', 'Paris', 'city', 5, { qid: 'Q90' }],
   ['rome', 'Rome', 'city', 5, { a: 'Roma' }],
   ['madrid', 'Madrid', 'city', 5],
   ['lisbon', 'Lisbon', 'city', 4, { a: 'Lisboa' }],

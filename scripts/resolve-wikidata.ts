@@ -79,9 +79,8 @@ const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.leng
 async function main() {
   const modules = allModules();
   const all = modules.flatMap((m) => m.entities);
-  // Ids that came from an earlier run of this script are re-resolved, not trusted.
-  const previous: Record<string, string> = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).entities ?? {} : {};
-  const hasQid = (e: Entity) => !!(/^(?:wd|cls)_(Q\d+)$/.exec(e.id)?.[1] ?? (e.wikidataId !== previous[e.id] ? e.wikidataId : undefined));
+  // Reviewed ids (Entity.qid) and imported Wikidata items need nothing; earlier runs of this script are redone.
+  const hasQid = (e: Entity) => !!(e.qid || /^wd_Q\d+$/.test(e.id));
   const missing = all.filter((e) => !hasQid(e));
   const entities: Record<string, string> = {};
 

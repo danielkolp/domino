@@ -30,9 +30,8 @@ describe('answer variants', () => {
     expect(judge(graph, question, 'Cross-country', set)).toMatchObject({ kind: 'accept', id: 'xc' });
   });
   it('accepts boilerplate-free forms of company and club names', () => {
-    expect(graph.alias.get('apple')).toContain('apple_inc');
-    expect(graph.alias.get('arsenal')).toContain('arsenal');
-    expect(graph.alias.get('arsenalfc')).toContain('arsenal');
+    expect(judge(graph, { ...question, answers: ['apple_inc'] }, 'Apple', set)).toMatchObject({ kind: 'accept', id: 'apple_inc' });
+    expect(judge(graph, { ...question, answers: ['arsenal'] }, 'Arsenal F.C.', set)).toMatchObject({ kind: 'accept', id: 'arsenal' });
   });
   it('treats extra boilerplate typed by the player as the same name', () => {
     const q2 = { ...question, answers: ['arsenal'] };

@@ -119,7 +119,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
             <span className="atlas-folio">01</span>
             <span className="caps">Results of the run</span>
             <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-              {daily ? `Daily № ${pad3(daily)}` : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.answers === 'crowd' ? ' · Crazy' : ''}`}
+              {daily ? `Daily № ${pad3(daily)}` : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.crowd ? ' · Crazy' : run.multi ? ' · Several' : ''}`}
             </span>
           </Reveal>
 
@@ -248,9 +248,15 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
             ) : (
               <>
                 <p className="atlas-question">
-                  <RichText text={over.question.text} />
+                  <RichText text={over.prompt ?? over.question.text} />
                 </p>
                 <dl className="atlas-dl">
+                  {over.progress && (
+                    <>
+                      <dt className="caps">This round</dt>
+                      <dd>{over.progress.got} of {over.progress.need} named</dd>
+                    </>
+                  )}
                   <dt className="caps">{over.reason === 'timeout' ? 'Typed before time ran out' : 'Your answer'}</dt>
                   <dd>
                     {over.typed && over.reason === 'wrong' ? <s className="atlas-wrong">{over.typed}</s> : over.typed || 'No answer'}

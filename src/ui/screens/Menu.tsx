@@ -88,7 +88,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         </div>
       </header>
 
-      <FallingDominoes className="menu-dominoes" />
+      <FallingDominoes className="menu-dominoes" paused={setup} />
 
       <Wordmark className="menu-wordmark" />
 

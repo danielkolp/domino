@@ -8,7 +8,7 @@ export function scorecard(run: Run): string {
   const n = run.chain.length;
   const head =
     run.mode === 'daily' && run.dateKey ? `DOMINO #${pad3(dailyNumber(run.dateKey))}`
-      : `DOMINO / ${topicLabel(run.topic).toUpperCase()} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label.toUpperCase()}${run.answers === 'crowd' ? ' · CRAZY' : ''}`;
+      : `DOMINO / ${topicLabel(run.topic).toUpperCase()} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label.toUpperCase()}${run.crowd ? ' · CRAZY' : run.multi ? ' · SEVERAL' : ''}`;
   // One block per answer, grouped in fives; tier changes are marked by a filled/hollow shift.
   const blocks = run.chain.map((l) => (l.tier >= 3 ? '■' : '□'));
   const groups: string[] = [];

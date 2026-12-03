@@ -15,9 +15,8 @@ import math from './data/math';
 import music from './data/music';
 import myth from './data/myth';
 import nature from './data/nature';
-import { classesModule } from './data/classes';
+import { knowledgeModule } from './data/knowledge';
 import { openDataModule } from './data/open-data';
-import { applyWikidataIds } from './data/qids';
 import philosophy from './data/philosophy';
 import pop from './data/pop';
 import science from './data/science';
@@ -52,12 +51,10 @@ export const CURATED: DataModule[] = [
 CURATED.push(answerBanks(CURATED));
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
-export function allModules(): DataModule[] {
+export function allModules(withRelationships = true): DataModule[] {
   const existing = [...CURATED, wikidataModule(CURATED)];
   const withOpen = [...existing, openDataModule(existing)];
-  const all = [...withOpen, classesModule(withOpen)];
-  applyWikidataIds(all);
-  return all;
+  return [...withOpen, knowledgeModule(withOpen, withRelationships)];
 }
 
 let cached: Graph | null = null;

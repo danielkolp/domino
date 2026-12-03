@@ -103,6 +103,21 @@ export class MenuStage {
     if (!reduced) this.raf = requestAnimationFrame(this.frame);
   }
 
+  /** Stop rendering (a dialog covers the stage, or the tab is hidden) and resume without a jump. */
+  setPaused(paused: boolean) {
+    if (this.reduced) return;
+    if (paused && this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.pausedAt = performance.now();
+    } else if (!paused && !this.raf) {
+      if (this.t0 && this.pausedAt) this.t0 += performance.now() - this.pausedAt;
+      this.raf = requestAnimationFrame(this.frame);
+    }
+  }
+  private pausedAt = 0;
+  private slow = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
   dispose() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
@@ -150,8 +165,12 @@ export class MenuStage {
     if (this.reduced || !this.raf) this.renderer.render(this.scene, this.camera);
   }
 
+  private lastDraw = 0;
   private frame = (ms: number) => {
     this.raf = requestAnimationFrame(this.frame);
+    // The menu is ambient: 30 fps is plenty, and halves the cost on phones.
+    if (this.slow && ms - this.lastDraw < 30) return;
+    this.lastDraw = ms;
     if (!this.t0) this.t0 = ms;
     const t = ((ms - this.t0) / 1000) % this.cycle;
     const { first, rest } = this.fall;

@@ -1,0 +1,332 @@
+import type { Graph } from '../graph/build';
+import { classRule, forward, isA, kindOf } from '../graph/class-rules';
+import { HUB_CLASSES, OCCUPATIONS, resolvedQid } from '../graph/data/qids';
+import type { Entity, EType } from '../graph/schema';
+import { REL_PATHS, TYPE_CLASSES } from '../graph/wikidata-map';
+import type { Question } from './questions';
+import { key } from './normalize';
+
+/**
+ * Live verification against Wikidata, used only when the bundled archive can
+ * neither confirm nor refute an answer.
+ *
+ * 1. Resolve the submitted name using Wikidata labels and aliases. An exact
+ *    Wikipedia title or redirect can identify an item the alias search missed.
+ * 2. Check the clue's own category or relation using statements or SPARQL.
+ *
+ * Only the submitted guess and the IDs involved in its proof are sent. If a
+ * proof cannot be obtained, return null
+ * and the game treats the answer as unverified, exactly as if this layer
+ * did not exist.
+ */
+
+export interface ExternalAnswer {
+  qid: string;
+  label: string;
+  description?: string;
+}
+
+/** Wikidata property behind each relation, stored as `subject property object`. */
+export const WD_PROP: Record<string, string> = {
+  citizen_of: 'P27', plays_for: 'P54', in_country: 'P17', origin_country: 'P495', has_genre: 'P136', game_developer: 'P178',
+  manufacturer: 'P176', home_ground: 'P115', sport_of: 'P641', director: 'P57', starring: 'P161', author: 'P50',
+  performed_by: 'P175', born_city: 'P19', hq_city: 'P159', appears_in: 'P1441', mountain_in: 'P17',
+  river_country: 'P17', capital: 'P36', band_member: 'P463', studied_at: 'P69', worked_at: 'P108', founded_by: 'P112',
+  painted_by: 'P170', composer: 'P86', borders: 'P47', official_language: 'P37', in_continent: 'P30', owned_by: 'P127',
+  discovered_by: 'P61', native_to: 'P183', event_place: 'P276', designed_by: 'P84', city_in: 'P17',
+};
+
+export const LIVE_BUDGET_MS = 3000;
+const ITEM = /^Q[1-9]\d*$/;
+const QUERY_SERVICE = 'https://query.wikidata.org/sparql';
+const QUERY_FALLBACK = 'https://qlever.dev/api/wikidata';
+const PRIMARY_QUERY_MS = 650;
+const API = 'https://www.wikidata.org/w/api.php';
+const WIKIPEDIA = 'https://en.wikipedia.org/w/api.php';
+const ALLOW_NORMAL_RANK = new Set(['starring', 'director', 'appears_in', 'plays_for']);
+
+type Checks = NonNullable<Entity['wd']>;
+const INVERSE_TYPES: Record<string, string[]> = {
+  city_in: ['Q515'], director: ['Q11424'], starring: ['Q11424', 'Q5398426'],
+  appears_in: ['Q95074'], hq_city: ['Q4830453'],
+};
+
+const hubByNoun = new WeakMap<Graph, Map<string, Entity>>();
+function hubForNoun(g: Graph, noun: string): Entity | undefined {
+  let m = hubByNoun.get(g);
+  if (!m) {
+    m = new Map();
+    for (const e of g.entities.values()) if (e.type === 'hub' && e.noun) m.set(e.noun, e);
+    hubByNoun.set(g, m);
+  }
+  return m.get(noun);
+}
+
+function inverseScope(g: Graph, q: Question): Checks {
+  if (q.group) return hubForNoun(g, q.group)?.wd ?? [];
+  const types = INVERSE_TYPES[q.rel];
+  return types ? [{ p: 'P31', v: types }] : [];
+}
+
+function conditions(checks: Checks): string[] {
+  return checks.map((c, i) => {
+    // "Instance of" always follows subclasses: an action RPG is a video game.
+    let path = `wdt:${c.p}`;
+    if (c.closure && (c.p === 'P279' || c.p === 'P171')) path += '+';
+    else if (c.closure || c.p === 'P31') path += '/wdt:P279*';
+    if (c.v.length === 1) return `?x ${path} wd:${c.v[0]}`;
+    return `?x ${path} ?c${i} . VALUES ?c${i} { ${c.v.map((v) => `wd:${v}`).join(' ')} }`;
+  });
+}
+
+const qidOf = (e?: Entity) => e && (e.qid ?? /^wd_(Q\d+)$/.exec(e.id)?.[1] ?? resolvedQid(e.id));
+const union = (parts: string[]) => `{ ${parts.join(' } UNION { ')} }`;
+
+/** The answer must be one of these types ("Name a city in France" is not answered by a museum). */
+function typePattern(types: readonly EType[]): string {
+  if (types.length === 1 && types[0] === 'person') return '?x wdt:P31 wd:Q5 .';
+  const classes: string[] = [];
+  for (const t of types) {
+    const cs = t === 'person' ? ['Q5'] : TYPE_CLASSES[t];
+    if (!cs) return ''; // a type we can't check: leave the answer type open
+    classes.push(...cs);
+  }
+  return union([...new Set(classes)].map(isA));
+}
+
+/** "Name an astronomer born in …": the occupation or type behind the question's group. */
+function groupPattern(group: string): string | undefined {
+  const occupation = OCCUPATIONS[group];
+  if (occupation) return `?x wdt:P106/wdt:P279* wd:${occupation} . ${forward}`;
+  const classes = TYPE_CLASSES[group as EType];
+  return classes ? union(classes.map(isA)) : undefined;
+}
+
+/**
+ * Broader checks for questions the direct statements can't settle: a bank's
+ * class ("landmark building or monument", "bird"), the characters of a work or
+ * its franchise, and any relation with a Wikidata property path, narrowed to
+ * the answer's type and the question's group.
+ */
+function broadPattern(g: Graph, q: Question): string | null {
+  const subject = g.entities.get(q.subject);
+  if (!subject) return null;
+  if (q.dir === 'inv' && q.rel === 'member_of') {
+    const manual = classRule(subject.noun);
+    if (manual) return manual.pattern;
+    const classes = HUB_CLASSES[subject.id];
+    return classes?.length ? union(classes.map(kindOf)) : null;
+  }
+  const sq = qidOf(subject);
+  if (!sq || !ITEM.test(sq)) return null;
+  if (q.dir === 'inv' && q.rel === 'appears_in') {
+    // A character of the work, of the work it's based on or part of, or of its franchise
+    // (Homer Simpson counts for The Simpsons Movie).
+    return `{ ?x wdt:P1441 wd:${sq} } UNION { wd:${sq} wdt:P674 ?x } UNION
+      { wd:${sq} wdt:P144|wdt:P179|wdt:P8345|wdt:P361 ?source . { ?x wdt:P1441 ?source } UNION { ?source wdt:P674 ?x } }`;
+  }
+  const path = REL_PATHS[q.rel];
+  if (!path) return null;
+  const link = q.dir === 'inv' ? `?x ${path} wd:${sq} .` : `wd:${sq} ${path} ?x .`;
+  const group = q.group ? groupPattern(q.group) : '';
+  if (group === undefined) return null;
+  return `${link} ${group} ${typePattern(q.answerTypes)}`;
+}
+
+/** The SPARQL group pattern (over ?x) that a correct answer to `q` must satisfy, or null if unknown. */
+export function checkPattern(g: Graph, q: Question): string | null {
+  if (q.closed || q.dir === 'edge' || q.dir === 'edgeInv') return null;
+  if (q.dir === 'inv' && q.rel === 'appears_in') return broadPattern(g, q);
+  return directPattern(g, q) ?? broadPattern(g, q);
+}
+
+/** Checks from the archive's own Wikidata statements (`wd`) and WD_PROP; also provable from claims. */
+function directPattern(g: Graph, q: Question): string | null {
+  const subject = g.entities.get(q.rel === 'member_of' ? q.subject : q.subject);
+  if (!subject) return null;
+  if (q.rel === 'member_of' && q.dir === 'inv') {
+    const conds = conditions(subject.wd ?? []);
+    return conds.length ? conds.join(' . ') : null;
+  }
+  const p = WD_PROP[q.rel];
+  const sq = qidOf(subject);
+  if (!p || !sq || !ITEM.test(sq)) return null;
+  if (q.dir === 'fwd') return `wd:${sq} wdt:${p} ?x`;
+  const scope = conditions(inverseScope(g, q));
+  if (q.group && !scope.length) return null;
+  return [`?x wdt:${p} wd:${sq}`, ...scope].join(' . ');
+}
+
+/** Can this question be checked live at all? */
+export function canVerify(g: Graph, q: Question): boolean {
+  return import.meta.env?.VITE_LIVE_LOOKUP !== 'off' && checkPattern(g, q) !== null;
+}
+
+type Fetcher = typeof fetch;
+
+interface Candidate {
+  id: string;
+  label?: string;
+  description?: string;
+  match?: { text?: string };
+  aliases?: string[];
+}
+
+async function wikipediaTitle(f: Fetcher, init: RequestInit, text: string): Promise<Candidate | undefined> {
+  const url = new URL(WIKIPEDIA);
+  url.search = new URLSearchParams({
+    action: 'query', prop: 'pageprops', ppprop: 'wikibase_item|disambiguation',
+    titles: text, redirects: '1', format: 'json', formatversion: '2', origin: '*',
+  }).toString();
+  const response = await f(url, init);
+  if (!response.ok) return undefined;
+  const { query } = await response.json() as { query?: {
+    redirects?: { from: string; to: string; tofragment?: string }[];
+    pages?: { title: string; ns?: number; pageprops?: { wikibase_item?: string; disambiguation?: string } }[];
+  } };
+  const pages = query?.pages;
+  if (pages?.length !== 1) return undefined;
+  const [page] = pages;
+  const id = page.pageprops?.wikibase_item;
+  if (!id || !ITEM.test(id) || page.ns !== 0 || page.pageprops?.disambiguation !== undefined) return undefined;
+  const exactTitle = key(page.title) === key(text);
+  if (exactTitle) return { id, label: page.title };
+  const redirects = query?.redirects ?? [];
+  if (redirects.some((item) => item.tofragment)) return undefined;
+  const redirect = redirects.find((item) => key(item.from) === key(text));
+  return redirect ? { id, label: redirect.from } : undefined;
+}
+
+interface Statement {
+  rank?: string;
+  mainsnak?: { datavalue?: { value?: { id?: string } } };
+}
+
+type Claims = Record<string, Statement[]>;
+
+async function fetchClaims(fetcher: Fetcher, init: RequestInit, id: string): Promise<Claims> {
+  const url = new URL(API);
+  url.search = new URLSearchParams({ action: 'wbgetentities', ids: id, props: 'claims', format: 'json', origin: '*' }).toString();
+  const response = await fetcher(url, init);
+  if (!response.ok) throw new Error('Wikidata statements unavailable');
+  const body = await response.json() as { entities?: Record<string, { claims?: Claims }> };
+  return body.entities?.[id]?.claims ?? {};
+}
+
+function claimValues(claims: Claims, property: string, includeNormal: boolean): string[] {
+  const rows = claims[property] ?? [];
+  const best = rows.some((row) => row.rank === 'preferred') ? 'preferred' : 'normal';
+  return rows
+    .filter((row) => row.rank === best || (includeNormal && row.rank === 'normal'))
+    .map((row) => row.mainsnak?.datavalue?.value?.id ?? '');
+}
+
+async function byClaims(
+  g: Graph, q: Question, f: Fetcher, init: RequestInit, candidates: string[],
+): Promise<string> {
+  const subject = g.entities.get(q.rel === 'member_of' ? q.subject : q.subject)!;
+  const property = WD_PROP[q.rel];
+  const includeNormal = ALLOW_NORMAL_RANK.has(q.rel);
+  const sq = qidOf(subject);
+  if (q.dir === 'fwd' && sq && property) {
+    const claims = await fetchClaims(f, init, sq);
+    const values = claimValues(claims, property, includeNormal);
+    const matches = candidates.filter((id) => values.includes(id));
+    if (matches.length === 1) return matches[0];
+  }
+  if (q.dir === 'inv' && candidates.length === 1) {
+    const id = candidates[0];
+    const relation = q.rel === 'member_of' ? [] : [{ p: property, v: [sq!] }];
+    const scope = q.rel === 'member_of' ? subject.wd ?? [] : inverseScope(g, q);
+    const claims = await fetchClaims(f, init, id);
+    const matches = (checks: Checks, normal = false) =>
+      checks.every(({ p, v }) => claimValues(claims, p, normal).some((value) => v.includes(value)));
+    if (matches(relation, includeNormal) && matches(scope)) return id;
+  }
+  throw new Error('No unique direct match');
+}
+
+export async function verifyOnline(
+  g: Graph,
+  q: Question,
+  input: string,
+  opts: { fetchFn?: Fetcher; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<ExternalAnswer | null> {
+  const pattern = checkPattern(g, q);
+  const text = input.trim();
+  if (!pattern || !canVerify(g, q) || text.length < 2 || text.length > 80) return null;
+  const f = opts.fetchFn ?? fetch;
+  const deadline = AbortSignal.timeout(Math.max(1, Math.min(LIVE_BUDGET_MS, Math.ceil(opts.timeoutMs ?? LIVE_BUDGET_MS))));
+  const signal = opts.signal ? AbortSignal.any([deadline, opts.signal]) : deadline;
+  const init = { signal, credentials: 'omit', referrerPolicy: 'no-referrer' } as const;
+  try {
+    const search = new URL(API);
+    for (const [k, v] of Object.entries({
+      action: 'wbsearchentities', search: text, language: 'en', uselang: 'en', type: 'item', limit: '10', format: 'json', origin: '*',
+    })) search.searchParams.set(k, v);
+    const response = await f(search, init).catch(() => null);
+    if (signal.aborted) return null;
+    const result = response?.ok ? await response.json() as { search?: Candidate[] } : {};
+    const typed = key(text);
+    const hits = new Map((result.search ?? [])
+      .filter((h) => ITEM.test(h.id) && [h.label, h.match?.text, ...(h.aliases ?? [])].some((name) => name && key(name) === typed))
+      .map((h) => [h.id, h]));
+    if (!hits.size && !signal.aborted && !text.includes('|')) {
+      const page = await wikipediaTitle(f, init, text);
+      if (page) hits.set(page.id, page);
+    }
+    if (!hits.size || signal.aborted) return null;
+    const query = `PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd:${id}`).join(' ')} } ${pattern}
+  OPTIONAL { ?x wikibase:sitelinks ?links } }`;
+    const proofController = new AbortController();
+    const proofInit = { ...init, signal: AbortSignal.any([signal, proofController.signal]) };
+    const bindings = async (endpoint: string, signal: AbortSignal) => {
+      const sparql = new URL(endpoint);
+      // Query hints speed up class paths on WDQS; QLever doesn't know them.
+      sparql.searchParams.set('query', endpoint === QUERY_SERVICE ? query : query.replace(/hint:Prior hint:\w+ "[^"]*" \./g, ''));
+      const checked = await f(sparql, { ...proofInit, signal, headers: { Accept: 'application/sparql-results+json' } });
+      if (!checked.ok) throw new Error('Wikidata query unavailable');
+      const result = await checked.json() as { results?: { bindings: { x: { value: string }; links?: { value: string } }[] } };
+      if (!Array.isArray(result.results?.bindings)) throw new Error('Invalid query response');
+      return result.results.bindings;
+    };
+    const byQuery = async () => {
+      const primary = AbortSignal.any([proofInit.signal, AbortSignal.timeout(PRIMARY_QUERY_MS)]);
+      const rows = await bindings(QUERY_SERVICE, primary)
+        .catch((error: unknown) => {
+          if (proofInit.signal.aborted) throw error;
+          return bindings(QUERY_FALLBACK, proofInit.signal);
+        });
+      // Every item that passes is a correct answer ("solitaire" the game and the genre are
+      // both card games). Credit the one the archive knows, else the best-known.
+      const known = g.wikidataIds;
+      const ok = rows
+        .map((r) => ({ id: r.x.value.replace(/^.*\//, ''), links: Number(r.links?.value ?? 0) }))
+        .filter((r) => hits.has(r.id))
+        .sort((a, b) => Number(known.has(b.id)) - Number(known.has(a.id)) || b.links - a.links);
+      if (!ok.length) throw new Error('No match');
+      return ok[0].id;
+    };
+    // Direct statements can prove forward clues and unambiguous inverse names
+    // when the query service is slow. Class hierarchies still get the full query.
+    const paths = [byQuery()];
+    const direct = q.dir !== 'inv' || q.rel !== 'appears_in' ? directPattern(g, q) : null;
+    if (direct && (q.dir === 'fwd' || (q.dir === 'inv' && hits.size === 1))) {
+      paths.push(byClaims(g, q, f, proofInit, [...hits.keys()]));
+    }
+    let qid: string;
+    try {
+      qid = await Promise.any(paths);
+    } finally {
+      proofController.abort();
+    }
+    if (signal.aborted) return null;
+    const hit = hits.get(qid)!;
+    return { qid, label: hit.label ?? text, description: hit.description };
+  } catch {
+    return null;
+  }
+}

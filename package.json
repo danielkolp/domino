@@ -10,7 +10,10 @@
     "test": "vitest run",
     "graph:report": "tsx scripts/graph-report.ts",
     "server": "tsx server/index.ts",
-    "data:wikidata": "tsx scripts/fetch-wikidata.ts"
+    "data:wikidata": "tsx scripts/fetch-wikidata.ts",
+    "data:knowledge": "tsx scripts/knowledge/fetch.ts && tsx scripts/knowledge/gen-index.ts",
+    "data:lexicon": "tsx scripts/knowledge/build-lexicon.ts",
+    "sim": "tsx scripts/sim-chains.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.3.0",

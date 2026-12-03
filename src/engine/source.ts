@@ -1,10 +1,12 @@
 import type { Graph } from '../graph/build';
-import { FREE_STARTERS, getGraph, STARTERS } from '../graph/index';
+import { getGraph } from '../graph/index';
 import type { Entity } from '../graph/schema';
-import { startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
-import { canVerifyLive, verifyLive } from './live';
+import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
+import { judge, type Verdict } from './matcher';
+import { key } from './normalize';
+import { canVerify, verifyOnline, type ExternalAnswer } from './verify';
 
-type SourceStart = Omit<StartOptions, 'starters'>;
+type SourceStart = StartOptions;
 
 /**
  * The presentation layer only ever talks to a QuestionSource.
@@ -24,11 +26,17 @@ export interface QuestionSource {
   readonly kind: 'local' | 'remote';
   readonly stats: { entities: number; edges: number; wikidata: boolean };
   start(opts: SourceStart): Run;
-  submit(run: Run, input: string, ms: number, verified?: Entity): SubmitResult;
-  canVerify?(run: Run): boolean;
-  verify?(run: Run, input: string, cancel: AbortSignal, budget: number): Promise<Entity | null>;
+  submit(run: Run, input: string, ms: number): SubmitResult;
   timeout(run: Run, typed: string): Run;
   entity(id: string): Entity | undefined;
+  /** Can the active question be checked live against Wikidata? */
+  canVerify(run: Run): boolean;
+  /** What the archive alone says about `input`, without changing the run. */
+  peek(run: Run, input: string): Verdict['kind'];
+  /** Ask Wikidata whether `input` answers the active question. Cached; resolves null on no match or no network. */
+  verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null>;
+  /** Credit an answer the live check confirmed. */
+  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult;
   /** Warm caches for upcoming questions. A no-op locally. */
   prefetch?(run: Run): Promise<void>;
 }
@@ -36,7 +44,7 @@ export interface QuestionSource {
 export class LocalGraphSource implements QuestionSource {
   readonly kind = 'local' as const;
   private g: Graph;
-  private verifiedNames = new Map<string, Entity>();
+  private external = new Map<string, Entity>();
   readonly stats: QuestionSource['stats'];
 
   constructor(graph = getGraph()) {
@@ -49,28 +57,63 @@ export class LocalGraphSource implements QuestionSource {
   }
 
   start(opts: SourceStart): Run {
-    return startRun(this.g, { ...opts, starters: opts.mode === 'daily' ? STARTERS : FREE_STARTERS });
+    return startRun(this.g, opts);
   }
-  submit(run: Run, input: string, ms: number, verified?: Entity): SubmitResult {
-    const result = submit(this.g, run, input, ms, verified);
-    if (verified && result.verdict.kind === 'accept' && result.verdict.id === verified.id && !this.g.entities.has(verified.id)) {
-      this.verifiedNames.set(verified.id, verified);
-    }
-    return result;
-  }
-  canVerify(run: Run): boolean {
-    const q = run.active?.picked.question;
-    return run.mode === 'free' && !!q && canVerifyLive(this.g, q);
-  }
-  async verify(run: Run, input: string, cancel: AbortSignal, budget: number): Promise<Entity | null> {
-    const q = run.active?.picked.question;
-    return run.mode === 'free' && q ? verifyLive(this.g, q, input, cancel, budget) : null;
+  submit(run: Run, input: string, ms: number): SubmitResult {
+    return submit(this.g, run, input, ms);
   }
   timeout(run: Run, typed: string): Run {
     return timeout(this.g, run, typed);
   }
   entity(id: string): Entity | undefined {
-    return this.g.entities.get(id) ?? this.verifiedNames.get(id);
+    return this.g.entities.get(id) ?? this.external.get(id);
+  }
+  canVerify(run: Run): boolean {
+    return run.mode === 'free' && !!run.active && canVerify(this.g, run.active.picked.question);
+  }
+  peek(run: Run, input: string): Verdict['kind'] {
+    return run.active ? judge(this.g, run.active.picked.question, input, new Set(run.used)).kind : 'empty';
+  }
+  private checks = new Map<string, ExternalAnswer>();
+
+  async verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null> {
+    if (!run.active || !this.canVerify(run) || signal?.aborted) return null;
+    const q = run.active.picked.question;
+    const k = `${q.id}|${key(input)}`;
+    const cached = this.checks.get(k);
+    if (cached) return cached;
+    const verified = await verifyOnline(this.g, q, input, { signal, timeoutMs: budget });
+    if (!verified || signal?.aborted) return null;
+    this.checks.set(k, verified);
+    if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
+    return verified;
+  }
+
+  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
+    if (!run.active || run.mode !== 'free') return { run, verdict: { kind: 'unverified' } };
+    const q = run.active.picked.question;
+    const id = this.byQid(ext.qid) ?? `ext_${ext.qid}`;
+    if (run.used.includes(id)) return { run, verdict: { kind: 'duplicate', id } };
+    const subject = this.g.entities.get(q.subject);
+    const entity = this.entity(id) ?? {
+      id, name: ext.label, type: q.answerTypes[0] ?? 'concept',
+      domain: q.domain ?? subject?.domain ?? 'pop',
+      fame: 3, aliases: [], tags: [], qid: ext.qid,
+    };
+    const result = accept(this.g, run, id, typed, ms, 'external', entity);
+    if (!this.g.entities.has(id)) this.external.set(id, entity);
+    return result;
+  }
+  private qids?: Map<string, string>;
+  private byQid(qid: string): string | undefined {
+    if (!this.qids) {
+      this.qids = new Map();
+      for (const e of this.g.entities.values()) {
+        const q = e.qid ?? (/^wd_Q\d+$/.test(e.id) ? e.id.slice(3) : undefined);
+        if (q) this.qids.set(q, e.id);
+      }
+    }
+    return this.qids.get(qid);
   }
 }
 

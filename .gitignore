@@ -6,3 +6,4 @@ dist
 .claude/
 *.log
 scripts/.cache/
+.cache/

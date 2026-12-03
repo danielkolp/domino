@@ -27,3 +27,24 @@ export function useViewportHeight() {
     };
   }, []);
 }
+
+/**
+ * True when the visible height is small: a phone held sideways, or any phone with the
+ * on-screen keyboard open. The game then drops decoration so the answer field stays in view.
+ */
+export function useShortViewport(limit = 560): boolean {
+  const read = () => (window.visualViewport?.height ?? window.innerHeight) < limit;
+  const [short, setShort] = useState(() => typeof window !== 'undefined' && read());
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const on = () => setShort(read());
+    on();
+    vv?.addEventListener('resize', on);
+    window.addEventListener('resize', on);
+    return () => {
+      vv?.removeEventListener('resize', on);
+      window.removeEventListener('resize', on);
+    };
+  }, [limit]);
+  return short;
+}
