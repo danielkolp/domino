@@ -13,6 +13,8 @@ export interface PickContext {
   usedPrompts?: ReadonlySet<string>;
   recentPrompts?: string[];
   recentDomains: Domain[];
+  /** Domains of the last few questions, newest first (see SELECTOR.domainWindow). */
+  domainHistory?: Domain[];
   lastRel?: string;
   /** How many times each relation has been asked this run. */
   relCounts?: ReadonlyMap<string, number>;
@@ -375,7 +377,18 @@ export function score(p: Picked, ctx: PickContext): number {
   if (ctx.recentPrompts?.includes(promptKey(p.question))) s -= 6;
   if (p.difficulty < t - 1.2) s -= SELECTOR.tooEasy * (t - 1.2 - p.difficulty);
   const [d1, d2] = ctx.recentDomains;
-  if (ctx.from && p.question.subject !== ctx.from && ctx.fromDomain && p.domain !== ctx.fromDomain) s -= QUALITY.offTopic;
+  // After a long run in one domain, leaving it for a neighbouring domain through a
+  // linked subject is welcome, not off topic (film → music); unrelated jumps still are.
+  const history = ctx.domainHistory ?? [];
+  let streak = 0;
+  while (streak < history.length && history[streak] === history[0]) streak++;
+  if (ctx.from && p.question.subject !== ctx.from && ctx.fromDomain && p.domain !== ctx.fromDomain) {
+    const escape = streak >= SELECTOR.domainStreak && nearDomain(ctx.fromDomain, p.domain);
+    if (!escape) s -= QUALITY.offTopic;
+  }
+  // Domain fatigue: the more of the recent chain a domain filled, the less appealing it is.
+  const sameDomain = history.filter((d) => d === p.domain).length;
+  if (sameDomain > 1) s -= SELECTOR.domainFatigue * (sameDomain - 1);
   if (d1) {
     if (p.domain !== d1) s += nearDomain(d1, p.domain) ? SELECTOR.domainShift * 0.4 : -SELECTOR.domainJump;
     if (d2 && p.domain === d1 && p.domain === d2) s -= SELECTOR.domainRepeat;

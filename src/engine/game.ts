@@ -154,6 +154,7 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
     usedPrompts: new Set(run.usedPrompts ?? []),
     recentPrompts: run.recentPrompts,
     recentDomains,
+    domainHistory: run.chain.slice(-SELECTOR.domainWindow).reverse().map((l) => l.domain),
     relCounts,
     recentHubs,
     avoidText: [...new Set(run.chain.map((l) => l.text))].slice(-2).join(' '),
@@ -305,6 +306,11 @@ const EASY_SUBJECTS = [
   'soccer_la_liga_2026', 'lol_playable_champions', 'math_primes_under_100', 'eu', 'olympians',
 ];
 
+/** How much worse than the best opener (in `fit` units) an opener may be and still be picked. */
+const OPENING_SLACK = 0.6;
+/** ...and how much further from the tier's difficulty target, so harder levels still open harder. */
+const OPENING_DIFFICULTY_SLACK = 0.5;
+
 /** Famous, well-connected entities per domain: what a run may open with. */
 const pools = new WeakMap<Graph, Map<Domain, string[]>>();
 function starterPool(g: Graph): Map<Domain, string[]> {
@@ -354,7 +360,22 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     order = [...shuffle(rng, famous), ...shuffle(rng, subjects.filter((e) => e.fame < 4).map((e) => e.id).sort())];
   } else {
     // One domain after another in random order, a random famous subject from each: openings differ run to run.
-    const lists = shuffle(rng, [...pool.keys()].sort()).map((d) => shuffle(rng, pool.get(d)!));
+    // On Easy and Medium, categories alternate with famous subjects within a domain: a
+    // category ("Name a philosopher.") gives every domain an easy list to brainstorm.
+    // Harder levels open on famous subjects, whose lists sit closer to their targets.
+    const mixCategories = (difficulty ?? 'classic') === 'relaxed' || (difficulty ?? 'classic') === 'classic';
+    const isHub = (id: string) => mixCategories && g.entities.get(id)?.type === 'hub';
+    const lists = shuffle(rng, [...pool.keys()].sort()).map((d) => {
+      const ids = pool.get(d)!;
+      const hubs = shuffle(rng, ids.filter(isHub));
+      const rest = shuffle(rng, ids.filter((id) => !isHub(id)));
+      const mixed: string[] = [];
+      for (let i = 0; i < Math.max(hubs.length, rest.length); i++) {
+        if (i < hubs.length) mixed.push(hubs[i]);
+        if (i < rest.length) mixed.push(rest[i]);
+      }
+      return mixed;
+    });
     order = [];
     for (let i = 0; order.length < 200 && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) order.push(l[i]);
   }
@@ -373,17 +394,37 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     + (x.picked.open < 3 ? profile.openingBreadth : 0) + (recent.has(promptKey(x.picked.question)) ? 8 : 0)
     - Math.min(needs.length ? 1.6 : 0.6, 0.13 * Math.log2(x.picked.open));
   for (const count of [...needs, undefined]) {
-    let found = 0;
+    const options: Active[] = [];
+    // At most two candidates per domain, so geography (whose famous places always
+    // yield a capital or border clue) doesn't crowd out the rest of the archive.
+    const perDomain = new Map<string, number>();
+    let best: Active | undefined;
+    let tried = 0;
     for (const subject of order) {
+      const domain = g.entities.get(subject)?.domain ?? '';
+      if (!topic && (perDomain.get(domain) ?? 0) >= 2) continue;
+      if (++tried > 72) break;
       const p = ask(g, run, subject, tier, `start:${subject}`, !!topic, count);
       if (!p) continue;
       const next = activeFrom(g, p, { n, subject, tier }, count);
-      if (!opening || fit(next) < fit(opening)) opening = next;
-      const fresh = !recent.has(promptKey(opening.picked.question));
-      if (++found >= profile.openingSample && fresh && (opening.picked.open >= 3 || profile.openingBreadth < 1)) break;
-      if (found >= 48) break;
+      perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
+      options.push(next);
+      if (!best || fit(next) < fit(best)) best = next;
+      const fresh = !recent.has(promptKey(best.picked.question));
+      if (options.length >= profile.openingSample * 2 && fresh && (best.picked.open >= 3 || profile.openingBreadth < 1)) break;
+      if (options.length >= 48) break;
     }
-    if (opening) break;
+    if (!best) continue;
+    // Any opener nearly as good as the best will do: always taking the best fit
+    // opened most runs on film or football, whose huge answer lists score highest.
+    const miss = (x: Active) => Math.abs(x.picked.difficulty - tier.target);
+    const good = options.filter((x) => fit(x) <= fit(best!) + OPENING_SLACK && miss(x) <= miss(best!) + OPENING_DIFFICULTY_SLACK);
+    // A random domain among the good openers, then a random opener in it.
+    const domains = [...new Set(good.map((x) => x.picked.domain))].sort();
+    const domain = domains[Math.floor(rng() * domains.length)];
+    const inDomain = good.filter((x) => x.picked.domain === domain);
+    opening = inDomain[Math.floor(rng() * inDomain.length)];
+    break;
   }
   if (opening) {
     run.used = [opening.subject];

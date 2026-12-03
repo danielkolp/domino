@@ -126,10 +126,15 @@ export const SELECTOR = {
   domainJump: 1.6,
   /** Penalty when the domain repeats the last two questions. */
   domainRepeat: 0.9,
+  /** Penalty per earlier question in the same domain within the last `domainWindow`, beyond the first. */
+  domainFatigue: 0.85,
+  domainWindow: 6,
+  /** After this many questions in one domain, a linked subject from another domain is no longer "off topic". */
+  domainStreak: 3,
   /** Penalty for reusing the previous relation. */
   relRepeat: 1.2,
   /** Penalty per use of the same relation family in the recent window. */
-  relFatigue: 1.0,
+  relFatigue: 1.3,
   /** How many recent questions the fatigue window remembers. */
   fatigueWindow: 16,
   /** Late-tier pull towards answers that are less famous (harder next subjects). */
@@ -137,9 +142,9 @@ export const SELECTOR = {
   /** Bonus for hand-written, edge-specific questions. */
   curatedBonus: 0.1,
   /** Random jitter amplitude (seeded). */
-  jitter: 0.6,
+  jitter: 1.1,
   /** Weighted pick among the top N. */
-  topWeights: [0.55, 0.3, 0.15],
+  topWeights: [0.34, 0.24, 0.18, 0.13, 0.11],
 };
 
 /**
