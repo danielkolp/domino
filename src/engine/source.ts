@@ -1,10 +1,11 @@
 import type { Graph } from '../graph/build';
 import { getGraph } from '../graph/index';
 import type { Entity } from '../graph/schema';
+import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
 import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
 import { judge, type Verdict } from './matcher';
 import { key } from './normalize';
-import { canVerify, verifyOnline, type ExternalAnswer } from './verify';
+import { LIVE_BUDGET_MS, canVerify, verifyOnline, type ExternalAnswer } from './verify';
 
 type SourceStart = StartOptions;
 
@@ -69,12 +70,15 @@ export class LocalGraphSource implements QuestionSource {
     return this.g.entities.get(id) ?? this.external.get(id);
   }
   canVerify(run: Run): boolean {
-    return run.mode === 'free' && !!run.active && canVerify(this.g, run.active.picked.question);
+    if (run.mode !== 'free' || !run.active) return false;
+    const q = run.active.picked.question;
+    return hasFootballRoster(this.g, q) || canVerify(this.g, q);
   }
   peek(run: Run, input: string): Verdict['kind'] {
     return run.active ? judge(this.g, run.active.picked.question, input, new Set(run.used)).kind : 'empty';
   }
   private checks = new Map<string, ExternalAnswer>();
+  private footballPages = new Map<string, FootballPage>();
 
   async verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null> {
     if (!run.active || !this.canVerify(run) || signal?.aborted) return null;
@@ -82,7 +86,14 @@ export class LocalGraphSource implements QuestionSource {
     const k = `${q.id}|${key(input)}`;
     const cached = this.checks.get(k);
     if (cached) return cached;
-    const verified = await verifyOnline(this.g, q, input, { signal, timeoutMs: budget });
+    const time = Math.min(LIVE_BUDGET_MS, budget ?? LIVE_BUDGET_MS);
+    if (time < 1) return null;
+    const started = performance.now();
+    const rosterTimeout = AbortSignal.timeout(Math.floor(Math.min(650, time)));
+    const rosterSignal = signal ? AbortSignal.any([signal, rosterTimeout]) : rosterTimeout;
+    const roster = await lookupFootballRoster(this.g, q, input, this.footballPages, rosterSignal);
+    const remaining = time - (performance.now() - started);
+    const verified = roster ?? (remaining >= 1 ? await verifyOnline(this.g, q, input, { signal, timeoutMs: remaining }) : null);
     if (!verified || signal?.aborted) return null;
     this.checks.set(k, verified);
     if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
@@ -90,7 +101,7 @@ export class LocalGraphSource implements QuestionSource {
   }
 
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
-    if (!run.active || run.mode !== 'free') return { run, verdict: { kind: 'unverified' } };
+    if (!run.active || !this.canVerify(run)) return { run, verdict: { kind: 'unverified' } };
     const q = run.active.picked.question;
     const id = this.byQid(ext.qid) ?? `ext_${ext.qid}`;
     if (run.used.includes(id)) return { run, verdict: { kind: 'duplicate', id } };
@@ -100,7 +111,11 @@ export class LocalGraphSource implements QuestionSource {
       domain: q.domain ?? subject?.domain ?? 'pop',
       fame: 3, aliases: [], tags: [], qid: ext.qid,
     };
-    const result = accept(this.g, run, id, typed, ms, 'external', entity);
+    const linked = (ext.linked ?? []).flatMap((qid) => {
+      const known = this.byQid(qid);
+      return known ? [known] : [];
+    });
+    const result = accept(this.g, run, id, typed, ms, 'external', entity, linked);
     if (!this.g.entities.has(id)) this.external.set(id, entity);
     return result;
   }

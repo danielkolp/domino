@@ -24,6 +24,8 @@ export interface ExternalAnswer {
   qid: string;
   label: string;
   description?: string;
+  /** Known related item IDs when a bundled record carries the facts. */
+  linked?: string[];
 }
 
 /** Wikidata property behind each relation, stored as `subject property object`. */

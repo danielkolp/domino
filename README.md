@@ -312,6 +312,9 @@ To merge an additional QLever class export into the supported answer banks, run
 `npx tsx scripts/knowledge/import-class-supplement.ts <classes.snapshot.json>`.
 To refresh the Wikidata relationships between entries already in the archive,
 run `npx tsx scripts/knowledge/fetch-relationships.ts`.
+To rebuild the on-demand association football roster under `public/data/football-roster`,
+run `npx tsx scripts/knowledge/fetch-football-roster.ts`. The fetch resumes from
+`.cache/football-roster` if the data endpoint pauses a download.
 To rebuild the offline species banks, run
 `python scripts/knowledge/build-species.py <AviList JSON> <MDD CSV> <AmphibiaWeb TSV>`
 with the editions linked in [public/data-sources.txt](public/data-sources.txt).

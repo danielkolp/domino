@@ -7,7 +7,8 @@ import { questionsFor } from '../src/engine/questions';
 import { mulberry32 } from '../src/engine/rng';
 import { canVerify, checkPattern, verifyOnline } from '../src/engine/verify';
 import { runTier } from '../src/config/difficulty';
-import { getSource } from '../src/engine/source';
+import { getSource, LocalGraphSource } from '../src/engine/source';
+import { footballPage, lookupFootballRoster, type FootballPage } from '../src/knowledge/football-roster';
 import { g, none } from './helpers';
 
 /** The "Name a …" question of a category hub, by hub id. */
@@ -624,7 +625,7 @@ describe('live verification against Wikidata', () => {
 describe('submitted answer checks', () => {
   it('keeps live answers out of the bundled archive and daily rounds', async () => {
     const source = getSource();
-    const run = source.start({ mode: 'free', seed: 'EXT-2' });
+    const run = source.start({ mode: 'free', seed: 'EXT-2', topic: 'soccer', starters: ['kg_footballer'] });
     const daily = source.start({ mode: 'daily', seed: 'DAILY-CHECK' });
     const size = g.entities.size;
     const answer = { qid: 'Q999999999', label: 'Previously unlisted answer' };
@@ -634,9 +635,51 @@ describe('submitted answer checks', () => {
     const result = source.acceptExternal(run, answer, answer.label, 1000);
     expect(result.verdict.kind).toBe('accept');
     expect(result.run.active).toBeTruthy();
+    expect(result.run.active?.subject).toBe('kg_football_club');
+    expect(result.run.active?.topicPivot).toBeUndefined();
     expect(source.entity('ext_Q999999999')?.name).toBe(answer.label);
     expect(g.entities.size).toBe(size);
     expect(source.start({ mode: 'daily', seed: 'DAILY-CHECK' })).toEqual(daily);
+  });
+  it('verifies a roster answer and its spelling variants without sending the guess to a third-party search', async () => {
+    const source = new LocalGraphSource(g);
+    let run = source.start({ mode: 'free', seed: 'ROSTER', topic: 'soccer', multi: true, starters: ['kg_footballer'] });
+    const player = [998765432, 'Fábia Roster Test', [7156], [155], 1] as const;
+    const original = globalThis.fetch;
+    const requests: string[] = [];
+    globalThis.fetch = (async (input: URL | RequestInfo) => {
+      const url = String(input);
+      requests.push(url);
+      return Response.json({ fabiarostertest: [player], fabiarostert: [player] });
+    }) as typeof fetch;
+    try {
+      const result = await source.verify(run, 'Fabia Roster Test');
+      expect(result).toEqual({ qid: 'Q998765432', label: 'Fábia Roster Test', linked: ['Q7156', 'Q155'] });
+      expect(requests).toEqual([expect.stringMatching(/\/data\/football-roster\/[0-9a-f]{2}\.json$/)]);
+      expect(await source.verify(run, 'Fábia Roster Test')).toBe(result);
+      expect(requests).toHaveLength(1);
+      run = source.acceptExternal(run, result!, 'Fabia Roster Test', 1000).run;
+      const alias = await source.verify(run, 'Fabia Roster T');
+      expect(source.acceptExternal(run, alias!, 'Fabia Roster T', 1000).verdict.kind).toBe('duplicate');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('uses the roster facts to resolve a shared name within the clue’s scope', async () => {
+    const brazil = questionsFor(g, 'brazil').find((q) => q.rel === 'citizen_of' && q.group === 'footballer')!;
+    const barcelona = questionsFor(g, 'soccer_fc_barcelona').find((q) => q.rel === 'plays_for' && q.group === 'footballer')!;
+    const name = 'Roster Same Name';
+    const hash = footballPage(key(name));
+    const pages = new Map<string, FootballPage>([[hash, {
+      rostersamename: [[995000001, name, [7156], [155], 1], [995000002, name, [8682], [414]]],
+    }]]);
+    const signal = new AbortController().signal;
+    await expect(lookupFootballRoster(g, brazil, name, pages, signal)).resolves.toMatchObject({ qid: 'Q995000001' });
+    await expect(lookupFootballRoster(g, barcelona, name, pages, signal)).resolves.toMatchObject({ qid: 'Q995000001' });
+    await expect(lookupFootballRoster(g, hubQ('kg_woman'), name, pages, signal)).resolves.toMatchObject({ qid: 'Q995000001' });
+    await expect(lookupFootballRoster(g, hubQ('kg_footballer'), name, pages, signal)).resolves.toBeNull();
+    await expect(lookupFootballRoster(g, hubQ('kg_video_game'), name, pages, signal)).resolves.toBeNull();
   });
   it('asks Wikidata once per answer text, and peek never changes the run', async () => {
     const source = getSource();

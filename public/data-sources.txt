@@ -73,6 +73,13 @@ The relationship snapshot adds non-deprecated cast, director, character
 appearance and team membership records between identified archive entries.
 https://qlever.dev/wikidata
 
+Domino’s on-demand football roster is also CC0 Wikidata data. It uses the
+association footballer occupation and recorded team membership, together
+with documented names, prior clubs, citizenship, and gender where recorded.
+The site loads only the small roster file needed for an unresolved name.
+https://www.wikidata.org/wiki/Q937857
+https://www.wikidata.org/wiki/Property:P54
+
 The offline bird, mammal and amphibian answer banks derive species names
 and aliases from the following CC BY 4.0 checklists. Domino extracts and
 normalizes the names and combines them with its existing trivia entries.

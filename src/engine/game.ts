@@ -158,7 +158,7 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
     recentHubs,
     avoidText: [...new Set(run.chain.map((l) => l.text))].slice(-2).join(' '),
     from,
-    fromDomain: from ? g.entities.get(from)?.domain : undefined,
+    fromDomain: from ? g.entities.get(from)?.domain ?? recentDomains[0] : undefined,
     recentSubjectTypes: run.chain.slice(-6).map((l) => g.entities.get(l.subject)?.type ?? ''),
     typeOf: (id) => g.entities.get(id)?.type ?? '',
     inHub: (n, hub) => n === hub || (g.out.get(n) ?? []).some((e) => e.rel === 'member_of' && e.o === hub),
@@ -204,19 +204,32 @@ function relatedHubs(g: Graph, own: string[]): string[] {
   return [...related].filter((h) => !own.includes(h)).sort();
 }
 
-function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number, allowFresh = true): Active | null {
+interface VerifiedContext {
+  question: Question;
+  linked: readonly string[];
+}
+
+function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: VerifiedContext, need?: number, allowFresh = true): Active | null {
   const tier = runTier(n, run.difficulty);
   const base = (subject: string, extra: Partial<Active> = {}) => ({ n, subject, tier, ...extra });
   // Questions about the answer itself, plus "sibling" questions about what it belongs to:
   // Pelé → "Name a Brazilian footballer." They share the answer's own facts, so they link tightly.
   const visitedSubjects = new Set([...run.used, ...run.chain.map((l) => l.subject)]);
-  const neighbors = factNeighbours(g, from).filter((id) => !visitedSubjects.has(id));
+  // A verified answer may have no local edges. The clue that proved it still
+  // places it in a category or connects it to a known subject.
+  const proof = verified?.question;
+  const proofHub = proof?.rel === 'member_of' && proof.dir === 'inv' ? proof.subject
+    : proof?.group ? g.hubs.find((id) => g.entities.get(id)?.noun === proof.group && !g.entities.get(id)?.tags.includes('merged'))
+    : undefined;
+  const proofNeighbors = proof && !proofHub ? factNeighbours(g, proof.subject) : [];
+  const neighbors = [...factNeighbours(g, from), ...proofNeighbors].filter((id) => !visitedSubjects.has(id));
   const rng = transitionRng(run, 'pivot');
   const fromDomain = g.entities.get(from)?.domain ?? run.chain.at(-1)?.domain ?? 'pop';
   const isNear = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
-  const directional = shuffle(transitionRng(run, 'sib'), siblingSubjects(g, from).filter((id) => !visitedSubjects.has(id)));
+  const directional = shuffle(transitionRng(run, 'sib'), [...siblingSubjects(g, from), ...(verified?.linked ?? [])]
+    .filter((id) => !visitedSubjects.has(id)));
   const linked = [...new Set([...directional, ...shuffle(rng, neighbors)])];
-  const memberships = hubsOf(g, from);
+  const memberships = [...hubsOf(g, from), ...(proofHub ? [proofHub] : [])];
   const own = memberships.filter((id) => !visitedSubjects.has(id));
   const related = relatedHubs(g, memberships).filter((id) => !visitedSubjects.has(id));
 
@@ -269,18 +282,18 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number,
 }
 
 /** Find the next question, pivoting through related topics if the answer is exhausted. */
-function advance(g: Graph, run: Run, from: string, n: number): Active | null {
+function advance(g: Graph, run: Run, from: string, n: number, proof?: VerifiedContext): Active | null {
   const needs = needsAt(run, n);
-  if (!needs.length) return advanceOnce(g, run, from, n);
+  if (!needs.length) return advanceOnce(g, run, from, n, proof);
   for (const allowFresh of [false, true]) {
     for (const need of needs) {
-      const next = advanceOnce(g, run, from, n, need, allowFresh);
+      const next = advanceOnce(g, run, from, n, proof, need, allowFresh);
       if (next) return next;
     }
   }
   // Some topics have only specific clues left. Keep the chain moving with
   // a fresh single-answer clue, then look for a list again on the next round.
-  return advanceOnce(g, run, from, n);
+  return advanceOnce(g, run, from, n, proof);
 }
 
 // Everyday categories give Easy a varied set of accessible first clues.
@@ -399,7 +412,9 @@ export function submit(g: Graph, run: Run, input: string, ms: number): SubmitRes
 }
 
 /** Credit `id` as the player's answer to the active question (also used for live-verified answers). */
-export function accept(g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow, external?: Entity): SubmitResult {
+export function accept(
+  g: Graph, run: Run, id: string, typed: string, ms: number, how: AcceptHow, external?: Entity, linked: readonly string[] = [],
+): SubmitResult {
   const a = run.active!;
   const verdict: Verdict = { kind: 'accept', id, how };
   const link: Link = {
@@ -423,7 +438,9 @@ export function accept(g: Graph, run: Run, id: string, typed: string, ms: number
   if (got.length < need) {
     return { run: { ...next, active: { ...a, got } }, verdict, progress: { got: got.length, need } };
   }
-  const nextActive = advance(g, next, id, a.n + 1);
+  const proof = how === 'external' && (!g.entities.has(id) || linked.length)
+    ? { question: a.picked.question, linked } : undefined;
+  const nextActive = advance(g, next, id, a.n + 1, proof);
   if (!nextActive) {
     return {
       run: {
