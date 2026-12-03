@@ -354,37 +354,37 @@ export function ivoryFace(renderer: THREE.WebGLRenderer, top: number, bottom: nu
   let ctx = col.ctx;
   ctx.fillStyle = ivory;
   ctx.fillRect(0, 0, IV_W, IV_H);
-  // A touch warmer and darker towards the edges, where a real tile has yellowed.
+  // A touch brighter in the middle and cooler towards the edges, like polished porcelain.
   const tone = ctx.createRadialGradient(IV_W / 2, mid, IV_W * 0.2, IV_W / 2, mid, IV_H * 0.62);
-  tone.addColorStop(0, 'rgba(255,252,244,0.35)');
-  tone.addColorStop(1, 'rgba(150,120,70,0.16)');
+  tone.addColorStop(0, 'rgba(255,255,255,0.35)');
+  tone.addColorStop(1, 'rgba(120,124,132,0.12)');
   ctx.fillStyle = tone;
   ctx.fillRect(0, 0, IV_W, IV_H);
   grainNoise(ctx, IV_W, IV_H, 9);
   for (const [cx, cy] of pips) {
     // Worn rim, then the inked well, lit from inside on its lower-right wall.
-    ctx.fillStyle = 'rgba(70,55,35,0.18)';
+    ctx.fillStyle = 'rgba(50,52,58,0.16)';
     ctx.beginPath();
     ctx.arc(cx, cy, r * 1.14, 0, Math.PI * 2);
     ctx.fill();
     const well = ctx.createRadialGradient(cx + r * 0.3, cy + r * 0.3, r * 0.1, cx, cy, r);
-    well.addColorStop(0, '#2b2723');
-    well.addColorStop(0.7, '#141210');
-    well.addColorStop(1, '#090807');
+    well.addColorStop(0, '#29292b');
+    well.addColorStop(0.7, '#131314');
+    well.addColorStop(1, '#080809');
     ctx.fillStyle = well;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,245,225,0.16)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
     ctx.lineWidth = r * 0.16;
     ctx.beginPath();
     ctx.arc(cx, cy, r * 0.84, Math.PI * 0.05, Math.PI * 0.6);
     ctx.stroke();
   }
   // The divider: an inked groove with a lit lower lip.
-  ctx.fillStyle = '#16130f';
+  ctx.fillStyle = '#141415';
   ctx.fillRect(IV_W * 0.12, mid - 5, IV_W * 0.76, 8);
-  ctx.fillStyle = 'rgba(255,250,238,0.45)';
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.fillRect(IV_W * 0.12, mid + 3, IV_W * 0.76, 2);
 
   // Bump: pips and groove sunk into the surface.
@@ -534,6 +534,141 @@ export function softFloor(width = 50, depth = 14) {
       shadow.geometry.dispose();
       floorMat.dispose();
       shadow.material.dispose();
+    },
+  };
+}
+
+let smokeTex: THREE.CanvasTexture | null = null;
+/** Soft drifting smoke: a few octaves of blurred value noise, in the green channel. */
+function smokeTexture() {
+  if (smokeTex) return smokeTex;
+  const size = 256;
+  const out = new Float32Array(size * size);
+  let amp = 1;
+  let total = 0;
+  for (const cells of [3, 6, 12, 24]) {
+    const grid = Array.from({ length: (cells + 1) * (cells + 1) }, () => Math.random());
+    const at = (x: number, y: number) => grid[(y % cells) * (cells + 1) + (x % cells)];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * cells;
+        const fy = (y / size) * cells;
+        const ix = Math.floor(fx);
+        const iy = Math.floor(fy);
+        const sx = (fx - ix) * (fx - ix) * (3 - 2 * (fx - ix));
+        const sy = (fy - iy) * (fy - iy) * (3 - 2 * (fy - iy));
+        const top = at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx;
+        const bottom = at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx;
+        out[y * size + x] += (top * (1 - sy) + bottom * sy) * amp;
+      }
+    }
+    total += amp;
+    amp *= 0.5;
+  }
+  const { c, ctx } = canvas(size, size);
+  const img = ctx.createImageData(size, size);
+  for (let i = 0; i < out.length; i++) {
+    // Wisps rather than an even haze: only the upper part of the noise shows.
+    const v = Math.max(0, Math.min(1, (out[i] / total - 0.42) * 2.4));
+    const b = Math.round(v * v * 255);
+    img.data.set([b, b, b, 255], i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  smokeTex = new THREE.CanvasTexture(c);
+  smokeTex.wrapS = smokeTex.wrapT = THREE.RepeatWrapping;
+  return smokeTex;
+}
+
+/**
+ * A dark lacquered floor with smoke in it that fades out all round, like
+ * softFloor, but it mirrors what stands on it. Call `reflect` before each
+ * render: it draws the scene upside down into a texture the floor shows.
+ */
+export function glossyFloor(width: number, depth: number, { tint = '#171718', smoke = '#46464b', strength = 0.32 } = {}) {
+  const group = new THREE.Group();
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const uniforms = {
+    fadeMap: { value: fadeTexture() },
+    smokeMap: { value: smokeTexture() },
+    reflMap: { value: target.texture },
+    tint: { value: new THREE.Color(tint) },
+    smoke: { value: new THREE.Color(smoke) },
+    strength: { value: strength },
+    resolution: { value: new THREE.Vector2(1, 1) },
+    smokeScale: { value: new THREE.Vector2(width / 6, depth / 6) },
+  };
+  const floorMat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D fadeMap;
+      uniform sampler2D smokeMap;
+      uniform sampler2D reflMap;
+      uniform vec3 tint;
+      uniform vec3 smoke;
+      uniform float strength;
+      uniform vec2 resolution;
+      uniform vec2 smokeScale;
+      varying vec2 vUv;
+      void main() {
+        float fade = texture2D(fadeMap, vUv).g;
+        float wisp = texture2D(smokeMap, vUv * smokeScale).g;
+        vec3 base = mix(tint, smoke, wisp);
+        vec4 mirror = texture2D(reflMap, gl_FragCoord.xy / resolution);
+        // The smoke dulls the mirror a little where it is thickest.
+        float k = strength * (1.0 - 0.45 * wisp);
+        vec3 col = base * (1.0 - mirror.a * k) + mirror.rgb * k;
+        gl_FragColor = vec4(col, fade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.003;
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.ShadowMaterial({ opacity: 0.5, transparent: true }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.receiveShadow = true;
+  group.add(floor, shadow);
+  const size = new THREE.Vector2();
+  const clear = new THREE.Color();
+  return {
+    group,
+    shadowMat: shadow.material,
+    reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+      renderer.getDrawingBufferSize(size);
+      if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+      uniforms.resolution.value.copy(size);
+      const prev = renderer.getRenderTarget();
+      const alpha = renderer.getClearAlpha();
+      renderer.getClearColor(clear);
+      group.visible = false;
+      // Mirror the world in the floor (y = 0); three flips the face winding for a negative scale.
+      scene.scale.y = -1;
+      scene.updateMatrixWorld(true);
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(scene, camera);
+      scene.scale.y = 1;
+      scene.updateMatrixWorld(true);
+      group.visible = true;
+      renderer.setRenderTarget(prev);
+      renderer.setClearColor(clear, alpha);
+    },
+    dispose() {
+      floor.geometry.dispose();
+      shadow.geometry.dispose();
+      floorMat.dispose();
+      shadow.material.dispose();
+      target.dispose();
     },
   };
 }

@@ -1057,7 +1057,6 @@
 }
 .round-progress li[data-filled='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--ink); }
 
-.boot { min-height: var(--vvh, 100dvh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--ink); }
 
 /* Touch: every control is a comfortable target. */
 @media (pointer: coarse) {

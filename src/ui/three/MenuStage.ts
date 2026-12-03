@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { brassPin, cascadeAngles, disposeObject, ivoryFace, ivoryGrain, makeRenderer, softFloor, tileGeometry, TILE, topple } from './core';
+import { brassPin, cascadeAngles, disposeObject, ivoryFace, ivoryGrain, glossyFloor, makeRenderer, tileGeometry, TILE, topple } from './core';
 import * as CANNON from 'cannon-es';
 import { allAsleep, dominoWorld, grip, handBody, letGo, LIFT, moveHand, nudge, stepWorld, tileBody } from './menu-world';
 
@@ -10,7 +10,7 @@ const FACES: Array<[number, number]> = [
 ];
 
 const SPACING = 1.1;
-const IVORY = '#e4d9c2';
+const IVORY = '#f6f6f4';
 
 // Cycle (seconds): stand, fall, lie still, stand back up.
 const STAND = 2.2;
@@ -47,7 +47,7 @@ export class MenuStage {
   private cycle: number;
   private fall: { first: number; rest: number[] };
   private bounds: THREE.Vector3[];
-  private floor: ReturnType<typeof softFloor>;
+  private floor: ReturnType<typeof glossyFloor>;
   private env: THREE.Texture;
 
   static create(host: HTMLElement, reduced: boolean) {
@@ -73,12 +73,12 @@ export class MenuStage {
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.radius = 6;
     key.shadow.bias = -0.0005;
-    Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.5, far: 30 });
+    Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 30 });
     key.shadow.camera.updateProjectionMatrix();
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     key.shadow.normalBias = 0.02;
     key.intensity = 1.15;
-    const fill = new THREE.HemisphereLight('#fff8ec', '#2a2925', 0.55);
+    const fill = new THREE.HemisphereLight('#ffffff', '#1d1d20', 0.55);
     // A soft room to reflect: the polish and the brass pins pick up highlights from it.
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -87,13 +87,13 @@ export class MenuStage {
     this.scene.environmentIntensity = 0.7;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 0.72;
-    // A floor that melts into the page: slightly lighter than the charcoal, fading out all round.
-    this.floor = softFloor(this.n * SPACING + 3.8, 4.6);
-    this.floor.tone('#0b0b0a', '#ece6d8', 0.15);
+    // Dark smoked lacquer that mirrors the tiles, melting into the page all round.
+    const [ax0, ax1, az0, az1] = this.area;
+    this.floor = glossyFloor(ax1 - ax0 + 3, az1 - az0 + 2.6);
     this.floor.shadowMat.opacity = 0.6;
-    this.floor.group.position.set(((this.n - 1) * SPACING + TILE.d + TILE.h) / 2 - 0.2, 0, 0);
+    this.floor.group.position.set((ax0 + ax1) / 2, 0, (az0 + az1) / 2);
     // A rim light from behind: the lacquer flashes along the rounded edges and on anything lying down.
-    const rim = new THREE.DirectionalLight('#fff4e2', 0.9);
+    const rim = new THREE.DirectionalLight('#ffffff', 0.9);
     rim.position.set(18, 7, -8);
     rim.target.position.set(6, 0, 0);
     this.scene.add(key, key.target, rim, rim.target, fill, this.floor.group);
@@ -127,10 +127,9 @@ export class MenuStage {
     });
 
     // Everything the run can occupy, standing or fallen: the frame is fitted to it.
-    const x1 = (this.n - 1) * SPACING + TILE.d + TILE.h;
     this.bounds = [];
     // Include the whole floor pool, so its fade finishes inside the canvas rather than at its edge.
-    for (const x of [-0.9, x1 + 0.9]) for (const y of [0, TILE.h + 0.05]) for (const z of [-2.1, 2.1]) this.bounds.push(new THREE.Vector3(x, y, z));
+    for (const x of [this.area[0] - 0.1, this.area[1] + 0.3]) for (const y of [0, TILE.h + 0.05]) for (const z of [this.area[2], this.area[3]]) this.bounds.push(new THREE.Vector3(x, y, z));
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -267,7 +266,7 @@ export class MenuStage {
   /** Where tiles can go: the visible floor. */
   private get area(): [number, number, number, number] {
     const x1 = (this.n - 1) * SPACING + TILE.d + TILE.h;
-    return [-0.8, x1 + 0.6, -2.1, 2.1];
+    return [-1.8, x1 + 1.6, -3.1, 3.1];
   }
 
   /** First grab: freeze the cascade where it is and hand every tile, as it stands or lies, to the physics. */
@@ -307,7 +306,7 @@ export class MenuStage {
     if (this.drag?.joint) moveHand(this.hand, this.drag.target, dt);
     stepWorld(world, dt);
     this.sync();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     this.sim = !this.drag && allAsleep(this.bodies) ? 0 : requestAnimationFrame(this.tick);
   };
 
@@ -361,6 +360,11 @@ export class MenuStage {
     this.renderer.domElement.remove();
   }
 
+  private draw() {
+    this.floor.reflect(this.renderer, this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+  }
+
   private resize() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -395,7 +399,7 @@ export class MenuStage {
     const cyv = (minY + maxY) / 2;
     Object.assign(this.camera, { left: cxv - bw / 2, right: cxv + bw / 2, top: cyv + bh / 2, bottom: cyv - bh / 2 });
     this.camera.updateProjectionMatrix();
-    if (this.reduced || !this.raf || this.handled) this.renderer.render(this.scene, this.camera);
+    if (this.reduced || !this.raf || this.handled) this.draw();
   }
 
   private lastDraw = 0;
@@ -418,6 +422,6 @@ export class MenuStage {
       for (let i = 0; i < this.n; i++) this.angles[i] = rest[i] * k;
     }
     for (let i = 0; i < this.n; i++) this.pivots[i].rotation.z = -(this.angles[i] ?? 0);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   };
 }

@@ -3,12 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0d0d0c" />
+    <meta name="theme-color" content="#0b0b0a" />
     <meta name="description" content="DOMINO — a trivia roguelike. Everything you know leads to something you don't." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>DOMINO</title>
+    <style>
+      html { background: #0b0b0a; }
+      #boot {
+        position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+        background: #0b0b0a; color: #f1ecdf; font-family: 'Inter Tight Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        transition: opacity 0.45s ease;
+      }
+      #boot.done { opacity: 0; pointer-events: none; }
+      #boot .word { font-size: 34px; font-weight: 900; letter-spacing: -0.06em; line-height: 1; }
+      #boot .track { width: min(240px, 60vw); height: 2px; border-radius: 2px; overflow: hidden; background: rgba(241, 236, 223, 0.12); }
+      /* Transform only, so it keeps moving while the main thread is busy building the archive. */
+      #boot .fill { height: 100%; background: #d4fa75; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
+      #boot .note { font: 500 11px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(241, 236, 223, 0.44); }
+      @media (prefers-reduced-motion: reduce) { #boot .fill { transition: none !important; } }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite">
+      <span class="word">domino</span>
+      <div class="track" aria-hidden="true"><div class="fill"></div></div>
+      <span class="note">Loading the archive</span>
+    </div>
+    <script>
+      // The bar jumps to each real milestone, then creeps towards the next one
+      // with a CSS transition (it keeps going while scripts block the page).
+      (function () {
+        var fill = document.querySelector('#boot .fill');
+        var at = 0;
+        var timer = 0;
+        function go(to, ms, ease) {
+          fill.style.transition = 'transform ' + ms + 'ms ' + ease;
+          fill.style.transform = 'scaleX(' + to + ')';
+          at = to;
+        }
+        window.__boot = function (reached, creepTo, creepMs) {
+          if (reached < at) return;
+          clearTimeout(timer);
+          go(reached, 250, 'ease-out');
+          if (creepTo > reached) timer = setTimeout(function () { go(creepTo, creepMs, 'cubic-bezier(.15,.7,.3,1)'); }, 260);
+        };
+        window.__bootDone = function () {
+          clearTimeout(timer);
+          go(1, 220, 'ease-out');
+          setTimeout(function () {
+            var boot = document.getElementById('boot');
+            if (!boot) return;
+            boot.classList.add('done');
+            setTimeout(function () { boot.remove(); }, 500);
+          }, 240);
+        };
+        window.__boot(0.06, 0.45, 5000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

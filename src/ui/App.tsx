@@ -26,12 +26,23 @@ function devStartAt(): number | undefined {
 
 export function App() {
   const [source, setSource] = useState<QuestionSource | null>(null);
-  // The archive is a separate chunk: the menu paints first, the data follows.
+  // The archive is a separate chunk. The loading bar in index.html shows each step.
   useEffect(() => {
     let live = true;
-    void import('../engine/source').then((m) => live && setSource(m.getSource()));
+    window.__boot?.(0.5, 0.82, 9000);
+    void import('../engine/source').then(async (m) => {
+      if (!live) return;
+      window.__boot?.(0.85, 0.97, 2500);
+      // Let the bar paint before building the archive blocks the page.
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      if (!live) return;
+      setSource(m.getSource());
+    });
     return () => { live = false; };
   }, []);
+  useEffect(() => {
+    if (source) window.__bootDone?.();
+  }, [source]);
   const [saved, setSaved] = useState<Saved>(() => load());
   const [screen, setScreen] = useState<Screen>({ name: 'menu' });
   const [howTo, setHowTo] = useState(false);
@@ -111,18 +122,8 @@ export function App() {
     setSaved(update((s) => ({ ...s, seenHowTo: true })));
   }, []);
 
-  if (!source) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="grain" aria-hidden />
-        <main className="boot" aria-busy="true">
-          <span className="font-black tracking-[-0.06em]" style={{ fontSize: 34 }}>domino</span>
-          <span className="micro" role="status" style={{ color: 'var(--muted)' }}>Loading the archive…</span>
-          <span className="micro" style={{ color: 'var(--muted)', opacity: 0.7 }}>The first visit downloads about 5 MB</span>
-        </main>
-      </MotionConfig>
-    );
-  }
+  // index.html shows the loading screen until the archive is ready.
+  if (!source) return null;
 
   return (
     <MotionConfig reducedMotion="user">

@@ -26,6 +26,8 @@ interface AnswerIndex {
   stem: Map<string, string[]>;
   /** Every name variant as words, for partial-name matching. */
   seqs: { id: string; words: string[] }[];
+  /** Roots of the words the question itself uses. */
+  asked: Set<string>;
 }
 
 const indexes = new WeakMap<Question, AnswerIndex>();
@@ -64,9 +66,16 @@ function answerIndex(g: Graph, q: Question): AnswerIndex {
     for (const a of autoAliases(e.name, e.type === 'person' ? 'person' : undefined)) add(id, a);
   }
   for (const { name, id } of q.answerAliases ?? []) add(id, name);
-  const built = { exact, canonical, preferred, stem, seqs };
+  const asked = new Set(words(q.text.replace(/\*/g, '')).map(root));
+  const built = { exact, canonical, preferred, stem, seqs, asked };
   indexes.set(q, built);
   return built;
+}
+
+/** A loose root, to spot an answer word the question already says ("cooled", "cooling" → "cool"). */
+function root(w: string): string {
+  const s = singular(w);
+  return s.length > 5 ? s.replace(/(ing|ed|er)$/, '') : s;
 }
 
 /** Typed words are a run of consecutive words inside `name` (or the other way round for short names). */
@@ -123,6 +132,18 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
 
   const typed = words(input).map(singular);
   const generic = typed.length === 1 && GENERIC_WORDS.has(typed[0]);
+
+  // The words of an answer the question already gives away needn't be typed:
+  // "Air cooling" asked as "what type of engine cooling…" is answered by "air".
+  if (!generic && k.length >= 3) {
+    const matches = new Set<string>();
+    for (const variant of idx.seqs) {
+      const core = variant.words.map(singular).filter((w) => !idx.asked.has(root(w)));
+      if (core.length && core.length < variant.words.length && core.join(' ') === typed.join(' ')) matches.add(variant.id);
+    }
+    const implied = resolve([...matches], 'partial');
+    if (implied) return implied;
+  }
   if (!generic && (typed.length > 1 || k.length >= 4)) {
     const matches = new Set<string>();
     for (const variant of idx.seqs) {
