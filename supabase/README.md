@@ -20,9 +20,10 @@ a Supabase table. Until the two settings below are set, the button is hidden.
    VITE_SUPABASE_ANON_KEY=sb_publishable_…
    ```
 
-5. For the published site, add them in the GitHub repository under
-   **Settings → Secrets and variables → Actions → Variables** as `SUPABASE_URL` and
-   `SUPABASE_ANON_KEY`. The Pages workflow passes them to the build.
+5. The published site uses the `domino` project (`wuosofiuslexvrdtsysi`), named in
+   `.github/workflows/pages.yml`. To point it elsewhere, set `SUPABASE_URL` and
+   `SUPABASE_ANON_KEY` under **Settings → Secrets and variables → Actions → Variables**
+   in the GitHub repository; they override the workflow's defaults.
 
 ## Review reports
 
