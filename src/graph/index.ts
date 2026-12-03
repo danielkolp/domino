@@ -51,10 +51,10 @@ export const CURATED: DataModule[] = [
 CURATED.push(answerBanks(CURATED));
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
-export function allModules(): DataModule[] {
+export function allModules(withRelationships = true): DataModule[] {
   const existing = [...CURATED, wikidataModule(CURATED)];
   const withOpen = [...existing, openDataModule(existing)];
-  return [...withOpen, knowledgeModule(withOpen)];
+  return [...withOpen, knowledgeModule(withOpen, withRelationships)];
 }
 
 let cached: Graph | null = null;

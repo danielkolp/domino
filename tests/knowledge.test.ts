@@ -150,6 +150,22 @@ describe('only one "Name a video game" exists, and it is the big one', () => {
 });
 
 describe('facts link questions to answers', () => {
+  it('accepts additional Wikidata credits in both directions and under common names', () => {
+    const question = (subject: string, rel: string, dir = 'fwd') =>
+      questionsFor(g, subject).find((q) => q.rel === rel && q.dir === dir)!;
+    const cast = judge(g, question('wd_Q100361490', 'starring'), 'Jonah Hill', none);
+    expect(cast.kind).toBe('accept');
+    if (cast.kind === 'accept') {
+      expect(judge(g, question(cast.id, 'starring', 'inv'), "Don't Look Up", none).kind).toBe('accept');
+    }
+    expect(judge(g, question('wd_Q100255008', 'appears_in'), 'Arcane', none).kind).toBe('accept');
+    expect(judge(g, question('soccer_lionel_messi', 'plays_for'), 'Barcelona', none)).toMatchObject({
+      kind: 'accept', id: 'soccer_fc_barcelona',
+    });
+    expect(judge(g, question('wd_Q102225', 'director'), 'Mike Newell', none).kind).toBe('accept');
+    expect(question('wd_Q102225', 'director').closed).toBe(false);
+  });
+
   it('credits Harrison Ford for all five Indiana Jones films', () => {
     const films = [...g.entities.values()].filter(
       (e) => e.type === 'film' && /^(Raiders of the Lost Ark|Indiana Jones and the (Last Crusade|Temple of Doom|Kingdom of the Crystal Skull|Dial of Destiny))$/.test(e.name),
@@ -391,7 +407,7 @@ describe('multiple-answer mode', () => {
     expect(pluralPrompt(g, border, 3)).toBe('Name 3 countries that share a land border with Germany.');
     const spielberg = [...g.entities.values()].find((e) => e.name === 'Steven Spielberg')!;
     const starring = questionsFor(g, spielberg.id).find((x) => x.rel === 'starring' && x.dir === 'inv')!;
-    expect(pluralPrompt(g, starring, 2)).toBe('Name 2 films or television series starring Steven Spielberg.');
+    expect(pluralPrompt(g, starring, 2)).toBe('Name 2 films or television series with Steven Spielberg in the cast.');
   });
 });
 
@@ -447,6 +463,74 @@ describe('live verification against Wikidata', () => {
       return new Response(null, { status: 503 });
     }) as typeof fetch;
     await expect(verifyOnline(g, hubQ('kg_sportsperson'), 'Verified Athlete', { fetchFn })).resolves.toMatchObject({ qid: 'Q9' });
+  });
+
+  it('checks a film’s credits directly when the query service is down, respecting statement ranks', async () => {
+    const question = questionsFor(g, 'titanic').find((q) => q.dir === 'fwd' && q.rel === 'starring')!;
+    const claim = (id: string, rank: string) => ({ rank, mainsnak: { datavalue: { value: { id } } } });
+    const fetchFn = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      const search = url.searchParams.get('search');
+      if (search) return Response.json({ search: [{ id: search === 'Missing Credit' ? 'Q9' : 'Q10', label: search }] });
+      if (url.searchParams.get('ids') === 'Q44578') {
+        return Response.json({ entities: { Q44578: { claims: {
+          P161: [claim('Q9', 'normal'), claim('Q99', 'preferred'), claim('Q10', 'deprecated')],
+        } } } });
+      }
+      return new Response(null, { status: 503 });
+    }) as typeof fetch;
+    await expect(verifyOnline(g, question, 'Missing Credit', { fetchFn })).resolves.toMatchObject({ qid: 'Q9' });
+    await expect(verifyOnline(g, question, 'Removed Credit', { fetchFn })).resolves.toBeNull();
+  });
+
+  it('requires a city to be a city and supports exact taxonomic scopes', async () => {
+    const q = questionsFor(g, 'france').find((question) => question.dir === 'inv' && question.rel === 'city_in')!;
+    expect(checkPattern(g, q)).toContain('wdt:P31/wdt:P279* wd:Q515');
+    const claim = (id: string) => ({ rank: 'normal', mainsnak: { datavalue: { value: { id } } } });
+    const fetchFn = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      if (url.searchParams.has('search')) return Response.json({ search: [{ id: 'Q9', label: 'French Museum' }] });
+      if (url.searchParams.get('ids') === 'Q9') {
+        return Response.json({ entities: { Q9: { claims: { P17: [claim('Q142')], P31: [claim('Q33506')] } } } });
+      }
+      return new Response(null, { status: 503 });
+    }) as typeof fetch;
+    await expect(verifyOnline(g, q, 'French Museum', { fetchFn })).resolves.toBeNull();
+    expect(checkPattern(g, hubQ('lex_bird'))).toBe('?x wdt:P171+ wd:Q5113');
+    expect(checkPattern(g, hubQ('amphibians'))).toBe('?x wdt:P171+ wd:Q10908');
+  });
+
+  it('uses a second query provider for taxonomy when Wikidata’s query service is unavailable', async () => {
+    const fetchFn = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      if (url.searchParams.has('search')) return Response.json({ search: [{ id: 'Q9', label: 'An obscure bird' }] });
+      if (url.hostname === 'qlever.dev') {
+        expect(url.searchParams.get('query')).toContain('wdt:P171+ wd:Q5113');
+        expect(url.searchParams.get('query')).toContain('PREFIX wdt:');
+        return Response.json({ results: { bindings: [{ x: { value: 'http://www.wikidata.org/entity/Q9' } }] } });
+      }
+      return new Response(null, { status: 503 });
+    }) as typeof fetch;
+    await expect(verifyOnline(g, hubQ('lex_bird'), 'An obscure bird', { fetchFn })).resolves.toMatchObject({ qid: 'Q9' });
+  });
+
+  it('can prove an exact Wikipedia redirect that Wikidata search missed', async () => {
+    const fetchTitle = (disambiguation?: string, tofragment?: string) =>
+      (async (input: URL | RequestInfo) => {
+        const url = new URL(String(input));
+        if (url.searchParams.has('search')) return new Response(null, { status: 429 });
+        if (url.hostname === 'en.wikipedia.org') {
+          return Response.json({ query: {
+            redirects: [{ from: 'Sunda colugo', to: 'Sunda flying lemur', tofragment }],
+            pages: [{ title: 'Sunda flying lemur', ns: 0, pageprops: { wikibase_item: 'Q9', disambiguation } }],
+          } });
+        }
+        return Response.json({ results: { bindings: [{ x: { value: 'http://www.wikidata.org/entity/Q9' } }] } });
+      }) as typeof fetch;
+    const q = hubQ('lex_mammal');
+    await expect(verifyOnline(g, q, 'Sunda colugo', { fetchFn: fetchTitle() })).resolves.toMatchObject({ qid: 'Q9', label: 'Sunda colugo' });
+    await expect(verifyOnline(g, q, 'Sunda colugo', { fetchFn: fetchTitle('') })).resolves.toBeNull();
+    await expect(verifyOnline(g, q, 'Sunda colugo', { fetchFn: fetchTitle(undefined, 'A section') })).resolves.toBeNull();
   });
 
   it('fails closed on network trouble', async () => {

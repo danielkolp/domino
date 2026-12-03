@@ -842,9 +842,9 @@ export const RELATIONS: RelationDef[] = [
     subj: ['film', 'show'],
     obj: ['person'],
     domain: 'film',
-    fwd: { text: (s) => `Name an actor who starred in ${nm(s)}.`, base: 1.8 },
-    inv: { text: (o) => `Name a film or television series starring ${nm(o)}.`, base: 1.4 },
-    explain: (s, o) => `${cap(nm(o))} starred in ${nm(s)}.`,
+    fwd: { text: (s) => `Name an actor who appeared in ${nm(s)}.`, base: 1.8 },
+    inv: { text: (o) => `Name a film or television series with ${nm(o)} in the cast.`, base: 1.4 },
+    explain: (s, o) => `${cap(nm(o))} appeared in ${nm(s)}.`,
   }),
   R({
     id: 'adapted_from',

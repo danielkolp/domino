@@ -116,7 +116,7 @@ export function App() {
         <main className="boot" aria-busy="true">
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 34 }}>domino</span>
           <span className="micro" role="status" style={{ color: 'var(--muted)' }}>Loading the archive…</span>
-          <span className="micro" style={{ color: 'var(--muted)', opacity: 0.7 }}>The first visit downloads about 4 MB</span>
+          <span className="micro" style={{ color: 'var(--muted)', opacity: 0.7 }}>The first visit downloads about 5 MB</span>
         </main>
       </MotionConfig>
     );

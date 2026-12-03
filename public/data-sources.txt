@@ -51,10 +51,14 @@ eponyms and moons, and a large category snapshot: notable people, films,
 television series, video games, albums, songs, clubs, teams, venues,
 companies, foods, sports and more, with their English aliases and a few
 facts each (nationality, clubs, cast, director, developer, genre, country,
-manufacturer). When an answer is not in the snapshot the page may also ask
-Wikidata's public API whether it is correct; only the typed answer is sent.
+manufacturer). When an answer is not in the snapshot, Free Play can search
+Wikidata for the submitted answer and check the resulting item IDs against
+Wikidata’s query service or its QLever index. If no name matches, it can
+look up an exact Wikipedia article title or redirect before checking the facts.
 The supplemental class snapshot adds distinct entries from a Wikidata export
 queried through QLever. It is merged by Wikidata ID with the existing archive.
+The relationship snapshot adds non-deprecated cast, director, character
+appearance and team membership records between identified archive entries.
 https://qlever.dev/wikidata
 
 WordNet 3.1, Princeton University, https://wordnet.princeton.edu/

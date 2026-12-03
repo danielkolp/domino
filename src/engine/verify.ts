@@ -7,13 +7,12 @@ import { key } from './normalize';
  * Live verification against Wikidata, used only when the bundled archive can
  * neither confirm nor refute an answer.
  *
- * 1. `wbsearchentities` turns the typed text into candidate items (it searches
- *    labels *and* aliases, so "GTA 5" finds Grand Theft Auto V).
- * 2. One SPARQL query keeps the candidates that satisfy the question's own
- *    machine-checkable condition: a category ("instance of video game"), or a
- *    relation to the subject ("country of citizenship: Brazil").
+ * 1. Resolve the submitted name using Wikidata labels and aliases. An exact
+ *    Wikipedia title or redirect can identify an item the alias search missed.
+ * 2. Check the clue's own category or relation using statements or SPARQL.
  *
- * Only the typed answer text is sent. Network trouble or no match returns null
+ * Only the submitted guess and the IDs involved in its proof are sent. If a
+ * proof cannot be obtained, return null
  * and the game treats the answer as unverified, exactly as if this layer
  * did not exist.
  */
@@ -36,8 +35,18 @@ export const WD_PROP: Record<string, string> = {
 
 export const LIVE_BUDGET_MS = 2000;
 const ITEM = /^Q[1-9]\d*$/;
-const ENDPOINT = 'https://query.wikidata.org/sparql';
+const QUERY_SERVICE = 'https://query.wikidata.org/sparql';
+const QUERY_FALLBACK = 'https://qlever.dev/api/wikidata';
+const PRIMARY_QUERY_MS = 650;
 const API = 'https://www.wikidata.org/w/api.php';
+const WIKIPEDIA = 'https://en.wikipedia.org/w/api.php';
+const ALLOW_NORMAL_RANK = new Set(['starring', 'director', 'appears_in', 'plays_for']);
+
+type Checks = NonNullable<Entity['wd']>;
+const INVERSE_TYPES: Record<string, string[]> = {
+  city_in: ['Q515'], director: ['Q11424'], starring: ['Q11424', 'Q5398426'],
+  appears_in: ['Q95074'], hq_city: ['Q4830453'],
+};
 
 const hubByNoun = new WeakMap<Graph, Map<string, Entity>>();
 function hubForNoun(g: Graph, noun: string): Entity | undefined {
@@ -50,10 +59,18 @@ function hubForNoun(g: Graph, noun: string): Entity | undefined {
   return m.get(noun);
 }
 
-function hubConditions(hub: Entity | undefined): string[] {
-  return (hub?.wd ?? []).map((c, i) => {
+function inverseScope(g: Graph, q: Question): Checks {
+  if (q.group) return hubForNoun(g, q.group)?.wd ?? [];
+  const types = INVERSE_TYPES[q.rel];
+  return types ? [{ p: 'P31', v: types }] : [];
+}
+
+function conditions(checks: Checks): string[] {
+  return checks.map((c, i) => {
     // "Instance of" always follows subclasses: an action RPG is a video game.
-    const path = c.p === 'P279' && c.closure ? 'wdt:P279+' : c.closure || c.p === 'P31' ? `wdt:${c.p}/wdt:P279*` : `wdt:${c.p}`;
+    let path = `wdt:${c.p}`;
+    if (c.closure && (c.p === 'P279' || c.p === 'P171')) path += '+';
+    else if (c.closure || c.p === 'P31') path += '/wdt:P279*';
     if (c.v.length === 1) return `?x ${path} wd:${c.v[0]}`;
     return `?x ${path} ?c${i} . VALUES ?c${i} { ${c.v.map((v) => `wd:${v}`).join(' ')} }`;
   });
@@ -65,13 +82,13 @@ export function checkPattern(g: Graph, q: Question): string | null {
   if (!subject || q.closed) return null;
   if (q.dir === 'edge' || q.dir === 'edgeInv') return null;
   if (q.rel === 'member_of' && q.dir === 'inv') {
-    const conds = hubConditions(subject);
+    const conds = conditions(subject.wd ?? []);
     return conds.length ? conds.join(' . ') : null;
   }
   const p = WD_PROP[q.rel];
   if (!p || !subject.qid || !ITEM.test(subject.qid)) return null;
   if (q.dir === 'fwd') return `wd:${subject.qid} wdt:${p} ?x`;
-  const scope = q.group ? hubConditions(hubForNoun(g, q.group)) : [];
+  const scope = conditions(inverseScope(g, q));
   if (q.group && !scope.length) return null;
   return [`?x wdt:${p} wd:${subject.qid}`, ...scope].join(' . ');
 }
@@ -83,15 +100,37 @@ export function canVerify(g: Graph, q: Question): boolean {
 
 type Fetcher = typeof fetch;
 
-type Checks = NonNullable<Entity['wd']>;
+interface Candidate {
+  id: string;
+  label?: string;
+  description?: string;
+  match?: { text?: string };
+  aliases?: string[];
+}
 
-function directChecks(g: Graph, q: Question): Checks {
-  const subject = g.entities.get(q.subject);
-  if (!subject || q.dir !== 'inv') return [];
-  if (q.rel === 'member_of') return subject.wd ?? [];
-  const property = WD_PROP[q.rel];
-  const scope = q.group ? hubForNoun(g, q.group)?.wd ?? [] : [];
-  return property && subject.qid ? [{ p: property, v: [subject.qid] }, ...scope] : [];
+async function wikipediaTitle(f: Fetcher, init: RequestInit, text: string): Promise<Candidate | undefined> {
+  const url = new URL(WIKIPEDIA);
+  url.search = new URLSearchParams({
+    action: 'query', prop: 'pageprops', ppprop: 'wikibase_item|disambiguation',
+    titles: text, redirects: '1', format: 'json', formatversion: '2', origin: '*',
+  }).toString();
+  const response = await f(url, init);
+  if (!response.ok) return undefined;
+  const { query } = await response.json() as { query?: {
+    redirects?: { from: string; to: string; tofragment?: string }[];
+    pages?: { title: string; ns?: number; pageprops?: { wikibase_item?: string; disambiguation?: string } }[];
+  } };
+  const pages = query?.pages;
+  if (pages?.length !== 1) return undefined;
+  const [page] = pages;
+  const id = page.pageprops?.wikibase_item;
+  if (!id || !ITEM.test(id) || page.ns !== 0 || page.pageprops?.disambiguation !== undefined) return undefined;
+  const exactTitle = key(page.title) === key(text);
+  if (exactTitle) return { id, label: page.title };
+  const redirects = query?.redirects ?? [];
+  if (redirects.some((item) => item.tofragment)) return undefined;
+  const redirect = redirects.find((item) => key(item.from) === key(text));
+  return redirect ? { id, label: redirect.from } : undefined;
 }
 
 interface Statement {
@@ -99,19 +138,47 @@ interface Statement {
   mainsnak?: { datavalue?: { value?: { id?: string } } };
 }
 
-async function hasDirectProof(fetcher: Fetcher, init: RequestInit, id: string, checks: Checks): Promise<boolean> {
+type Claims = Record<string, Statement[]>;
+
+async function fetchClaims(fetcher: Fetcher, init: RequestInit, id: string): Promise<Claims> {
   const url = new URL(API);
   url.search = new URLSearchParams({ action: 'wbgetentities', ids: id, props: 'claims', format: 'json', origin: '*' }).toString();
   const response = await fetcher(url, init);
-  if (!response.ok) return false;
-  const body = await response.json() as { entities?: Record<string, { claims?: Record<string, Statement[]> }> };
-  const claims = body.entities?.[id]?.claims;
-  if (!claims) return false;
-  return checks.every(({ p, v }) => {
-    const rows = claims[p] ?? [];
-    const rank = rows.some((row) => row.rank === 'preferred') ? 'preferred' : 'normal';
-    return rows.some((row) => row.rank === rank && v.includes(row.mainsnak?.datavalue?.value?.id ?? ''));
-  });
+  if (!response.ok) throw new Error('Wikidata statements unavailable');
+  const body = await response.json() as { entities?: Record<string, { claims?: Claims }> };
+  return body.entities?.[id]?.claims ?? {};
+}
+
+function claimValues(claims: Claims, property: string, includeNormal: boolean): string[] {
+  const rows = claims[property] ?? [];
+  const best = rows.some((row) => row.rank === 'preferred') ? 'preferred' : 'normal';
+  return rows
+    .filter((row) => row.rank === best || (includeNormal && row.rank === 'normal'))
+    .map((row) => row.mainsnak?.datavalue?.value?.id ?? '');
+}
+
+async function byClaims(
+  g: Graph, q: Question, f: Fetcher, init: RequestInit, candidates: string[],
+): Promise<string> {
+  const subject = g.entities.get(q.subject)!;
+  const property = WD_PROP[q.rel];
+  const includeNormal = ALLOW_NORMAL_RANK.has(q.rel);
+  if (q.dir === 'fwd' && subject.qid && property) {
+    const claims = await fetchClaims(f, init, subject.qid);
+    const values = claimValues(claims, property, includeNormal);
+    const matches = candidates.filter((id) => values.includes(id));
+    if (matches.length === 1) return matches[0];
+  }
+  if (q.dir === 'inv' && candidates.length === 1) {
+    const id = candidates[0];
+    const relation = q.rel === 'member_of' ? [] : [{ p: property, v: [subject.qid!] }];
+    const scope = q.rel === 'member_of' ? subject.wd ?? [] : inverseScope(g, q);
+    const claims = await fetchClaims(f, init, id);
+    const matches = (checks: Checks, normal = false) =>
+      checks.every(({ p, v }) => claimValues(claims, p, normal).some((value) => v.includes(value)));
+    if (matches(relation, includeNormal) && matches(scope)) return id;
+  }
+  throw new Error('No unique direct match');
 }
 
 export async function verifyOnline(
@@ -132,41 +199,48 @@ export async function verifyOnline(
     for (const [k, v] of Object.entries({
       action: 'wbsearchentities', search: text, language: 'en', uselang: 'en', type: 'item', limit: '10', format: 'json', origin: '*',
     })) search.searchParams.set(k, v);
-    const response = await f(search, init);
-    if (!response.ok || signal.aborted) return null;
-    const result = await response.json() as {
-      search?: { id: string; label?: string; description?: string; match?: { text?: string }; aliases?: string[] }[];
-    };
+    const response = await f(search, init).catch(() => null);
+    if (signal.aborted) return null;
+    const result = response?.ok ? await response.json() as { search?: Candidate[] } : {};
     const typed = key(text);
     const hits = new Map((result.search ?? [])
       .filter((h) => ITEM.test(h.id) && [h.label, h.match?.text, ...(h.aliases ?? [])].some((name) => name && key(name) === typed))
       .map((h) => [h.id, h]));
+    if (!hits.size && !signal.aborted && !text.includes('|')) {
+      const page = await wikipediaTitle(f, init, text);
+      if (page) hits.set(page.id, page);
+    }
     if (!hits.size || signal.aborted) return null;
-    const sparql = new URL(ENDPOINT);
-    sparql.searchParams.set('format', 'json');
-    sparql.searchParams.set('query', `SELECT DISTINCT ?x WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd:${id}`).join(' ')} } ${pattern} . }`);
+    const query = `PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+SELECT DISTINCT ?x WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd:${id}`).join(' ')} } ${pattern} . }`;
     const proofController = new AbortController();
     const proofInit = { ...init, signal: AbortSignal.any([signal, proofController.signal]) };
-    const byQuery = async () => {
-      const checked = await f(sparql, { ...proofInit, headers: { Accept: 'application/sparql-results+json' } });
+    const bindings = async (endpoint: string, signal: AbortSignal) => {
+      const sparql = new URL(endpoint);
+      sparql.searchParams.set('query', query);
+      const checked = await f(sparql, { ...proofInit, signal, headers: { Accept: 'application/sparql-results+json' } });
       if (!checked.ok) throw new Error('Wikidata query unavailable');
-      const rows = (await checked.json() as {
-        results?: { bindings: { x: { value: string } }[] };
-      }).results?.bindings ?? [];
+      const result = await checked.json() as { results?: { bindings: { x: { value: string } }[] } };
+      if (!Array.isArray(result.results?.bindings)) throw new Error('Invalid query response');
+      return result.results.bindings;
+    };
+    const byQuery = async () => {
+      const primary = AbortSignal.any([proofInit.signal, AbortSignal.timeout(PRIMARY_QUERY_MS)]);
+      const rows = await bindings(QUERY_SERVICE, primary)
+        .catch((error: unknown) => {
+          if (proofInit.signal.aborted) throw error;
+          return bindings(QUERY_FALLBACK, proofInit.signal);
+        });
       const ok = new Set(rows.map((r) => r.x.value.replace(/^.*\//, '')).filter((id) => hits.has(id)));
       if (ok.size !== 1) throw new Error('No unique match');
       return [...ok][0];
     };
-    const checks = directChecks(g, q);
-    const [candidate] = hits.keys();
-    // With one exact name match, direct Wikidata statements can answer faster
-    // than the query service. Subclass cases still get the full query.
+    // Direct statements can prove forward clues and unambiguous inverse names
+    // when the query service is slow. Class hierarchies still get the full query.
     const paths = [byQuery()];
-    if (hits.size === 1 && checks.length) {
-      paths.push(hasDirectProof(f, proofInit, candidate, checks).then((ok) => {
-        if (!ok) throw new Error('No direct match');
-        return candidate;
-      }));
+    if (q.dir === 'fwd' || (q.dir === 'inv' && hits.size === 1)) {
+      paths.push(byClaims(g, q, f, proofInit, [...hits.keys()]));
     }
     let qid: string;
     try {

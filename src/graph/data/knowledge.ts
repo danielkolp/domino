@@ -4,6 +4,7 @@ import { SPEC, type CatSpec, type FacetKind } from '../../knowledge/spec';
 import { nearDomain } from '../../config/difficulty';
 import classSupplement from '../../knowledge/class-supplement.json';
 import olympicMedalists from '../../knowledge/olympic-medalists.json';
+import relationshipSupplement from '../../knowledge/relationship-supplement.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { vehicleTypes } from './vehicle-types';
@@ -21,6 +22,15 @@ import { vehicleTypes } from './vehicle-types';
 
 const MAP_ONLY = new Set(['country_wd', 'capital_wd']);
 const CLASS_SUPPLEMENT = classSupplement as unknown as Record<string, WdRow[]>;
+const TAXON_BANKS: Record<string, string> = {
+  lex_bird: 'Q5113', lex_mammal: 'Q7377', lex_insect: 'Q1390',
+  amphibians: 'Q10908', marsupials: 'Q25336', great_apes: 'Q635162',
+};
+
+function taxonCheck(bank: string): Entity['wd'] {
+  const qid = TAXON_BANKS[bank];
+  return qid ? [{ p: 'P171', v: [qid], closure: true }] : undefined;
+}
 
 const KIND_TYPE: Record<FacetKind, EType> = {
   country: 'country', team: 'team', company: 'company', genre: 'genre', sport: 'sport', person: 'person',
@@ -106,7 +116,7 @@ const cleanLabel = (s: string) => s.replace(/\s*(\.{2,}|…)$/, '').trim() || s;
 const slug = (s: string) => key(s).slice(0, 40) || 'x';
 const compatible = (a: EType, b: EType) => a === b || (a === 'city' && b === 'place') || (a === 'place' && b === 'city');
 
-export function knowledgeModule(existing: DataModule[]): DataModule {
+export function knowledgeModule(existing: DataModule[], withRelationships = true): DataModule {
   const ents = existing.flatMap((m) => m.entities);
   const oldEdges = existing.flatMap((m) => m.edges);
 
@@ -196,9 +206,20 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
     rowsBySpec.set(spec, rows);
     if (MAP_ONLY.has(spec.id)) {
       for (const r of rows) {
-        const cands = [r[1], ...r[3]].flatMap((n) => byKey.get(key(n)) ?? []);
-        const hit = cands.find((e) => e.type === (spec.etype === 'country' ? 'country' : 'city'));
-        if (hit) idOf.set(r[0], hit.id);
+        const qid = `Q${r[0]}`;
+        const known = byQid.get(qid);
+        const label = key(r[1]);
+        const cands = [...new Set([r[1], ...r[3]].flatMap((n) => byKey.get(key(n)) ?? []))]
+          .filter((e) => e.type === spec.etype && (!e.qid || e.qid === qid));
+        const exact = cands.filter((e) => key(e.name) === label);
+        const hit = known?.type === spec.etype ? known : exact.length === 1 ? exact[0] : cands.length === 1 ? cands[0] : undefined;
+        if (!hit) continue;
+        idOf.set(r[0], hit.id);
+        // Only bind an identity to the local archive on an exact, unique label.
+        if (exact.length === 1 && exact[0] === hit && !hit.qid) {
+          hit.qid = qid;
+          byQid.set(qid, hit);
+        }
       }
       continue;
     }
@@ -299,7 +320,22 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
       for (const f of spec.facets) {
         for (const q of r[4][f.p] ?? []) {
           const o = f.kind === 'country' ? countryOf(q) : refEntity(q, f.kind, spec.domain);
-          if (o) addEdge(s, f.rel, o);
+          if (o && addEdge(s, f.rel, o) && f.rel === 'director') {
+            const film = byQid.get(`Q${r[0]}`);
+            if (film && !film.tags.includes('open:director')) film.tags.push('open:director');
+          }
+        }
+      }
+    }
+  }
+
+  if (withRelationships) {
+    for (const [relation, pairs] of Object.entries(relationshipSupplement as Record<string, number[][]>)) {
+      for (const [subject, object] of pairs) {
+        const s = byQid.get(`Q${subject}`);
+        const o = byQid.get(`Q${object}`);
+        if (s && addEdge(s.id, relation, o?.id) && relation === 'director' && !s.tags.includes('open:director')) {
+          s.tags.push('open:director');
         }
       }
     }
@@ -368,7 +404,7 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
       hubId = `lex_${cat.id}`;
       const h: Entity = {
         id: hubId, name: cap(cat.plural), type: 'hub', domain: cat.domain as Domain, fame: 5, aliases: [], tags: [],
-        noun: cat.noun, plural: cat.plural,
+        noun: cat.noun, plural: cat.plural, wd: taxonCheck(hubId),
       };
       hubs.set(hubId, h);
       typeOf.set(hubId, 'hub');
@@ -406,6 +442,11 @@ export function knowledgeModule(existing: DataModule[]): DataModule {
   // Keep the coffee-specific clue as well as supplying its drinks to the broad bank.
   for (const e of oldEdges) {
     if (e.rel === 'member_of' && e.o === 'food_coffee_drinks') addEdge(e.s, 'member_of', 'kg_drink', 'food');
+  }
+
+  for (const id of ['amphibians', 'marsupials', 'great_apes']) {
+    const hub = byId(id);
+    if (hub) hub.wd = taxonCheck(id);
   }
 
   /* ---------- topical adjacency between hubs ---------- */
