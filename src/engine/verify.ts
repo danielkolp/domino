@@ -229,7 +229,22 @@ function directPattern(g: Graph, q: Question): string | null {
 
 /** Can this question be checked live at all? */
 export function canVerify(g: Graph, q: Question): boolean {
-  return import.meta.env?.VITE_LIVE_LOOKUP !== 'off' && checkable(g, q);
+  return import.meta.env?.VITE_LIVE_LOOKUP !== 'off' && (checkable(g, q) || listQids(g, q).size > 0);
+}
+
+/**
+ * A closed list's answers by Wikidata ID. A closed list is complete, so the live
+ * check only looks up other names for them ("China PR", "Republic of Turkey"):
+ * it never accepts anything that isn't on the list.
+ */
+function listQids(g: Graph, q: Question): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!q.closed) return out;
+  for (const id of q.answers) {
+    const qid = qidOf(g.entities.get(id));
+    if (qid && ITEM.test(qid)) out.set(qid, id);
+  }
+  return out;
 }
 
 /** Does Wikidata hold everything that answers `q`, so a live check could confirm any of it? */
@@ -328,8 +343,9 @@ export async function verifyOnline(
   opts: { fetchFn?: Fetcher; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<ExternalAnswer | null> {
   const pattern = checkPattern(g, q);
+  const listed = listQids(g, q);
   const text = input.trim();
-  if (!pattern || !canVerify(g, q) || text.length < 2 || text.length > 80) return null;
+  if ((!pattern && !listed.size) || !canVerify(g, q) || text.length < 2 || text.length > 80) return null;
   const f = opts.fetchFn ?? fetch;
   const deadline = AbortSignal.timeout(Math.max(1, Math.min(LIVE_BUDGET_MS, Math.ceil(opts.timeoutMs ?? LIVE_BUDGET_MS))));
   const signal = opts.signal ? AbortSignal.any([deadline, opts.signal]) : deadline;
@@ -351,6 +367,13 @@ export async function verifyOnline(
       if (page) hits.set(page.id, page);
     }
     if (!hits.size || signal.aborted) return null;
+    if (!pattern) {
+      // A closed list: another name for one of its answers, or nothing.
+      const qid = [...hits.keys()].find((id) => listed.has(id));
+      if (!qid) return null;
+      const hit = hits.get(qid)!;
+      return { qid, label: hit.label ?? text, description: hit.description };
+    }
     const query = `PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX p: <http://www.wikidata.org/prop/>

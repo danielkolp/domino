@@ -165,7 +165,9 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     const hits = named.length ? named : exact;
     const typedHits = hits.filter((id) => q.answerTypes.includes(g.entities.get(id)!.type));
     const candidates = typedHits.length ? typedHits : hits;
-    if (candidates.every((id) => definitelyWrong(g, q, id))) return { kind: 'wrong', id: candidates[0] };
+    // A two-letter code ("id" is Indonesia's) is too thin to end a run on: it may be a word, or a slip.
+    const codeOnly = k.length <= 2 && !named.length;
+    if (!codeOnly && candidates.every((id) => definitelyWrong(g, q, id))) return { kind: 'wrong', id: candidates[0] };
     return { kind: 'unverified' };
   }
 
