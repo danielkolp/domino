@@ -3,7 +3,6 @@ import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import type { DailyRecord } from '../../state/storage';
 import { FallingDominoes } from '../components/FallingDominoes';
-import { Wordmark } from '../components/Wordmark';
 import { RunSetup } from './RunSetup';
 import '../../styles/screens.css';
 
@@ -90,7 +89,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
 
       <FallingDominoes className="menu-dominoes" paused={setup} />
 
-      <Wordmark className="menu-wordmark" />
+      <h1 className="sr-only">Domino</h1>
 
       <section className="menu-tagline">
         <h2>

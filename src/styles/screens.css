@@ -69,26 +69,12 @@
   z-index: 5;
 }
 
-.menu-wordmark {
-  position: absolute;
-  left: calc(var(--pad) - 0.04em);
-  top: 76px;
-  /* Fit the width AND the height: the three tiles stack to ~2.45em, and must stay whole. */
-  font-size: clamp(84px, min(22.5vw, calc((100svh - 170px) / 2.45)), 460px);
-  z-index: 2;
-  margin: 0;
-  pointer-events: none;
-}
-
 .menu-dominoes {
-  /* A figure plate in the right-hand column, clear of the wordmark. */
+  /* The scene is the page: full bleed behind the type and the menu. */
   position: absolute;
-  left: 54%;
-  right: var(--pad);
-  bottom: calc(var(--pad) + 40px);
-  height: min(48vh, 28vw);
+  inset: 0;
   margin: 0;
-  z-index: 3;
+  z-index: 1;
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -219,15 +205,7 @@
     position: relative;
     padding: 16px var(--pad);
   }
-  .menu-wordmark {
-    position: relative;
-    top: 0;
-    left: auto;
-    margin: 4px var(--pad) 0;
-    font-size: 27vw;
-  }
   .menu-top { order: 0; }
-  .menu-wordmark { order: 1; }
   .menu-dominoes {
     order: 2;
     position: relative;
@@ -238,8 +216,8 @@
     bottom: auto;
     width: auto;
     /* WebGL canvas: no intrinsic height, so size the box explicitly. */
-    height: 48vw;
-    margin: 18px var(--pad) 0;
+    height: max(78vw, 44svh);
+    margin: 0;
   }
   .menu-tagline { order: 3; }
   .menu-actions { order: 4; }

@@ -28,6 +28,12 @@ const REWIND = 1.1;
  * tile hangs from the point it was gripped and swings as it is carried; it
  * knocks into the others, and it falls, tumbles or is thrown when let go.
  */
+/** The menu's own buttons and links sit over the scene: a press on one is never a grab. */
+function overControl(e: PointerEvent): boolean {
+  const el = e.target as Element | null;
+  return !!el?.closest?.('button, a, input, select, textarea, label, summary, dialog, [role="dialog"]');
+}
+
 export class MenuStage {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -180,7 +186,7 @@ export class MenuStage {
   }
 
   private hitAt(e: PointerEvent): { i: number; point: THREE.Vector3 } | null {
-    if (this.stopped || !this.aim(e)) return null;
+    if (this.stopped || overControl(e) || !this.aim(e)) return null;
     const hit = this.ray.intersectObjects(this.meshes, false)[0];
     return hit ? { i: this.meshes.indexOf(hit.object as THREE.Mesh), point: hit.point } : null;
   }
