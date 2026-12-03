@@ -150,6 +150,72 @@ describe('only one "Name a video game" exists, and it is the big one', () => {
 });
 
 describe('facts link questions to answers', () => {
+  it('recognizes scientific and common names from the offline species checklists', () => {
+    const bird = hubQ('lex_bird');
+    const mammal = hubQ('lex_mammal');
+    const amphibian = hubQ('amphibians');
+    for (const [q, names, minimum] of [
+      [bird, ['Corncrake', 'Corn Crake', 'Crex crex'], 11172],
+      [mammal, ['Sunda Colugo', 'Sunda Flying Lemur', 'Galeopterus variegatus'], 6904],
+      [amphibian, ['Japanese Giant Salamander', 'Andrias japonicus'], 9014],
+      [amphibian, ['Amolops guangzhouensis', '广州湍蛙'], 9014],
+    ] as const) {
+      expect(q.answers.length).toBeGreaterThanOrEqual(minimum);
+      const first = judge(g, q, names[0], none);
+      expect(first.kind).toBe('accept');
+      if (first.kind !== 'accept') continue;
+      for (const alias of names.slice(1)) {
+        expect(judge(g, q, alias, new Set([first.id]))).toMatchObject({ kind: 'duplicate', id: first.id });
+      }
+    }
+    expect(judge(g, bird, 'Dodo', none).kind).toBe('accept');
+    expect(judge(g, bird, 'Emu', none)).toMatchObject({ kind: 'accept', id: 'emu' });
+    expect(judge(g, bird, 'Bald eagle', none)).toMatchObject({ kind: 'accept', id: 'bald_eagle' });
+    expect(judge(g, bird, 'Dromaius novaehollandiae', new Set(['emu']))).toMatchObject({ kind: 'duplicate', id: 'emu' });
+    expect(judge(g, bird, 'Japanese Giant Salamander', none).kind).toBe('unverified');
+    expect(judge(g, hubQ('monotremes'), 'Ornithorhynchus anatinus', none)).toMatchObject({ kind: 'accept', id: 'platypus' });
+  });
+
+  it('credits a shared checklist name once and accepts distinct scientific answers', () => {
+    const q = hubQ('amphibians');
+    const common = judge(g, q, 'Green Toad', none);
+    expect(common.kind).toBe('accept');
+    if (common.kind !== 'accept') throw new Error('Missing shared checklist name');
+    const used = new Set([common.id]);
+    expect(judge(g, q, 'Green Toad', used)).toMatchObject({ kind: 'duplicate', id: common.id });
+    const first = judge(g, q, 'Anaxyrus debilis', none);
+    const second = judge(g, q, 'Bufotes viridis', none);
+    expect(first.kind).toBe('accept');
+    expect(second.kind).toBe('accept');
+    expect(first).not.toEqual(second);
+  });
+
+  it('keeps wild boar distinct from the domestic pig', () => {
+    const q = hubQ('lex_mammal');
+    const domestic = judge(g, q, 'Sus domesticus', none);
+    expect(domestic.kind).toBe('accept');
+    if (domestic.kind !== 'accept') throw new Error('Missing domestic pig');
+    const used = new Set([domestic.id]);
+    const wild = judge(g, q, 'Sus scrofa', used);
+    expect(wild.kind).toBe('accept');
+    if (wild.kind !== 'accept') throw new Error('Missing wild boar');
+    expect(g.entities.get(wild.id)?.taxon).toBe('Sus scrofa');
+    expect(judge(g, q, 'Wild boar', new Set([wild.id]))).toMatchObject({ kind: 'duplicate', id: wild.id });
+  });
+
+  it('keeps a Several Answers chain moving after it credits checklist birds', () => {
+    let run = startRun(g, { mode: 'free', seed: 'CHECKLIST-BIRDS', difficulty: 'relaxed', topic: 'nature', multi: true, starters: ['lex_bird'] });
+    expect(run.active?.prompt).toBe('Name 3 birds.');
+    for (const [i, answer] of ['Corncrake', 'Raphus cucullatus', 'Harpy Eagle'].entries()) {
+      const result = submit(g, run, answer, 1000);
+      expect(result.verdict.kind, answer).toBe('accept');
+      run = result.run;
+      expect(run.chain).toHaveLength(i + 1);
+    }
+    expect(run.active?.n).toBe(2);
+    expect(run.active?.picked.domain).toBe('nature');
+  });
+
   it('accepts additional Wikidata credits in both directions and under common names', () => {
     const question = (subject: string, rel: string, dir = 'fwd') =>
       questionsFor(g, subject).find((q) => q.rel === rel && q.dir === dir)!;

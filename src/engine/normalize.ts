@@ -53,8 +53,7 @@ const IZE_STEMS = /^(organ|real|recogn|civil|special|memor|summar|critic|author|
 
 /** One normalisation of a single lower-case word. */
 function foldWord(w: string): string {
-  const mapped = SPELLING[w];
-  if (mapped) return mapped;
+  if (Object.hasOwn(SPELLING, w)) return SPELLING[w];
   const our = OUR_MAP.get(w);
   if (our) return our;
   if (w.length > 5) {
@@ -63,18 +62,20 @@ function foldWord(w: string): string {
   }
   if (w === 'st') return 'saint';
   if (w === 'mt') return 'mount';
-  return ROMAN[w] ?? w;
+  return Object.hasOwn(ROMAN, w) ? ROMAN[w] : w;
 }
 
 const ASCII = /^[\x20-\x7e]*$/;
 
 export function words(input: string): string[] {
   // Plain ASCII (most names) needs no Unicode folding.
-  let s = (ASCII.test(input)
+  const ascii = ASCII.test(input);
+  let s = (ascii
     ? input.toLowerCase()
     : input
         .normalize('NFKD')
-        .replace(/\p{M}/gu, '')
+        .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+        .normalize('NFC')
         .toLowerCase()
         .replace(/[ßæœøłđðþıħŧŋəĸƒɑʻʼʿʾĳǆǉǌƶʒɛɔʃɡꜱᴀ]/g, (c) => FOLD[c] ?? c))
     .replace(/[’‘`´']/g, '')
@@ -84,14 +85,14 @@ export function words(input: string): string[] {
     .replace(/#/g, ' sharp ')
     .replace(/@/g, ' at ')
     .replace(/%/g, ' percent ')
-    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(ascii ? /[^a-z0-9 ]+/g : /[^\p{L}\p{N}\p{M} ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   s = s.replace(/^(the|a|an) /, '');
   return s.split(' ').filter(Boolean).map(foldWord);
 }
 
-/** Compact key: lowercase ASCII letters/digits, no spaces. */
+/** Compact key: lower-case letters and numbers, preserving non-Latin script. */
 export function key(input: string): string {
   return words(input).join('');
 }

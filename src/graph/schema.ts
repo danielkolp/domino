@@ -121,6 +121,8 @@ export interface Entity {
   aliases: string[];
   /** Reviewed conventional short names that take precedence over imported aliases. */
   preferredAliases?: string[];
+  /** Current scientific name in the species checklist. */
+  taxon?: string;
   tags: string[];
   /** Adjective form used in generated questions ("German", "European"). */
   dem?: string;

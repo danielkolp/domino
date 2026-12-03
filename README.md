@@ -288,6 +288,9 @@ To merge an additional QLever class export into the supported answer banks, run
 `npx tsx scripts/knowledge/import-class-supplement.ts <classes.snapshot.json>`.
 To refresh the Wikidata relationships between entries already in the archive,
 run `npx tsx scripts/knowledge/fetch-relationships.ts`.
+To rebuild the offline species banks, run
+`python scripts/knowledge/build-species.py <AviList JSON> <MDD CSV> <AmphibiaWeb TSV>`
+with the editions linked in [public/data-sources.txt](public/data-sources.txt).
 
 Public references for selected topic packs include [Riot's Worlds archive](https://lolesports.com/en-GB/news/worlds-2024),
 the [FIFA World Cup archive](https://www.archives.fifa.com/fifa_world_cup),

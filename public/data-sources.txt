@@ -61,6 +61,22 @@ The relationship snapshot adds non-deprecated cast, director, character
 appearance and team membership records between identified archive entries.
 https://qlever.dev/wikidata
 
+The offline bird, mammal and amphibian answer banks derive species names
+and aliases from the following CC BY 4.0 checklists. Domino extracts and
+normalizes the names and combines them with its existing trivia entries.
+https://creativecommons.org/licenses/by/4.0/
+
+AviList Core Team (2026), AviList, The Global Avian Checklist, v2026.
+Species-rank records, including extinct species and regional English names
+supplied by the checklist. https://doi.org/10.2173/avilist.v2026
+https://explore.avilist.org/data/avilist-2026.json
+
+Mammal Diversity Database (2026), Version 2.5, American Society of Mammalogists.
+https://doi.org/10.5281/zenodo.21654811
+
+AmphibiaWeb, University of California, Berkeley, taxonomy snapshot of
+April 1, 2026. https://github.com/AmphibiaWeb/taxonomy-archive/blob/bb8062fa586828c8ddd88556c301eef146a79ad8/amphib_names_20260401.txt
+
 WordNet 3.1, Princeton University, https://wordnet.princeton.edu/
 WordNet license (permissive). Domino uses its noun taxonomy for everyday
 categories ("type of road vehicle", "fruit", "tool") and its synsets as

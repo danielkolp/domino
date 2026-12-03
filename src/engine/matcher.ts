@@ -93,7 +93,16 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
 
   const idx = answerIndex(g, q);
   const resolve = (ids: string[], how: AcceptHow): Verdict | undefined => {
-    if (ids.length > 1) return { kind: 'ambiguous' };
+    if (ids.length > 1) {
+      // A shared checklist name is a valid example when every referent is in
+      // this category. Count the name once and let scientific names distinguish
+      // its species. A partial name still needs clarification.
+      if (how !== 'exact' || q.rel !== 'member_of' || q.dir !== 'inv' || !ids.every((id) => g.entities.get(id)?.taxon)) {
+        return { kind: 'ambiguous' };
+      }
+      const seen = ids.find((id) => used.has(id));
+      if (seen) return { kind: 'duplicate', id: seen };
+    }
     const [id] = ids;
     if (!id) return undefined;
     return used.has(id) ? { kind: 'duplicate', id } : { kind: 'accept', id, how };

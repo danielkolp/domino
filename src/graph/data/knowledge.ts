@@ -5,6 +5,7 @@ import { nearDomain } from '../../config/difficulty';
 import classSupplement from '../../knowledge/class-supplement.json';
 import olympicMedalists from '../../knowledge/olympic-medalists.json';
 import relationshipSupplement from '../../knowledge/relationship-supplement.json';
+import speciesSnapshot from '../../knowledge/species.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { vehicleTypes } from './vehicle-types';
@@ -26,6 +27,9 @@ const TAXON_BANKS: Record<string, string> = {
   lex_bird: 'Q5113', lex_mammal: 'Q7377', lex_insect: 'Q1390',
   amphibians: 'Q10908', marsupials: 'Q25336', great_apes: 'Q635162',
 };
+
+type SpeciesRow = [scientific: string, common: string, aliases: string[], group?: string];
+const SPECIES = speciesSnapshot as unknown as Record<string, SpeciesRow[]>;
 
 function taxonCheck(bank: string): Entity['wd'] {
   const qid = TAXON_BANKS[bank];
@@ -449,6 +453,80 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     if (hub) hub.wd = taxonCheck(id);
   }
 
+  const taxonMembers = new Map<string, Set<string>>();
+  for (const edge of [...oldEdges, ...edges]) {
+    if (edge.rel !== 'member_of' || !Object.hasOwn(SPECIES, edge.o)) continue;
+    const ids = taxonMembers.get(edge.o) ?? taxonMembers.set(edge.o, new Set()).get(edge.o)!;
+    ids.add(edge.s);
+  }
+  const taxonEntities = new Map([...ents, ...entities].map((entity) => [entity.id, entity]));
+  const proposedLexiconMerges = new Map<string, { entry: Entity; member: Entity }>();
+  for (const [bank, rows] of Object.entries(SPECIES)) {
+    const local = new Map<string, Set<Entity>>();
+    for (const id of taxonMembers.get(bank) ?? []) {
+      const entity = taxonEntities.get(id)!;
+      for (const label of [entity.name, ...entity.aliases]) {
+        const k = key(label);
+        if (k) (local.get(k) ?? local.set(k, new Set()).get(k)!).add(entity);
+      }
+    }
+
+    const counts = new Map<string, number>();
+    for (const [scientific, common, aliases] of rows) {
+      for (const k of new Set([scientific, common, ...aliases].map(key))) counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const claimed = new Set<string>();
+    for (const [scientific, common, aliases, group] of rows) {
+      const labels = [scientific, common, ...aliases];
+      const exclusive = labels.filter((label) => counts.get(key(label)) === 1);
+      let known: Entity | undefined;
+      let identified: Entity | undefined;
+      let lexicon: Entity | undefined;
+      for (const label of exclusive) {
+        const k = key(label);
+        const matches = [...(local.get(k) ?? [])].filter((e) => !claimed.has(e.id));
+        const curated = matches.filter((e) => e.type === 'animal');
+        if (curated.length === 1) {
+          known = curated[0];
+          break;
+        }
+        const exact = (byKey.get(k) ?? []).filter((e) =>
+          e.qid && e.type === 'animal' && e.domain === 'nature' && !claimed.has(e.id) && key(e.name) === k,
+        );
+        if (exact.length === 1) identified ??= exact[0];
+        if (matches.length === 1) lexicon ??= matches[0];
+      }
+      known ??= identified ?? lexicon;
+      const name = known?.name ?? common;
+      const variants = [...new Set(labels)].filter((label) => label !== name && key(label));
+      const member = known ?? addEntity({
+        id: `species_${bank}_${key(scientific)}`, name, type: 'animal', domain: 'nature', fame: 1,
+        aliases: variants, tags: [],
+      });
+      member.taxon = scientific;
+      const colliding = exclusive.filter((label) => (local.get(key(label))?.size ?? 0) > 1);
+      member.preferredAliases = [...new Set([...(member.preferredAliases ?? []), scientific, ...colliding])];
+      if (known) {
+        const redundant = exclusive.flatMap((label) => {
+          const k = key(label);
+          return [...(local.get(k) ?? [])]
+            .filter((entry) => entry.id !== member.id && entry.id.startsWith('lx_') && key(entry.name) === k);
+        });
+        for (const entry of redundant) proposedLexiconMerges.set(`${entry.id}|${bank}`, { entry, member });
+        known.aliases = [...new Set([...known.aliases, ...variants])];
+        claimed.add(known.id);
+      }
+      addEdge(member.id, 'member_of', bank, 'nature');
+      if (group) addEdge(member.id, 'member_of', group, 'nature');
+    }
+  }
+  const redundantLexiconEdges = new Set<string>();
+  for (const [edge, { entry, member }] of proposedLexiconMerges) {
+    if (entry.taxon && entry.taxon !== member.taxon) continue;
+    member.aliases = [...new Set([...member.aliases, ...entry.aliases])];
+    redundantLexiconEdges.add(edge);
+  }
+
   /* ---------- topical adjacency between hubs ---------- */
   const hubKey = (id: string) => (hubs.has(`kg_${id}`) ? `kg_${id}` : hubs.has(`lex_${id}`) ? `lex_${id}` : '');
   for (const [a, b] of ADJACENT) {
@@ -456,7 +534,12 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     const hb = hubKey(b);
     if (ha && hb && ha !== hb) addEdge(ha, 'related_topic', hb);
   }
+  addEdge('lex_bird', 'related_topic', 'lex_reptile', 'nature');
+  addEdge('lex_reptile', 'related_topic', 'amphibians', 'nature');
+  for (const bank of ['marsupials', 'monotremes', 'great_apes', 'big_cats']) {
+    addEdge('lex_mammal', 'related_topic', bank, 'nature');
+  }
 
   for (const h of hubs.values()) entities.push(h);
-  return { entities, edges };
+  return { entities, edges: edges.filter((edge) => edge.rel !== 'member_of' || !redundantLexiconEdges.has(`${edge.s}|${edge.o}`)) };
 }
