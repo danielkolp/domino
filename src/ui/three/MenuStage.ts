@@ -15,11 +15,16 @@ const STAND = 2.2;
 const T = 0.13;
 const HOLD = 1.6;
 const REWIND = 1.1;
+/** How high a grabbed tile is lifted off the floor. */
+const LIFT = 0.18;
 
 /**
  * Menu figure: a short run of ivory dominoes drawn like a plate in an atlas —
  * orthographic, evenly lit, a soft contact shadow and nothing more. Every few
  * seconds the first tile is pushed and the run goes down, then resets.
+ *
+ * Grabbing a tile (mouse or touch) stops the cascade for good: the run stands
+ * up and every tile can be dragged around the floor.
  */
 export class MenuStage {
   private renderer: THREE.WebGLRenderer;
@@ -101,11 +106,134 @@ export class MenuStage {
     this.ro.observe(host);
     this.resize();
     if (!reduced) this.raf = requestAnimationFrame(this.frame);
+
+    // The stage itself lets clicks through to the page; tiles are picked from window events.
+    window.addEventListener('pointerdown', this.onDown, true);
+    window.addEventListener('pointermove', this.onMove);
+    window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onUp);
+    window.addEventListener('touchmove', this.onTouchMove, { passive: false });
+  }
+
+  /* ---------- dragging ---------- */
+  private ray = new THREE.Raycaster();
+  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  /** After the first grab the cascade is over: tiles only move when dragged. */
+  private handled = false;
+  private drag: { i: number; dx: number; dz: number; pointer: number } | null = null;
+  private stopped = false;
+  private hovering = false;
+  private settle = 0;
+
+  /** The ray under a pointer, or null when the pointer is outside the stage. */
+  private aim(e: PointerEvent): boolean {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (!r.width || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return false;
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.camera);
+    return true;
+  }
+
+  private tileAt(e: PointerEvent): number {
+    if (this.stopped || !this.aim(e)) return -1;
+    const hit = this.ray.intersectObjects(this.pivots, true)[0];
+    if (!hit) return -1;
+    let o: THREE.Object3D | null = hit.object;
+    while (o && !this.pivots.includes(o as THREE.Group)) o = o.parent;
+    return o ? this.pivots.indexOf(o as THREE.Group) : -1;
+  }
+
+  private floorPoint(e: PointerEvent): THREE.Vector3 | null {
+    if (!this.aim(e)) return null;
+    return this.ray.ray.intersectPlane(this.ground, new THREE.Vector3());
+  }
+
+  private onDown = (e: PointerEvent) => {
+    if (e.button > 0 || this.drag) return;
+    const i = this.tileAt(e);
+    if (i < 0) return;
+    const p = this.floorPoint(e);
+    if (!p) return;
+    e.preventDefault(); // no text selection or focus change under the tile
+    if (!this.handled) this.takeOver();
+    const pivot = this.pivots[i];
+    this.drag = { i, dx: pivot.position.x - p.x, dz: pivot.position.z - p.z, pointer: e.pointerId };
+    pivot.position.y = LIFT;
+    this.setCursor('grabbing');
+    this.draw();
+  };
+
+  private onMove = (e: PointerEvent) => {
+    if (!this.drag) {
+      // Hover feedback: an open hand over a tile.
+      if (e.pointerType !== 'mouse' || this.stopped) return;
+      const over = this.tileAt(e) >= 0;
+      if (over !== this.hovering) {
+        this.hovering = over;
+        this.setCursor(over ? 'grab' : '');
+      }
+      return;
+    }
+    if (e.pointerId !== this.drag.pointer) return;
+    const p = this.floorPoint(e);
+    if (!p) return;
+    const [x0, x1, z0, z1] = this.area;
+    const pivot = this.pivots[this.drag.i];
+    pivot.position.x = Math.min(x1, Math.max(x0, p.x + this.drag.dx));
+    pivot.position.z = Math.min(z1, Math.max(z0, p.z + this.drag.dz));
+    this.draw();
+  };
+
+  private onUp = (e: PointerEvent) => {
+    if (!this.drag || e.pointerId !== this.drag.pointer) return;
+    this.pivots[this.drag.i].position.y = 0;
+    this.drag = null;
+    this.setCursor(this.hovering ? 'grab' : '');
+    this.draw();
+  };
+
+  /** A touch that grabbed a tile must not scroll the page. */
+  private onTouchMove = (e: TouchEvent) => {
+    if (this.drag) e.preventDefault();
+  };
+
+  /** Where tiles may be put down: the visible floor. */
+  private get area(): [number, number, number, number] {
+    const x1 = (this.n - 1) * SPACING + TILE.d + TILE.h;
+    return [-0.8, x1 + 0.6, -2.1, 2.1];
+  }
+
+  /** First grab: stop the cascade and stand the whole run back up. */
+  private takeOver() {
+    this.handled = true;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    const from = this.pivots.map((p) => -p.rotation.z);
+    const start = performance.now();
+    const step = (ms: number) => {
+      const u = Math.min(1, (ms - start) / 260);
+      const k = 1 - u * u * (3 - 2 * u);
+      this.pivots.forEach((p, i) => { p.rotation.z = -from[i] * k; });
+      this.renderer.render(this.scene, this.camera);
+      this.settle = u < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.settle = requestAnimationFrame(step);
+  }
+
+  private draw() {
+    if (!this.settle) this.renderer.render(this.scene, this.camera);
+  }
+
+  private setCursor(c: string) {
+    document.documentElement.style.cursor = c;
   }
 
   /** Stop rendering (a dialog covers the stage, or the tab is hidden) and resume without a jump. */
   setPaused(paused: boolean) {
-    if (this.reduced) return;
+    // Under a dialog the tiles can't be grabbed either.
+    this.stopped = paused;
+    if (paused && this.drag) this.onUp({ pointerId: this.drag.pointer } as PointerEvent);
+    if (this.reduced || this.handled) return;
     if (paused && this.raf) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
@@ -120,7 +248,14 @@ export class MenuStage {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.settle);
     this.raf = 0;
+    window.removeEventListener('pointerdown', this.onDown, true);
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onUp);
+    window.removeEventListener('touchmove', this.onTouchMove);
+    if (this.hovering || this.drag) this.setCursor('');
     this.ro.disconnect();
     disposeObject(this.scene);
     this.floor.dispose();
@@ -162,7 +297,7 @@ export class MenuStage {
     const cyv = (minY + maxY) / 2;
     Object.assign(this.camera, { left: cxv - bw / 2, right: cxv + bw / 2, top: cyv + bh / 2, bottom: cyv - bh / 2 });
     this.camera.updateProjectionMatrix();
-    if (this.reduced || !this.raf) this.renderer.render(this.scene, this.camera);
+    if (this.reduced || !this.raf || this.handled) this.renderer.render(this.scene, this.camera);
   }
 
   private lastDraw = 0;
