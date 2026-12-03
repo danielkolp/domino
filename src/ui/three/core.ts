@@ -294,15 +294,150 @@ export function faceTexture(renderer: THREE.WebGLRenderer, f: FaceSpec) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* Ivory, close up                                                           */
+/* ------------------------------------------------------------------------- */
+
+const IV_W = 512;
+const IV_H = 1024;
+
+function grainNoise(ctx: CanvasRenderingContext2D, w: number, h: number, amount: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    // Fine grain plus the odd darker fleck, like polished bone.
+    const n = (Math.random() - 0.5) * amount - (Math.random() < 0.002 ? amount * 1.5 : 0);
+    d[i] += n;
+    d[i + 1] += n;
+    d[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function canvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return { c, ctx: c.getContext('2d', { willReadFrequently: true })! };
+}
+
+function pipCentres(count: number, y0: number): Array<[number, number]> {
+  const pad = IV_W * 0.25;
+  const step = (IV_W - pad * 2) / 2;
+  return PIP_GRID[Math.max(0, Math.min(6, count))].map(([px, py]) => [pad + px * step, y0 + pad + py * step]);
+}
+
+let grainTex: THREE.CanvasTexture | null = null;
+/** A near-white grain to multiply over a tile's plain sides. */
+export function ivoryGrain(): THREE.CanvasTexture {
+  if (grainTex) return grainTex;
+  const { c, ctx } = canvas(256, 256);
+  ctx.fillStyle = '#f4f4f4';
+  ctx.fillRect(0, 0, 256, 256);
+  grainNoise(ctx, 256, 256, 12);
+  grainTex = new THREE.CanvasTexture(c);
+  grainTex.colorSpace = THREE.SRGBColorSpace;
+  return grainTex;
+}
+
+/**
+ * The pip face of an ivory tile seen close up: a colour map with drilled,
+ * inked pips and a divider groove, and matching bump and roughness maps so
+ * the light catches the wells and the polish.
+ */
+export function ivoryFace(renderer: THREE.WebGLRenderer, top: number, bottom: number, ivory: string) {
+  const pips = [...pipCentres(top, 0), ...pipCentres(bottom, IV_H / 2)];
+  const r = IV_W * 0.072;
+  const mid = IV_H / 2;
+
+  // Colour.
+  const col = canvas(IV_W, IV_H);
+  let ctx = col.ctx;
+  ctx.fillStyle = ivory;
+  ctx.fillRect(0, 0, IV_W, IV_H);
+  // A touch warmer and darker towards the edges, where a real tile has yellowed.
+  const tone = ctx.createRadialGradient(IV_W / 2, mid, IV_W * 0.2, IV_W / 2, mid, IV_H * 0.62);
+  tone.addColorStop(0, 'rgba(255,252,244,0.35)');
+  tone.addColorStop(1, 'rgba(150,120,70,0.16)');
+  ctx.fillStyle = tone;
+  ctx.fillRect(0, 0, IV_W, IV_H);
+  grainNoise(ctx, IV_W, IV_H, 9);
+  for (const [cx, cy] of pips) {
+    // Worn rim, then the inked well, lit from inside on its lower-right wall.
+    ctx.fillStyle = 'rgba(70,55,35,0.18)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.14, 0, Math.PI * 2);
+    ctx.fill();
+    const well = ctx.createRadialGradient(cx + r * 0.3, cy + r * 0.3, r * 0.1, cx, cy, r);
+    well.addColorStop(0, '#2b2723');
+    well.addColorStop(0.7, '#141210');
+    well.addColorStop(1, '#090807');
+    ctx.fillStyle = well;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,245,225,0.16)';
+    ctx.lineWidth = r * 0.16;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.84, Math.PI * 0.05, Math.PI * 0.6);
+    ctx.stroke();
+  }
+  // The divider: an inked groove with a lit lower lip.
+  ctx.fillStyle = '#16130f';
+  ctx.fillRect(IV_W * 0.12, mid - 5, IV_W * 0.76, 8);
+  ctx.fillStyle = 'rgba(255,250,238,0.45)';
+  ctx.fillRect(IV_W * 0.12, mid + 3, IV_W * 0.76, 2);
+
+  // Bump: pips and groove sunk into the surface.
+  const bump = canvas(IV_W, IV_H);
+  ctx = bump.ctx;
+  ctx.fillStyle = '#c8c8c8';
+  ctx.fillRect(0, 0, IV_W, IV_H);
+  grainNoise(ctx, IV_W, IV_H, 6);
+  for (const [cx, cy] of pips) {
+    const g = ctx.createRadialGradient(cx, cy, r * 0.55, cx, cy, r * 1.08);
+    g.addColorStop(0, '#000');
+    g.addColorStop(1, '#c8c8c8');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#303030';
+  ctx.fillRect(IV_W * 0.12, mid - 5, IV_W * 0.76, 8);
+
+  // Roughness (green channel): highly polished ivory, glossier ink.
+  const rough = canvas(IV_W, IV_H);
+  ctx = rough.ctx;
+  ctx.fillStyle = '#3c3c3c';
+  ctx.fillRect(0, 0, IV_W, IV_H);
+  grainNoise(ctx, IV_W, IV_H, 14);
+  ctx.fillStyle = '#2a2a2a';
+  for (const [cx, cy] of pips) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const tex = (c: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = aniso;
+    return t;
+  };
+  return { map: tex(col.c, true), bumpMap: tex(bump.c, false), roughnessMap: tex(rough.c, false) };
+}
+
+/* ------------------------------------------------------------------------- */
 /* Meshes                                                                    */
 /* ------------------------------------------------------------------------- */
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
-export function tileGeometry(x: number, y: number, z: number) {
-  const k = `${x}|${y}|${z}`;
+export function tileGeometry(x: number, y: number, z: number, segments = 3, radius = TILE.r) {
+  const k = `${x}|${y}|${z}|${segments}|${radius}`;
   let g = geoCache.get(k);
   if (!g) {
-    g = new RoundedBoxGeometry(x, y, z, 3, TILE.r);
+    g = new RoundedBoxGeometry(x, y, z, segments, radius);
     geoCache.set(k, g);
   }
   return g;
@@ -410,8 +545,10 @@ export function disposeObject(root: THREE.Object3D) {
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       for (const mat of mats) {
         if (mat === pinMat) continue;
-        const map = (mat as THREE.MeshStandardMaterial).map;
-        map?.dispose();
+        const std = mat as THREE.MeshStandardMaterial;
+        std.map?.dispose();
+        std.bumpMap?.dispose();
+        std.roughnessMap?.dispose();
         mat.dispose();
       }
     }
