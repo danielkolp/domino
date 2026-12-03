@@ -211,8 +211,17 @@ async function main() {
   }
   for (const [k, n] of nouns) if (bestOcc.has(n)) occupations[k] = bestOcc.get(n)!.o;
 
-  writeFileSync(OUT, JSON.stringify({ entities, hubClasses, occupations }));
+  // QLever sometimes fails a whole batch: keep what an earlier run found, and let this run's answers win.
+  const before = existsSync(OUT) ? (JSON.parse(readFileSync(OUT, 'utf8')) as Record<string, Record<string, string>>) : {};
   const got = Object.keys(entities).length;
+  writeFileSync(
+    OUT,
+    JSON.stringify({
+      entities: { ...before.entities, ...entities },
+      hubClasses: { ...before.hubClasses, ...hubClasses },
+      occupations: { ...before.occupations, ...occupations },
+    }),
+  );
   console.log(`entities: ${got} of ${missing.length} resolved · hubs: ${Object.keys(hubClasses).length} · occupations: ${Object.keys(occupations).length}/${nouns.length}`);
   console.log(`banks without a class: ${[...nounOf].filter(([id]) => !hubClasses[id]).map(([, n]) => n).join(' | ')}`);
 }
