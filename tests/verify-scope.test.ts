@@ -32,4 +32,18 @@ describe('live checks are scoped to the kind of answer asked for', () => {
   it('an award that is not a title, degree or job', () => {
     expect(pattern('Name an award.')).toContain('wd:Q3320743');
   });
+  it('an island, not an island country (Cuba the island is its own item)', () => {
+    expect(pattern('Name an island.')).toMatch(/wd:Q23442 .*MINUS \{ \?x wdt:P31\/wdt:P279\* wd:Q6256/);
+  });
+  it('a football club, not a national team', () => {
+    expect(pattern('Name a football club in Sweden.')).toMatch(/wd:Q476028 .*MINUS \{ \?x wdt:P31\/wdt:P279\* wd:Q1194951/);
+  });
+  it('a historical event, not a holiday, a recurring league or "economy of Australia"', () => {
+    const p = pattern('Name a historical event that took place in Australia.');
+    expect(p).toContain('wd:Q1190554');
+    for (const not of ['wd:Q15275719', 'wd:Q1445650', 'wd:Q74817647']) expect(p).toContain(not);
+  });
+  it('walks class paths up from the answer, so the query service answers in time', () => {
+    expect(pattern('Name a football club in Sweden.')).toMatch(/wdt:P279\* wd:Q476028 \. hint:Prior hint:gearing "forward"/);
+  });
 });

@@ -107,7 +107,7 @@ describe('category coverage: every reasonable answer is accepted', () => {
   it('can check coffee drinks against the coffee-specific category', () => {
     const q = hubQ('food_coffee_drinks');
     expect(q.closed).toBe(false);
-    expect(checkPattern(g, q)).toBe('?x wdt:P279+ wd:Q37756327');
+    expect(checkPattern(g, q)).toBe('{ ?x wdt:P279+ wd:Q37756327 . hint:Prior hint:gearing "forward" . }');
     expect(judge(g, q, 'latte', none).kind).toBe('accept');
   });
 });
@@ -564,8 +564,8 @@ describe('live verification against Wikidata', () => {
       return new Response(null, { status: 503 });
     }) as typeof fetch;
     await expect(verifyOnline(g, q, 'French Museum', { fetchFn })).resolves.toBeNull();
-    expect(checkPattern(g, hubQ('lex_bird'))).toBe('?x wdt:P171+ wd:Q5113');
-    expect(checkPattern(g, hubQ('amphibians'))).toBe('?x wdt:P171+ wd:Q10908');
+    expect(checkPattern(g, hubQ('lex_bird'))).toBe('{ ?x wdt:P171+ wd:Q5113 . hint:Prior hint:gearing "forward" . }');
+    expect(checkPattern(g, hubQ('amphibians'))).toBe('{ ?x wdt:P171+ wd:Q10908 . hint:Prior hint:gearing "forward" . }');
   });
 
   it('uses a second query provider for taxonomy when Wikidata’s query service is unavailable', async () => {

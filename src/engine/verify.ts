@@ -52,6 +52,22 @@ type Checks = NonNullable<Entity['wd']>;
 const INVERSE_TYPES: Record<string, string[]> = {
   city_in: ['Q515'], director: ['Q11424'], starring: ['Q11424', 'Q5398426'],
   appears_in: ['Q95074'], hq_city: ['Q4830453'],
+  // "Name a historical event that took place in Australia": an occurrence (Q1190554), not the economy of Australia.
+  event_place: ['Q1190554'],
+};
+/**
+ * Things Wikidata files under a class that the question doesn't mean. Every
+ * island country is an island there (the United Kingdom, Indonesia); Cuba or
+ * Madagascar the island has an item of its own. A national team (Q1194951) is
+ * an association football club (Q476028). An occurrence includes holidays and
+ * leagues that recur (Q15275719, Q18608583 as such), holidays (Q1445650) and
+ * "economy of Australia" (an aspect of a region, Q74817647).
+ */
+const NOT_A: Record<string, (i: number) => string> = {
+  Q23442: () => `MINUS { ?x wdt:P31/wdt:P279* wd:Q6256 . ${forward} }`,
+  Q476028: () => `MINUS { ?x wdt:P31/wdt:P279* wd:Q1194951 . ${forward} }`,
+  Q1190554: (i) => `MINUS { ?x wdt:P31 ?recurring${i} . VALUES ?recurring${i} { wd:Q15275719 wd:Q18608583 } }
+    MINUS { ?x wdt:P31/wdt:P279* ?aside${i} . ${forward} VALUES ?aside${i} { wd:Q1445650 wd:Q74817647 } }`,
 };
 /** "Name a studio album by ABBA": an album (Q482994) whose form (P7937) is a studio album, not a song or a compilation. */
 const INVERSE_SCOPES: Record<string, Checks> = {
@@ -99,8 +115,14 @@ function conditions(checks: Checks): string[] {
     let path = `wdt:${c.p}`;
     if (c.closure && (c.p === 'P279' || c.p === 'P171')) path += '+';
     else if (c.closure || c.p === 'P31') path += '/wdt:P279*';
-    if (c.v.length === 1) return `?x ${path} wd:${c.v[0]}`;
-    return `?x ${path} ?c${i} . VALUES ?c${i} { ${c.v.map((v) => `wd:${v}`).join(' ')} }`;
+    // Walk up from the candidate, not down the whole class: 0.5 s on WDQS instead of 40.
+    // The group keeps the hint (which QLever doesn't know, and is stripped for it) attached.
+    const hint = path === `wdt:${c.p}` ? '' : ` . ${forward}`;
+    if (c.v.length === 1) {
+      const not = c.p === 'P31' ? NOT_A[c.v[0]] : undefined;
+      return `{ ?x ${path} wd:${c.v[0]}${hint} }${not ? ` ${not(i)}` : ''}`;
+    }
+    return `{ ?x ${path} ?c${i}${hint || " ."} VALUES ?c${i} { ${c.v.map((v) => `wd:${v}`).join(' ')} } }`;
   });
 }
 
