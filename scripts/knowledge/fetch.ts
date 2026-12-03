@@ -145,6 +145,16 @@ async function fetchCategory(c: CatSpec): Promise<Row[]> {
 async function main() {
   const only = process.argv.slice(2);
   const todo = SPEC.filter((c) => !c.derive && (!only.length || only.includes(c.id)));
+  // Start from the shipped snapshot, so refetching a few categories keeps every
+  // other category, and the referenced items they point to, as they are.
+  for (const c of SPEC) {
+    const cached = resolve(CACHE, `${c.id}.json`);
+    const shipped = resolve(OUT, `${c.id}.json`);
+    if (!existsSync(cached) && existsSync(shipped)) writeFileSync(cached, readFileSync(shipped));
+  }
+  if (!existsSync(resolve(CACHE, 'refs.json')) && existsSync(resolve(OUT, 'refs.json'))) {
+    writeFileSync(resolve(CACHE, 'refs.json'), readFileSync(resolve(OUT, 'refs.json')));
+  }
   let next = 0;
   const worker = async () => {
     for (;;) {
@@ -169,7 +179,8 @@ async function main() {
 
   // Women: the female members of every people category already fetched.
   const womanSpec = SPEC.find((c) => c.derive === 'female');
-  if (womanSpec) {
+  // Only when people were refetched: otherwise the shipped list stands.
+  if (womanSpec && todo.some((c) => c.etype === 'person')) {
     const byQ = new Map<number, Row>();
     for (const c of SPEC) {
       if (c.etype !== 'person' || c.derive) continue;
