@@ -12,11 +12,15 @@ import type { EType } from './schema';
 export interface ClassRule {
   pattern: string;
   type: EType;
+  /** Use this even where the bank stores its own Wikidata statements (they are too broad). */
+  override?: boolean;
 }
 
 /** Walk class paths up from the candidate item, never down from the class (much faster on WDQS). */
 export const forward = 'hint:Prior hint:gearing "forward" .';
 export const isA = (qid: string) => `?x wdt:P31/wdt:P279* wd:${qid} . ${forward}`;
+/** A kind of `qid`, not one particular thing: "window" is an architectural feature, the Eiffel Tower is not. */
+export const typeOf = (qid: string) => `?x wdt:P279+ wd:${qid} . ${forward}`;
 export const kindOf = (qid: string) => `{ ${isA(qid)} } UNION { ?x wdt:P279+ wd:${qid} . ${forward} }`;
 /** A taxon below `qid`, or a common-name item classed under it ("eagle"). */
 const taxon = (qid: string) => `{ ?x wdt:P171+ wd:${qid} . ${forward} } UNION { ?x wdt:P279+ wd:${qid} . ${forward} }`;
@@ -112,19 +116,40 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
     pattern: '?x wdt:P31 wd:Q5 ; wdt:P166 ?medal . VALUES ?medal { wd:Q15243387 wd:Q15889641 wd:Q15889643 }',
     type: 'person',
   },
+  // Wikidata's class tree has stray links far down (iron ends up an "emotion", the
+  // Pope an "award", the euro a "tool"), so these stay close to the class or rule the strays out.
+  emotion: { pattern: '?x (wdt:P31|wdt:P279)/wdt:P279?/wdt:P279? wd:Q9415 .', type: 'concept' },
+  // Close to "physical tool" (Q39546), or any hand (Q2578402) or power tool (Q1327701); clothing is filed under tools too.
+  tool: {
+    pattern: `{ ?x wdt:P279/wdt:P279? wd:Q39546 . } UNION { ?x wdt:P279+ ?toolKind . ${forward} VALUES ?toolKind { wd:Q2578402 wd:Q1327701 } }
+      MINUS { ?x wdt:P279* wd:Q11460 . }`,
+    type: 'concept',
+  },
+  // Not a title of honour (Pope), academic degree, certification, occupation or profession.
+  award: {
+    pattern: `${kindOf('Q618779')} MINUS { ?x (wdt:P31|wdt:P279)/wdt:P279* ?notAward . VALUES ?notAward { wd:Q3320743 wd:Q189533 wd:Q374814 wd:Q12737077 wd:Q28640 } }`,
+    type: 'concept',
+    override: true,
+  },
   // everyday words
-  'item of clothing': { pattern: kindOf('Q11460'), type: 'concept' },
-  'piece of furniture': { pattern: kindOf('Q14745'), type: 'concept' },
-  'household appliance': { pattern: kindOf('Q212920'), type: 'concept' },
-  'room in a house': { pattern: kindOf('Q180516'), type: 'concept' },
-  'type of jewellery': { pattern: `{ ${kindOf('Q161439')} } UNION { ${kindOf('Q2142903')} }`, type: 'concept' },
+  // Kinds of things only: "chair", not one museum's chair.
+  'item of clothing': { pattern: typeOf('Q11460'), type: 'concept' },
+  'piece of furniture': { pattern: typeOf('Q14745'), type: 'concept' },
+  'household appliance': { pattern: typeOf('Q212920'), type: 'concept' },
+  'room in a house': { pattern: typeOf('Q180516'), type: 'concept' },
+  'type of jewellery': { pattern: `{ ${typeOf('Q161439')} } UNION { ${typeOf('Q2142903')} }`, type: 'concept' },
   colour: { pattern: kindOf('Q1075'), type: 'concept' },
-  'part of the human body': { pattern: `{ ${kindOf('Q25452965')} } UNION { ${kindOf('Q4936952')} }`, type: 'concept' },
+  // Human anatomy, or an organ or body part people share with animals ("heart", "head"); never a plant's ("leaf", "apple").
+  'part of the human body': {
+    pattern: `{ ${kindOf('Q25452965')} } UNION { ${kindOf('Q24060765')} } UNION { ${kindOf('Q17781690')} }
+      MINUS { ?x wdt:P279*|wdt:P31/wdt:P279* wd:Q20011319 . }`,
+    type: 'concept',
+  },
   'weather phenomenon': { pattern: kindOf('Q16332653'), type: 'concept' },
   'family relationship': { pattern: kindOf('Q171318'), type: 'concept' },
   'alcoholic drink': { pattern: kindOf('Q154'), type: 'concept' },
-  'weather instrument': { pattern: kindOf('Q3743695'), type: 'concept' },
-  'architectural feature': { pattern: kindOf('Q391414'), type: 'concept' },
+  'weather instrument': { pattern: typeOf('Q3743695'), type: 'concept' },
+  'architectural feature': { pattern: typeOf('Q391414'), type: 'concept' },
 };
 
 /**

@@ -1,5 +1,5 @@
 import type { Graph } from '../graph/build';
-import { classRule, forward, GROUP_RULES, isA, kindOf } from '../graph/class-rules';
+import { classRule, forward, GROUP_RULES, isA, kindOf, typeOf } from '../graph/class-rules';
 import { HUB_CLASSES, OCCUPATIONS, resolvedQid } from '../graph/data/qids';
 import { COMPANY_NOUNS, PERSON_NOUNS } from '../graph/relations';
 import type { Entity, EType } from '../graph/schema';
@@ -53,6 +53,21 @@ const INVERSE_TYPES: Record<string, string[]> = {
   city_in: ['Q515'], director: ['Q11424'], starring: ['Q11424', 'Q5398426'],
   appears_in: ['Q95074'], hq_city: ['Q4830453'],
 };
+/** "Name a studio album by ABBA": an album (Q482994) whose form (P7937) is a studio album, not a song or a compilation. */
+const INVERSE_SCOPES: Record<string, Checks> = {
+  performed_by: [{ p: 'P31', v: ['Q482994'] }, { p: 'P7937', v: ['Q208569'] }],
+};
+
+/** Classes an answer of one of these types belongs to, or undefined if any type has none to check. */
+function answerClasses(types: readonly EType[]): string[] | undefined {
+  const classes: string[] = [];
+  for (const t of types) {
+    const cs = t === 'person' ? ['Q5'] : TYPE_CLASSES[t];
+    if (!cs) return undefined;
+    classes.push(...cs);
+  }
+  return classes.length ? [...new Set(classes)] : undefined;
+}
 
 const hubByNoun = new WeakMap<Graph, Map<string, Entity>>();
 /** The category behind a question group: a noun ("sports team") or a tag ("automaker", "philosopher"). */
@@ -72,7 +87,9 @@ const nounOf = (group: string) => PERSON_NOUNS[group] ?? COMPANY_NOUNS[group] ??
 
 function inverseScope(g: Graph, q: Question): Checks {
   if (q.group) return hubForNoun(g, q.group)?.wd ?? [];
-  const types = INVERSE_TYPES[q.rel];
+  if (INVERSE_SCOPES[q.rel]) return INVERSE_SCOPES[q.rel];
+  // "Name an Asian country": the answer must be a country, not anything else in Asia.
+  const types = INVERSE_TYPES[q.rel] ?? answerClasses(q.answerTypes);
   return types ? [{ p: 'P31', v: types }] : [];
 }
 
@@ -138,7 +155,9 @@ function broadPattern(g: Graph, q: Question): string | null {
     const manual = classRule(subject.noun);
     if (manual) return manual.pattern;
     const classes = HUB_CLASSES[subject.id];
-    return classes?.length ? union(classes.map(kindOf)) : null;
+    // "Name a type of aircraft": kinds of aircraft, not one particular plane.
+    const of = subject.noun?.startsWith('type of ') ? typeOf : kindOf;
+    return classes?.length ? union(classes.map(of)) : null;
   }
   const sq = qidOf(subject);
   if (!sq || !ITEM.test(sq)) return null;
@@ -170,6 +189,8 @@ function directPattern(g: Graph, q: Question): string | null {
   const subject = g.entities.get(q.rel === 'member_of' ? q.subject : q.subject);
   if (!subject) return null;
   if (q.rel === 'member_of' && q.dir === 'inv') {
+    // Some banks' stored statements are too broad; their hand-written rule says so.
+    if (classRule(subject.noun)?.override) return null;
     const conds = conditions(subject.wd ?? []);
     return conds.length ? conds.join(' . ') : null;
   }
