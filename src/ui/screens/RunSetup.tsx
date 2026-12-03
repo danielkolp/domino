@@ -30,9 +30,10 @@ interface Props {
 
 export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [ignition, setIgnition] = useState(0);
-  const ignite = () => setIgnition((previous) => previous + 1);
   const difficulty = settings.difficulty ?? 'classic';
+  // Each option plays its scene when it is picked (the current choices once on opening).
+  const [plays, setPlays] = useState<Record<string, number>>(() => ({ [answerMode(settings)]: 1, [difficulty]: 1 }));
+  const play = (id: string) => setPlays((previous) => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
 
   useEffect(() => {
     const element = dialog.current!;
@@ -76,9 +77,14 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                     value={mode.id}
                     checked={answerMode(settings) === mode.id}
                     aria-labelledby={`answers-${mode.id}`}
-                    onChange={() => onSettings({ ...settings, multi: mode.id === 'multi' || undefined, crowd: mode.id === 'crowd' || undefined })}
+                    onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) play(mode.id); }}
+                    onChange={() => {
+                      play(mode.id);
+                      onSettings({ ...settings, multi: mode.id === 'multi' || undefined, crowd: mode.id === 'crowd' || undefined });
+                    }}
                   />
                   <span>
+                    {plays[mode.id] ? <OptionScene key={plays[mode.id]} kind={mode.id} /> : null}
                     <Pips count={mode.pips} size={20} />
                     <strong id={`answers-${mode.id}`}>{mode.label}</strong>
                     <small>{mode.detail}</small>
@@ -100,11 +106,9 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                     checked={id === difficulty}
                     aria-labelledby={`difficulty-${id}`}
                     aria-describedby={`mode-detail-${id}`}
-                    onFocus={(event) => {
-                      if (id === 'deathwish' && event.currentTarget.matches(':focus-visible')) ignite();
-                    }}
+                    onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) play(id); }}
                     onChange={() => {
-                      if (id === 'deathwish') ignite();
+                      play(id);
                       onSettings({ ...settings, difficulty: id });
                     }}
                   />
@@ -115,10 +119,11 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
                           <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
                           <small id={`mode-detail-${id}`}>{DIFFICULTIES[id].detail}</small>
                         </span>
-                        <DeathwishScene key={ignition} />
+                        <DeathwishScene key={plays[id] ?? 0} />
                       </>
                     ) : (
                       <>
+                        {plays[id] ? <OptionScene key={plays[id]} kind={id} /> : null}
                         <Pips count={index + 1} size={20} />
                         <strong id={`difficulty-${id}`}>{DIFFICULTIES[id].label}</strong>
                         <small id={`mode-detail-${id}`}>{DIFFICULTIES[id].detail}</small>
@@ -133,6 +138,24 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
         <button type="submit" className="setup-start">Start run <span aria-hidden>↵</span></button>
       </form>
     </dialog>
+  );
+}
+
+/** How many particles each option's scene uses; the styles live in screens.css. */
+const SCENE_PARTS: Record<string, number> = {
+  single: 1, multi: 3, crowd: 14, relaxed: 7, classic: 2, hard: 9, expert: 3,
+};
+
+/**
+ * A short animation behind an option when it is picked, rising in intensity like
+ * the choices themselves: one domino drops, three topple, a crowd rains down;
+ * Easy drifts, Medium sweeps, Hard throws sparks, Expert crackles.
+ */
+function OptionScene({ kind }: { kind: string }) {
+  return (
+    <span className="option-scene" data-scene={kind} aria-hidden="true">
+      {Array.from({ length: SCENE_PARTS[kind] ?? 0 }, (_, i) => <i key={i} />)}
+    </span>
   );
 }
 

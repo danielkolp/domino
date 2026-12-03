@@ -775,7 +775,7 @@
   .run-setup-head h2 { font-size: 26px; }
   .run-setup .setup-label { margin: 14px 0 6px; }
   .run-setup .difficulty-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .run-setup .difficulty-option > span { min-height: 68px; gap: 5px; padding: 8px 10px; }
+  .run-setup .difficulty-option > span { gap: 5px; padding: 8px 10px; }
   .run-setup .setup-start { margin-top: 12px; }
 }
 @media (max-width: 420px) and (max-height: 700px) {
@@ -792,7 +792,7 @@
 .mode-options [data-mode='deathwish'] > span {
   position: relative;
   isolation: isolate;
-  min-height: 80px;
+  min-height: var(--option-card);
   overflow: hidden;
   border-color: #765041;
   background: linear-gradient(110deg, #201d1b 22%, #271a16 66%, #350f08);
@@ -902,8 +902,143 @@
   0%, 100% { transform: translateY(0) rotate(var(--tilt)); }
   48% { transform: translateY(-6px) rotate(calc(var(--tilt) * .55)); }
 }
+/* ---------- option scenes: every setup choice plays a short scene when picked ---------- */
+.difficulty-option:not([data-mode='deathwish']) > span { position: relative; isolation: isolate; overflow: hidden; }
+.difficulty-option:not([data-mode='deathwish']) > span > :not(.option-scene) { position: relative; z-index: 1; }
+.option-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.option-scene i { position: absolute; display: block; opacity: 0; animation-fill-mode: both; }
+
+/* Domino pieces (One, Several, Crazy). */
+.option-scene[data-scene='single'] i, .option-scene[data-scene='multi'] i, .option-scene[data-scene='crowd'] i {
+  width: 11px; height: 20px; border: 1px solid #0d0d0c; border-radius: 2px;
+  background: linear-gradient(#efe8d8 0 47%, #0d0d0c 47% 53%, #efe8d8 53%);
+  box-shadow: 1px 2px 0 rgba(0, 0, 0, .35);
+}
+/* One: a single domino drops in and settles. */
+.option-scene[data-scene='single'] i { right: 16%; bottom: 14px; animation: scene-drop 1.5s cubic-bezier(.3, 1.4, .5, 1) 1; }
+/* Several: three dominoes topple in a chain. */
+.option-scene[data-scene='multi'] i { bottom: 12px; transform-origin: 100% 100%; animation: scene-topple 1.7s ease-in 1; }
+.option-scene[data-scene='multi'] i:nth-child(1) { right: 34%; }
+.option-scene[data-scene='multi'] i:nth-child(2) { right: 22%; animation-delay: .16s; }
+.option-scene[data-scene='multi'] i:nth-child(3) { right: 10%; animation-delay: .32s; }
+/* Crazy: a crowd of dominoes rains down. */
+.option-scene[data-scene='crowd'] i {
+  --x: 50%; --r: 140deg;
+  left: var(--x); top: -24px; width: 8px; height: 15px;
+  animation: scene-rain 1.4s cubic-bezier(.45, 0, .8, .6) 2;
+}
+.option-scene[data-scene='crowd'] i:nth-child(1) { --x: 6%; --r: 200deg; }
+.option-scene[data-scene='crowd'] i:nth-child(2) { --x: 14%; --r: -160deg; animation-delay: .35s; }
+.option-scene[data-scene='crowd'] i:nth-child(3) { --x: 22%; --r: 120deg; animation-delay: .12s; }
+.option-scene[data-scene='crowd'] i:nth-child(4) { --x: 30%; --r: -220deg; animation-delay: .5s; }
+.option-scene[data-scene='crowd'] i:nth-child(5) { --x: 38%; --r: 180deg; animation-delay: .22s; }
+.option-scene[data-scene='crowd'] i:nth-child(6) { --x: 46%; --r: -130deg; animation-delay: .62s; }
+.option-scene[data-scene='crowd'] i:nth-child(7) { --x: 54%; --r: 240deg; animation-delay: .05s; }
+.option-scene[data-scene='crowd'] i:nth-child(8) { --x: 62%; --r: -190deg; animation-delay: .4s; }
+.option-scene[data-scene='crowd'] i:nth-child(9) { --x: 70%; --r: 150deg; animation-delay: .28s; }
+.option-scene[data-scene='crowd'] i:nth-child(10) { --x: 78%; --r: -250deg; animation-delay: .56s; }
+.option-scene[data-scene='crowd'] i:nth-child(11) { --x: 86%; --r: 210deg; animation-delay: .17s; }
+.option-scene[data-scene='crowd'] i:nth-child(12) { --x: 93%; --r: -140deg; animation-delay: .45s; }
+.option-scene[data-scene='crowd'] i:nth-child(13) { --x: 66%; --r: 170deg; animation-delay: .7s; }
+.option-scene[data-scene='crowd'] i:nth-child(14) { --x: 18%; --r: -210deg; animation-delay: .78s; }
+
+/* Easy: soft bubbles drift up. */
+.option-scene[data-scene='relaxed'] i {
+  --x: 50%; left: var(--x); bottom: -10px; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f3ffd0, var(--accent) 60%, transparent 72%);
+  animation: scene-drift 2.4s ease-out 1;
+}
+.option-scene[data-scene='relaxed'] i:nth-child(1) { --x: 52%; }
+.option-scene[data-scene='relaxed'] i:nth-child(2) { --x: 64%; width: 5px; height: 5px; animation-delay: .3s; }
+.option-scene[data-scene='relaxed'] i:nth-child(3) { --x: 76%; width: 10px; height: 10px; animation-delay: .15s; }
+.option-scene[data-scene='relaxed'] i:nth-child(4) { --x: 86%; width: 6px; height: 6px; animation-delay: .55s; }
+.option-scene[data-scene='relaxed'] i:nth-child(5) { --x: 70%; width: 4px; height: 4px; animation-delay: .8s; }
+.option-scene[data-scene='relaxed'] i:nth-child(6) { --x: 92%; width: 7px; height: 7px; animation-delay: .42s; }
+.option-scene[data-scene='relaxed'] i:nth-child(7) { --x: 58%; width: 5px; height: 5px; animation-delay: 1s; }
+
+/* Medium: a band of light sweeps across, twice. */
+.option-scene[data-scene='classic'] i {
+  top: -20%; bottom: -20%; left: -40%; width: 38%;
+  background: linear-gradient(100deg, transparent, rgba(212, 250, 117, .28), transparent);
+  transform: skewX(-18deg);
+  animation: scene-sweep 1.3s ease-in-out 1;
+}
+.option-scene[data-scene='classic'] i:nth-child(2) { width: 14%; animation-delay: .22s; }
+
+/* Hard: sparks fly off the corner. */
+.option-scene[data-scene='hard'] i {
+  --a: -40deg; --d: 70px;
+  right: 14%; bottom: 10px; width: 2px; height: 9px; border-radius: 2px;
+  background: linear-gradient(#fff6c8, #ffb347);
+  box-shadow: 0 0 6px #ff9b3d;
+  transform-origin: 50% 100%;
+  animation: scene-spark .9s ease-out 2;
+}
+.option-scene[data-scene='hard'] i:nth-child(1) { --a: -70deg; --d: 64px; }
+.option-scene[data-scene='hard'] i:nth-child(2) { --a: -48deg; --d: 78px; animation-delay: .08s; }
+.option-scene[data-scene='hard'] i:nth-child(3) { --a: -25deg; --d: 58px; animation-delay: .2s; }
+.option-scene[data-scene='hard'] i:nth-child(4) { --a: -5deg; --d: 70px; animation-delay: .04s; }
+.option-scene[data-scene='hard'] i:nth-child(5) { --a: 18deg; --d: 52px; animation-delay: .28s; }
+.option-scene[data-scene='hard'] i:nth-child(6) { --a: -60deg; --d: 44px; animation-delay: .36s; }
+.option-scene[data-scene='hard'] i:nth-child(7) { --a: -35deg; --d: 90px; animation-delay: .14s; }
+.option-scene[data-scene='hard'] i:nth-child(8) { --a: 5deg; --d: 84px; animation-delay: .44s; }
+.option-scene[data-scene='hard'] i:nth-child(9) { --a: -15deg; --d: 40px; animation-delay: .5s; }
+
+/* Expert: lightning cracks across and the card flashes. */
+.option-scene[data-scene='expert'] i:nth-child(-n + 2) {
+  top: 6%; right: 12%; width: 26px; height: 72%;
+  clip-path: polygon(55% 0, 20% 48%, 48% 48%, 25% 100%, 82% 40%, 54% 40%, 78% 0);
+  background: linear-gradient(#ffffff, #a9dcff 55%, #6ab7ff);
+  filter: drop-shadow(0 0 6px #7cc4ff);
+  animation: scene-bolt 1.2s steps(1, end) 2;
+}
+.option-scene[data-scene='expert'] i:nth-child(2) { right: 34%; top: 18%; width: 18px; height: 56%; animation-delay: .18s; }
+.option-scene[data-scene='expert'] i:nth-child(3) { inset: 0; background: radial-gradient(ellipse at 80% 40%, rgba(150, 210, 255, .35), transparent 70%); animation: scene-flash 1.2s ease-out 2; }
+
+@keyframes scene-drop {
+  0% { opacity: 0; transform: translateY(-70px) rotate(-28deg); }
+  15% { opacity: 1; }
+  45% { transform: translateY(0) rotate(0); }
+  80% { opacity: 1; transform: translateY(0) rotate(0); }
+  100% { opacity: 0; transform: translateY(0) rotate(0); }
+}
+@keyframes scene-topple {
+  0%, 20% { opacity: 1; transform: rotate(0); }
+  55%, 85% { opacity: 1; transform: rotate(72deg); }
+  100% { opacity: 0; transform: rotate(72deg); }
+}
+@keyframes scene-rain {
+  0% { opacity: 0; transform: translateY(0) rotate(0); }
+  12% { opacity: .95; }
+  85% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(140px) rotate(var(--r)); }
+}
+@keyframes scene-drift {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  25% { opacity: .8; }
+  100% { opacity: 0; transform: translate(-14px, -90px) scale(1.1); }
+}
+@keyframes scene-sweep {
+  0% { opacity: 1; left: -40%; }
+  100% { opacity: 1; left: 120%; }
+}
+@keyframes scene-spark {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(0) scaleY(.4); }
+  15% { opacity: 1; transform: rotate(var(--a)) translateY(-8px) scaleY(1.2); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scaleY(.6); }
+}
+@keyframes scene-bolt {
+  0%, 14%, 32%, 100% { opacity: 0; }
+  8%, 22%, 26% { opacity: 1; }
+}
+@keyframes scene-flash {
+  0%, 30%, 100% { opacity: 0; }
+  10%, 24% { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .deathwish-scene i { animation: none; }
+  .option-scene { display: none; }
 }
 
 .setup-start { display: flex; justify-content: space-between; align-items: center; min-height: 52px; margin-top: 24px; padding: 10px 16px; border: 0; background: var(--accent); color: #0d0d0c; font: 850 20px var(--font-display); letter-spacing: -.03em; text-transform: uppercase; }
@@ -926,7 +1061,6 @@
 
 /* Touch: every control is a comfortable target. */
 @media (pointer: coarse) {
-  .run-setup-head button { min-height: 40px; padding: 10px 14px; }
 }
 
 /* Notches and home indicators: keep content clear of them (viewport-fit=cover). */
@@ -1017,3 +1151,43 @@
   padding: 5px 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--ink); font: 600 13px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22ch;
 }
+
+/* ---------- Control sizes: one scale on every screen ---------- */
+/* Large: the main action of a screen. */
+.setup-start, .howto-go, .atlas-btn.primary {
+  box-sizing: border-box; min-height: var(--control-lg); padding-block: 0; align-items: center;
+  font-size: 20px; font-weight: 850; letter-spacing: -0.03em;
+}
+.howto-go, .atlas-btn.primary { display: inline-flex; padding-inline: 20px; }
+/* Medium: secondary actions. */
+.atlas-btn:not(.primary), .game-root .game-submit {
+  box-sizing: border-box; min-height: var(--control-md); padding-block: 0; align-items: center; font-size: 15px;
+}
+.game-root .game-submit { display: inline-flex; justify-content: center; }
+/* Small: utility buttons (back, close, sound, quit) share one look as well as one size. */
+.run-setup-head button, .howto-close, .game-root .game-util {
+  box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--control-sm); padding: 0 12px;
+  border: 1px solid var(--rule); background: transparent; color: var(--ink);
+  font: 400 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .run-setup-head button, .howto-close, .game-root .game-util { padding: 0 8px; }
+}
+/* Keyboard hints mean nothing on a touch screen. */
+@media (pointer: coarse) { .key-hint { display: none; } }
+.run-setup-head button:hover, .run-setup-head button:focus-visible,
+.howto-close:hover, .howto-close:focus-visible,
+.game-root .game-util:hover, .game-root .game-util:focus-visible { border-color: var(--accent); color: var(--accent); }
+.game-root .game-util { color: var(--muted); }
+/* Menu entries stay typographic but are never smaller than a utility button. */
+.menu-action { min-height: var(--control-sm); align-items: center; }
+/* Setup choices: every card in a row is the same height. */
+.difficulty-options { align-items: stretch; }
+.difficulty-option { display: flex; }
+.difficulty-option > span { flex: 1; box-sizing: border-box; min-height: var(--option-card); }
+/* Chips and progress boxes. */
+.round-progress li, .round-progress .round-chip, .round-progress .round-count {
+  box-sizing: border-box; min-height: var(--control-chip); display: inline-flex; align-items: center;
+}
+.game-root[data-short='true'] .round-progress li { min-height: 24px; }

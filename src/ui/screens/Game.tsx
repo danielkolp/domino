@@ -281,21 +281,20 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
             {label}
           </span>
         </div>
-        <div className="micro flex items-baseline gap-4 md:gap-6" style={{ color: 'var(--muted)' }}>
+        <div className="micro flex items-center gap-2 md:gap-6" style={{ color: 'var(--muted)' }}>
           <span>
             PB/<span style={{ color: 'var(--ink)' }}>{pad3(best)}</span>
           </span>
           <button
             type="button"
-            className="micro"
+            className="game-util"
             onClick={onToggleSound}
             aria-pressed={!muted}
-            style={{ color: 'var(--muted)' }}
           >
             SOUND {muted ? 'OFF' : 'ON'}
           </button>
-          <button type="button" className="micro" onClick={onQuit} style={{ color: 'var(--muted)' }}>
-            ESC QUIT
+          <button type="button" className="game-util" onClick={onQuit}>
+            <span className="key-hint">ESC </span>QUIT
           </button>
         </div>
       </header>
@@ -464,7 +463,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
               {compact && !collapsing && (
-                <button type="submit" disabled={checking || !active} className="game-submit micro px-3 py-2" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
                   Submit ↵
                 </button>
               )}

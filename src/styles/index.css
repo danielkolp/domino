@@ -28,7 +28,20 @@
   --accent-ink: #0d0d0c;
   --grain: 0.11;
   --tension: 0;
+  /* One size scale for every control (see "Control sizes" in screens.css). */
+  --control-lg: 52px; /* main action of a screen: Start run, Retry, Back to menu */
+  --control-md: 44px; /* secondary actions: Share, Menu, Submit */
+  --control-sm: 36px; /* utility: Back, Close, Sound, Quit */
+  --control-chip: 32px; /* answer chips and progress boxes */
+  --option-card: 106px; /* setup choices (room for a two-line description) */
   color-scheme: dark;
+}
+@media (pointer: coarse) {
+  /* Fingers need at least 44px, so small controls grow on touch screens. */
+  :root { --control-sm: 44px; }
+}
+@media (max-width: 620px) {
+  :root { --option-card: 84px; }
 }
 
 html,
