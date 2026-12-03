@@ -1,6 +1,8 @@
 import type { Graph } from '../graph/build';
 import { REL, cap, tidy } from '../graph/relations';
 import type { Domain, Edge, EType } from '../graph/schema';
+import { hasFootballRoster } from '../knowledge/football-roster';
+import { checkable } from './verify';
 
 export type Direction = 'fwd' | 'inv' | 'edge' | 'edgeInv';
 
@@ -50,6 +52,19 @@ export function questionsFor(g: Graph, node: string, topic?: Domain): Question[]
   m.set(node, qs);
   return qs;
 }
+
+/** The questions about `node` the game may ask: those it can judge for every answer (see answerable). */
+export function askableFor(g: Graph, node: string, topic?: Domain): Question[] {
+  let m = askCache.get(g);
+  if (!m) askCache.set(g, (m = new Map()));
+  const k = `${topic ?? ''}|${node}`;
+  const hit = m.get(k);
+  if (hit) return hit;
+  const qs = questionsFor(g, node, topic).filter((q) => answerable(g, q));
+  m.set(k, qs);
+  return qs;
+}
+const askCache = new WeakMap<Graph, Map<string, Question[]>>();
 
 function generate(g: Graph, node: string): Question[] {
   const me = g.entities.get(node);
@@ -166,6 +181,19 @@ function generate(g: Graph, node: string): Question[] {
     }
   }
   return qs;
+}
+
+/** Lineups and scorers of every men's World Cup, 1930–2026, from OpenFootball: complete lists. */
+const COMPLETE_RECORDS = new Set(['started_at', 'scored_at']);
+
+/**
+ * Only ask what can be judged for every possible answer: a closed question
+ * (the archive's list is complete), a complete record, or an open question
+ * Wikidata can settle for any answer typed. Anything else would mark a true
+ * answer wrong just because the archive never heard of it.
+ */
+export function answerable(g: Graph, q: Question): boolean {
+  return q.closed || COMPLETE_RECORDS.has(q.rel) || checkable(g, q) || hasFootballRoster(g, q);
 }
 
 /** Human explanation for why `answer` satisfies `q`. */

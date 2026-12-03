@@ -99,6 +99,55 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
   amphibian: { pattern: taxon('Q10908'), type: 'animal' },
   marsupial: { pattern: taxon('Q25336'), type: 'animal' },
   'dog breed': { pattern: '?x wdt:P31 wd:Q39367 .', type: 'concept' },
+  monotreme: { pattern: taxon('Q21790'), type: 'animal' },
+  // Panthera and its species, or the cheetah.
+  'big cat (genus Panthera or the cheetah)': { pattern: `{ ?x wdt:P171* wd:Q127960 . ${forward} } UNION { VALUES ?x { wd:Q23907 } }`, type: 'animal' },
+  // myth and maths
+  // One of the Twelve Olympians, or of the Roman twelve (the Dii Consentes).
+  'Olympian god': { pattern: '{ ?x wdt:P361 wd:Q101609 } UNION { ?x wdt:P361 wd:Q1183096 }', type: 'deity' },
+  'Millennium Prize Problem': { pattern: '{ ?x wdt:P361 wd:Q727000 } UNION { ?x wdt:P31 wd:Q727000 }', type: 'concept' },
+  // sport
+  'edition of the men’s FIFA World Cup': { pattern: '?x wdt:P3450 wd:Q19317 .', type: 'concept' },
+  'Olympic medalist from 1896 through 2016': {
+    pattern: '?x wdt:P31 wd:Q5 ; wdt:P166 ?medal . VALUES ?medal { wd:Q15243387 wd:Q15889641 wd:Q15889643 }',
+    type: 'person',
+  },
+  // everyday words
+  'item of clothing': { pattern: kindOf('Q11460'), type: 'concept' },
+  'piece of furniture': { pattern: kindOf('Q14745'), type: 'concept' },
+  'household appliance': { pattern: kindOf('Q212920'), type: 'concept' },
+  'room in a house': { pattern: kindOf('Q180516'), type: 'concept' },
+  'type of jewellery': { pattern: `{ ${kindOf('Q161439')} } UNION { ${kindOf('Q2142903')} }`, type: 'concept' },
+  colour: { pattern: kindOf('Q1075'), type: 'concept' },
+  'part of the human body': { pattern: `{ ${kindOf('Q25452965')} } UNION { ${kindOf('Q4936952')} }`, type: 'concept' },
+  'weather phenomenon': { pattern: kindOf('Q16332653'), type: 'concept' },
+  'family relationship': { pattern: kindOf('Q171318'), type: 'concept' },
+  'alcoholic drink': { pattern: kindOf('Q154'), type: 'concept' },
+  'weather instrument': { pattern: kindOf('Q3743695'), type: 'concept' },
+  'architectural feature': { pattern: kindOf('Q391414'), type: 'concept' },
+};
+
+/**
+ * What a question's group requires of an answer, where the group has no bank
+ * of its own: "Name a scientific law named after Kepler" (law), "Name a German
+ * electronics company" (electronics). An empty pattern leaves the answer's
+ * kind open: the relation alone decides ("a concept named after Bohr").
+ */
+const industry = (...qids: string[]) => `?x wdt:P452/wdt:P279* ?industry . ${forward} VALUES ?industry { ${qids.map((q) => `wd:${q}`).join(' ')} }`;
+const anyOf = (...parts: string[]) => `{ ${parts.join(' } UNION { ')} }`;
+export const GROUP_RULES: Partial<Record<string, string>> = {
+  concept: '',
+  invention: '',
+  law: anyOf(kindOf('Q408891'), kindOf('Q214070')),
+  theorem: kindOf('Q65943'),
+  movement: anyOf(kindOf('Q2198855'), kindOf('Q49773'), kindOf('Q968159'), kindOf('Q2915955'), kindOf('Q1387659')),
+  school: anyOf(kindOf('Q1387659'), kindOf('Q2915955')),
+  'car model': kindOf('Q3231690'),
+  electronics: industry('Q5358497', 'Q73768396', 'Q11650', 'Q581105'),
+  games: anyOf(industry('Q941594'), isA('Q210167'), isA('Q1137109')),
+  food: industry('Q540912'),
+  aerospace: industry('Q3477363'),
+  social: anyOf(kindOf('Q202833'), kindOf('Q3220391')),
 };
 
 export function classRule(noun: string | undefined): ClassRule | undefined {

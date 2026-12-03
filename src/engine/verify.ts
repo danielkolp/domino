@@ -1,5 +1,5 @@
 import type { Graph } from '../graph/build';
-import { classRule, forward, isA, kindOf } from '../graph/class-rules';
+import { classRule, forward, GROUP_RULES, isA, kindOf } from '../graph/class-rules';
 import { HUB_CLASSES, OCCUPATIONS, resolvedQid } from '../graph/data/qids';
 import { COMPANY_NOUNS, PERSON_NOUNS } from '../graph/relations';
 import type { Entity, EType } from '../graph/schema';
@@ -104,9 +104,11 @@ function typePattern(types: readonly EType[]): string {
 
 /** "Name an astronomer born in …", "Name a German car manufacturer": what the question's group requires. */
 function groupPattern(g: Graph, group: string): string | undefined {
+  const own = GROUP_RULES[group];
+  if (own !== undefined) return own;
   const hub = hubForNoun(g, group);
-  const own = conditions(hub?.wd ?? []);
-  if (own.length) return own.join(' . ') + ' .';
+  const conds = conditions(hub?.wd ?? []);
+  if (conds.length) return conds.join(' . ') + ' .';
   const rule = classRule(nounOf(group));
   if (rule) return rule.pattern;
   const occupation = OCCUPATIONS[group];
@@ -126,6 +128,9 @@ const WORLD_CUP = '?x wdt:P3450 ?cup . VALUES ?cup { wd:Q19317 wd:Q19323 }';
  * its franchise, and any relation with a Wikidata property path, narrowed to
  * the answer's type and the question's group.
  */
+/** The question says "a Greek or Roman deity": Greek deity (Q22989102) or Roman deity (Q11688446). */
+const GRECO_ROMAN = `{ ${isA('Q22989102')} } UNION { ${isA('Q11688446')} }`;
+
 function broadPattern(g: Graph, q: Question): string | null {
   const subject = g.entities.get(q.subject);
   if (!subject) return null;
@@ -149,6 +154,7 @@ function broadPattern(g: Graph, q: Question): string | null {
   const group = q.group ? groupPattern(g, q.group) : '';
   if (group === undefined) return null;
   if (q.dir === 'inv' && (q.rel === 'world_cup_winner' || q.rel === 'world_cup_host')) return `${link} ${WORLD_CUP}`;
+  if (q.dir === 'inv' && q.rel === 'god_of') return `${link} ${GRECO_ROMAN}`;
   return `${link} ${group} ${typePattern(q.answerTypes)}`;
 }
 
@@ -178,7 +184,12 @@ function directPattern(g: Graph, q: Question): string | null {
 
 /** Can this question be checked live at all? */
 export function canVerify(g: Graph, q: Question): boolean {
-  return import.meta.env?.VITE_LIVE_LOOKUP !== 'off' && checkPattern(g, q) !== null;
+  return import.meta.env?.VITE_LIVE_LOOKUP !== 'off' && checkable(g, q);
+}
+
+/** Does Wikidata hold everything that answers `q`, so a live check could confirm any of it? */
+export function checkable(g: Graph, q: Question): boolean {
+  return checkPattern(g, q) !== null;
 }
 
 type Fetcher = typeof fetch;
@@ -297,6 +308,8 @@ export async function verifyOnline(
     if (!hits.size || signal.aborted) return null;
     const query = `PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd:${id}`).join(' ')} } ${pattern}
   OPTIONAL { ?x wikibase:sitelinks ?links } }`;

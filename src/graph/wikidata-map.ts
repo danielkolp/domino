@@ -71,6 +71,14 @@ export const REL_PATHS: Partial<Record<string, string>> = {
   // A ruler's office applies to the state or to one of its parts (King of Prussia → Kingdom of Prussia → Prussia).
   ruled: '(wdt:P39/wdt:P1001/wdt:P361*|^wdt:P35|^wdt:P6)',
   language_family: 'wdt:P279+',
+  manufacturer: 'wdt:P176',
+  // Discovered or first described, created, or written down by.
+  formulated_by: '(wdt:P61|wdt:P170|wdt:P50)',
+  // Its own domain, or that of the god it is said to be (Neptune gets the sea from Poseidon).
+  god_of: '(wdt:P2925|wdt:P460/wdt:P2925)',
+  proved_by: 'wdt:P1318',
+  // A citizen of the state, or born in a place that was in it at the time (any rank: the state is historical).
+  born_state: '(wdt:P27|wdt:P19/p:P17/ps:P17)',
 };
 
 /**

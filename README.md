@@ -265,13 +265,15 @@ shape:
   - **World Cup lineups and scorers** use the bundled OpenFootball data, which is complete for all 23 editions; they are not looked up.
   - **Characters** count for the work, the work it's based on, its series and its franchise (Homer Simpson for *The Simpsons Movie*).
   - If several items with that exact name pass, they are all correct answers: the archive's own or the best-known one is credited ("solitaire").
-- **How much is covered:** in 40 oracle runs of 40 questions per difficulty, every question is either a complete reviewed list or live-checkable, except 3.2% (Easy), 2.0% (Medium) and 2.1% (Hard) that rely on the bundled answers alone. Most of those are World Cup lineups and scorers (complete in the bundled data); the rest are a few rare relations such as "gained independence from" and "god of".
+- **How much is covered:** the game only asks a question it can judge for every possible answer: a complete reviewed list, a live check against Wikidata that accepts anything Wikidata says fits, or a complete record (World Cup lineups and scorers, 1930–2026, from OpenFootball). Questions that fit none of these stay in the archive for answer matching but are never asked (`askableFor` in `src/engine/questions.ts`). In 40 oracle runs of 40 questions per difficulty:
 
-  | Difficulty | Complete list | Live-checked | Bundled answers only |
+  | Difficulty | Complete list | Live-checked | Complete record |
   |---|---|---|---|
-  | Easy | 15.4% | 81.4% | 3.2% |
-  | Medium | 8.6% | 89.4% | 2.0% |
-  | Hard | 6.4% | 91.6% | 2.1% |
+  | Easy | 12.4% | 86.4% | 1.2% |
+  | Medium | 6.9% | 92.1% | 0.9% |
+  | Hard | 8.3% | 91.0% | 0.8% |
+
+  Hand-checked Wikidata ids for clue subjects the resolver can't place go in `src/graph/data/qids.manual.json`; they win over the snapshot and the resolver never rewrites them.
 - **Wikidata links:** `npx tsx scripts/resolve-wikidata.ts` finds a Wikidata id for archive entities that have none (GeoNames cities by GeoNames id, countries by ISO code, the rest by exact label within their type, rejecting barely-linked namesakes of famous entities), resolves each bank's noun to classes and each person category to an occupation, and writes `src/graph/data/qids.snapshot.json`. These ids are only used to ask Wikidata about clues; the knowledge import merges records on reviewed ids (`Entity.qid`) alone. Rerun it after adding data.
 - **Crazy (crowd answers):** the "Answers" option "Crazy" makes every question ask for a crowd ("Name 20 women.", "Name 50 common male first names."). The count grows with the chain: Easy 5 → 20, Medium 10 → 50, Hard 15 → 50, Expert 20 → 50, Deathwish 25 → 50; when no question has that many answers left, the round asks for the largest number that fits. The clock is 20 s plus 6 s per answer, and every answer is a link in the chain. Crazy runs keep their own personal best.
 - **First names:** "common male first name" and "common female first name" banks hold common names (with short forms). The live check accepts any other given name Wikidata records for that sex.

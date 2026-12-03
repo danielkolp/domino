@@ -3,7 +3,7 @@ import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
 import { key, words } from './normalize';
 import { canPluralize } from './plural';
-import { questionsFor, type Question } from './questions';
+import { askableFor, type Question } from './questions';
 import type { Rng } from './rng';
 
 export interface PickContext {
@@ -77,7 +77,7 @@ function promptGroups(g: Graph): Map<string, Question[] | null> {
   const first = new Map<string, Question>();
   const repeated = new Map<string, Question[] | null>();
   for (const id of g.entities.keys()) {
-    for (const q of questionsFor(g, id)) {
+    for (const q of askableFor(g, id)) {
       const prompt = promptKey(q);
       const original = first.get(prompt);
       if (!original) {
@@ -182,10 +182,10 @@ export function hasContinuation(
   usedQuestions?: ReadonlySet<string>,
   topic?: Domain,
 ): boolean {
-  for (const q of questionsFor(g, node, topic)) {
+  for (const q of askableFor(g, node, topic)) {
     // The answer must itself be askable, or the chain would have to pivot.
     for (const a of availableAnswers(g, q, used, usedQuestions).slice(0, SCAN)) {
-      if (questionsFor(g, a, topic).length > 0) return true;
+      if (askableFor(g, a, topic).length > 0) return true;
     }
   }
   return false;
@@ -263,7 +263,7 @@ export function canAsk(
   usedQuestions: ReadonlySet<string>,
   topic?: Domain,
 ): boolean {
-  for (const q of questionsFor(g, node, topic)) {
+  for (const q of askableFor(g, node, topic)) {
     for (const b of availableAnswers(g, q, used, usedQuestions).slice(0, LOOKAHEAD)) {
       if (hasContinuation(g, b, plus(used, b), usedQuestions, topic)) return true;
     }
@@ -281,7 +281,7 @@ export function nodeCeiling(g: Graph, node: string, topic?: Domain): number {
   if (c === undefined) {
     c = 1;
     const prompts = promptGroups(g);
-    for (const q of questionsFor(g, node, topic)) {
+    for (const q of askableFor(g, node, topic)) {
       if (prompts.get(promptKey(q)) !== null) c = Math.max(c, difficultyOf(g, q, q.answers.slice(0, 50)));
     }
     m.set(cacheKey, c);
@@ -310,7 +310,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   // An obscure subject is only acceptable when the question asks for something familiar.
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;
-  for (const q of questionsFor(g, node, ctx.topic)) {
+  for (const q of askableFor(g, node, ctx.topic)) {
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
     if (avoid) open = open.filter((a) => {
