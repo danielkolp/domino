@@ -196,8 +196,9 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, need?: number,
   const isNear = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
   const directional = shuffle(transitionRng(run, 'sib'), siblingSubjects(g, from).filter((id) => !visitedSubjects.has(id)));
   const linked = [...new Set([...directional, ...shuffle(rng, neighbors)])];
-  const own = hubsOf(g, from).filter((id) => !visitedSubjects.has(id));
-  const related = relatedHubs(g, own).filter((id) => !visitedSubjects.has(id));
+  const memberships = hubsOf(g, from);
+  const own = memberships.filter((id) => !visitedSubjects.has(id));
+  const related = relatedHubs(g, memberships).filter((id) => !visitedSubjects.has(id));
 
   // An explicit fact or a category the answer belongs to makes a readable link.
   // A same-domain question chosen after that ladder is a fresh topic.

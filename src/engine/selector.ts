@@ -196,12 +196,16 @@ export function hasContinuation(
  * Emerges from the graph: famous answers and subjects are easy, obscure ones
  * are hard, and large answer sets are forgiving.
  */
-export function difficultyOf(g: Graph, q: Question, viable: string[]): number {
+export function difficultyOf(g: Graph, q: Question, available: string[], need = 1): number {
   const subj = g.entities.get(q.subject)!;
-  const answers = q.answers.length ? q.answers : viable;
-  const maxFame = answers.length > 400 ? 5 : Math.max(...answers.map((id) => g.entities.get(id)!.fame));
-  let d = q.base + DIFFICULTY.answerObscurity * (5 - maxFame) + DIFFICULTY.subjectObscurity * (5 - subj.fame);
-  d -= Math.min(DIFFICULTY.maxSetDiscount, DIFFICULTY.setDiscount * Math.log2(answers.length));
+  const answers = q.answers.length ? q.answers : available;
+  const answerFame = need > 1
+    ? g.entities.get(available[need - 1])!.fame
+    : answers.length > 400 ? 5 : Math.max(...answers.map((id) => g.entities.get(id)!.fame));
+  let d = q.base + DIFFICULTY.answerObscurity * (5 - answerFame) + DIFFICULTY.subjectObscurity * (5 - subj.fame);
+  // A famous first answer and a long tail of obscure names do not make a list easy.
+  const choices = need > 1 ? available.length / need : answers.length;
+  d -= Math.min(DIFFICULTY.maxSetDiscount, DIFFICULTY.setDiscount * Math.log2(choices));
   // Name leakage ("Who founded Porsche?") makes a question easier.
   const sk = key(subj.name);
   const leaks = answers.length <= 40 && answers.some((id) => {
@@ -325,7 +329,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
       question: q,
       viable,
       open: open.length,
-      difficulty: difficultyOf(g, q, viable),
+      difficulty: difficultyOf(g, q, open, ctx.need),
       domain: dominantDomain(g, q, viable),
       nextCeiling: viable.reduce((acc, id) => acc + nodeCeiling(g, id, ctx.topic), 0) / viable.length,
     });

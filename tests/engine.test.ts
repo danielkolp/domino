@@ -141,6 +141,19 @@ describe('run setup', () => {
     }
   });
 
+  it('keeps an Easy football list accessible after the opener', () => {
+    let run = startRun(g, { mode: 'free', seed: 'EASY-FOOTBALL-LIST', difficulty: 'relaxed', topic: 'soccer', multi: true, starters: ['kg_footballer'] });
+    expect(run.active?.prompt).toBe('Name 3 footballers.');
+    for (const name of ['Messi', 'Cristiano Ronaldo', 'Pele']) {
+      const result = submit(g, run, name, 1000);
+      expect(result.verdict.kind).toBe('accept');
+      run = result.run;
+    }
+    expect(run.active?.need).toBe(3);
+    expect(run.active?.picked.question.rel).not.toMatch(/^(?:started|scored)_at$/);
+    expect(run.active!.picked.difficulty).toBeLessThan(2);
+  });
+
   it('preserves existing records and separates Hard and Deathwish', () => {
     const saved = { ...load(), best: 18, bests: { 'mixed:relaxed': 35, 'mixed:expert': 9, 'soccer:classic:several': 22 } };
     expect(bestFor(saved, { difficulty: 'classic' })).toBe(18);

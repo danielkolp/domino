@@ -726,7 +726,7 @@ export const RELATIONS: RelationDef[] = [
     obj: ['concept'],
     domain: 'soccer',
     fwd: { text: (s) => `Name a men's FIFA World Cup where ${nm(s)} started a match.`, base: 2.1 },
-    inv: { text: (o) => `Name a player who started a match at the ${nm(o)}.`, base: 1.5 },
+    inv: { text: (o) => `Name a player who started a match at the ${nm(o)}.`, base: 3.2 },
     explain: (s, o) => `${cap(nm(s))} started a match at the ${nm(o)}.`,
   }),
   R({
@@ -736,7 +736,7 @@ export const RELATIONS: RelationDef[] = [
     obj: ['concept'],
     domain: 'soccer',
     fwd: { text: (s) => `Name a men's FIFA World Cup where ${nm(s)} scored.`, base: 2.1 },
-    inv: { text: (o) => `Name a player who scored at the ${nm(o)}.`, base: 1.5 },
+    inv: { text: (o) => `Name a player who scored at the ${nm(o)}.`, base: 3.2 },
     explain: (s, o) => `${cap(nm(s))} scored at the ${nm(o)}.`,
   }),
   R({
