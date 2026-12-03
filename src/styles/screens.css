@@ -509,6 +509,66 @@
   line-height: 1.25;
   max-width: 44ch;
 }
+/* Report a missing answer */
+.atlas-link {
+  margin-top: 18px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.atlas-link:hover,
+.atlas-link:focus-visible {
+  color: var(--ink);
+}
+.atlas-report {
+  margin-top: 18px;
+  display: grid;
+  gap: 8px;
+  max-width: 44ch;
+}
+.atlas-report label {
+  color: var(--muted);
+}
+.atlas-report-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.atlas-report-row .atlas-link {
+  margin-top: 0;
+}
+.atlas-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  padding: 6px 0;
+  outline: none;
+}
+.atlas-input:focus-visible {
+  border-bottom-color: var(--red);
+}
+.atlas-report-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.atlas-report .atlas-report-note {
+  margin: 0;
+}
 .route-label {
   font-family: var(--font-display);
   font-weight: 600;

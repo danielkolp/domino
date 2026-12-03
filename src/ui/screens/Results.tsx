@@ -8,6 +8,7 @@ import { rarityLabel, rarityTotal } from '../../engine/rarity';
 import { scorecard } from '../../engine/share';
 import type { QuestionSource } from '../../engine/source';
 import type { Domain } from '../../graph/schema';
+import { ReportMissing } from '../components/ReportMissing';
 import { RichText } from '../components/RichText';
 import { RouteDiagram } from '../components/RouteDiagram';
 import '../../styles/screens.css';
@@ -286,6 +287,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
                     <RichText text={over.explanation} />
                   </p>
                 )}
+                <ReportMissing run={run} matchedName={over.wrongId ? name(over.wrongId) : undefined} />
               </>
             )}
           </Reveal>

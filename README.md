@@ -296,6 +296,9 @@ Pushing to `main` publishes the game to GitHub Pages through `.github/workflows/
 **GitHub Actions**. The site is served at `https://<user>.github.io/domino/`; the build uses
 a relative base (`base: './'`), so the same output works under any path.
 
+Players can report answers the game refused; reports go to Supabase once it's set up
+(see [`supabase/README.md`](supabase/README.md)). Without it the button is hidden.
+
 If a deploy fails with `Failed to create deployment (status: 422)`, an earlier run for the
 same commit is still pending: let it finish, or push a new commit, which supersedes it.
 

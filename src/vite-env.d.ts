@@ -12,3 +12,11 @@ declare module 'virtual:archive-url' {
   const url: string;
   export default url;
 }
+
+interface ImportMetaEnv {
+  /** Supabase project for "Report a missing answer" (see supabase/README.md). Unset: the feature is hidden. */
+  readonly VITE_SUPABASE_URL?: string;
+  /** The project's public key (anon or publishable): it can only add reports. */
+  readonly VITE_SUPABASE_ANON_KEY?: string;
+  readonly VITE_LIVE_LOOKUP?: string;
+}
