@@ -5,6 +5,7 @@ import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficult
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import { roundSeconds, type Run } from '../../engine/game';
+import { rarityLabel, rarityTotal } from '../../engine/rarity';
 import { key } from '../../engine/normalize';
 import { LIVE_BUDGET_MS } from '../../engine/verify';
 import { promptKey } from '../../engine/selector';
@@ -224,6 +225,16 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     tier: l.tier,
   })), [run.chain, source, firstN]);
   const prev = run.chain[run.chain.length - 1];
+  const points = rarityTotal(run.chain);
+  // "Rare +60" after each answer: a deep cut is worth noticing.
+  const gained = prev?.points !== undefined && (
+    <>
+      {' '}
+      <span className="ml-1" style={{ color: prev.points >= 50 ? 'var(--accent)' : 'var(--muted)' }}>
+        {rarityLabel(prev.points)} +{prev.points}
+      </span>
+    </>
+  );
   const prevName = prev ? source.entity(prev.answer)?.name : undefined;
   const subjectName = active ? source.entity(active.subject)?.name ?? '' : '';
   const viaName = active?.via ? source.entity(active.via)?.name : undefined;
@@ -330,6 +341,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
             >
               {String(run.chain.length).padStart(2, '0')}
             </motion.div>
+            <div className="micro mt-2" style={{ color: 'var(--muted)' }} aria-label={`Rarity score ${points}`}>
+              RARITY <span className="tabular-nums" style={{ color: 'var(--ink)' }}>{points}</span>
+            </div>
           </div>
           <div className="mt-3 md:mt-6">
             <div className="micro" style={{ color: 'var(--muted)' }}>
@@ -455,10 +469,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                   : feedback
                     ? <span key={feedback.key} className="inline-block shake">{feedback.msg}</span>
                     : prev?.spellingCorrected && prevName
-                      ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
+                      ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.{gained}</span>
                       : prev?.verified && prevName
-                      ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.</span>
-                      : active?.need ? `${got.length} of ${active.need} · every correct answer counts`
+                      ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.{gained}</span>
+                      : active?.need ? <>{got.length} of {active.need} · every correct answer counts{gained}</>
+                      : prev?.points !== undefined ? gained
                       : run.multi ? 'Single-answer round'
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>

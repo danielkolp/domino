@@ -16,6 +16,7 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
     head: 'Several',
     body: <>In <strong>Several</strong> mode a question asks for more than one answer: “Name 3 footballers.” Every correct answer counts, in any order, and you get extra time for each one.</>,
   },
+  { head: 'Rarity', body: <>A less obvious answer scores more: 10 points for the one everyone says, up to 100 for a deep cut. The chain is still the record.</> },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];
 

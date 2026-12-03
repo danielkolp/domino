@@ -4,6 +4,7 @@ import { DIFFICULTIES, TIERS } from '../../config/difficulty';
 import { topicLabel, TOPICS } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import { averageMs, highestTier, type Run } from '../../engine/game';
+import { rarityLabel, rarityTotal } from '../../engine/rarity';
 import { scorecard } from '../../engine/share';
 import type { QuestionSource } from '../../engine/source';
 import type { Domain } from '../../graph/schema';
@@ -59,6 +60,8 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
   const avg = averageMs(run) / 1000;
   const name = (id: string) => source.entity(id)?.name ?? id;
   const daily = run.mode === 'daily' && run.dateKey ? dailyNumber(run.dateKey) : null;
+  // Runs saved before rarity scoring have no points.
+  const rarest = run.chain.filter((l) => l.points !== undefined).sort((a, b) => b.points! - a.points!)[0];
 
   const share = useCallback(async () => {
     const text = scorecard(run);
@@ -159,6 +162,15 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
                     )}
                   </td>
                 </tr>
+                {rarest && (
+                  <tr>
+                    <th scope="row">Rarity score</th>
+                    <td>
+                      {pad3(rarityTotal(run.chain))}
+                      <span style={{ color: 'var(--muted)' }}> · rarest {name(rarest.answer)}, {rarityLabel(rarest.points!).toLowerCase()}</span>
+                    </td>
+                  </tr>
+                )}
                 <tr>
                   <th scope="row">Average answer</th>
                   <td>{n ? `${avg.toFixed(1)} s` : '—'}</td>

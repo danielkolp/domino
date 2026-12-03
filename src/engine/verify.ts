@@ -27,6 +27,8 @@ export interface ExternalAnswer {
   description?: string;
   /** Known related item IDs when a bundled record carries the facts. */
   linked?: string[];
+  /** Wikipedias that cover it, when the query reported them. */
+  links?: number;
 }
 
 /** Wikidata property behind each relation, stored as `subject property object`. */
@@ -368,6 +370,7 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
       if (!Array.isArray(result.results?.bindings)) throw new Error('Invalid query response');
       return result.results.bindings;
     };
+    const linksOf = new Map<string, number>();
     const byQuery = async () => {
       // WDQS keeps running; if it is slow, QLever starts as well and the first answer wins.
       // (QLever lacks some property-path forms, so it must not cut WDQS short.)
@@ -384,6 +387,8 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
         .filter((r) => hits.has(r.id))
         .sort((a, b) => Number(known.has(b.id)) - Number(known.has(a.id)) || b.links - a.links);
       if (!ok.length) throw new Error('No match');
+      const reported = rows.find((r) => r.x.value.endsWith(`/${ok[0].id}`))?.links;
+      if (reported) linksOf.set(ok[0].id, Number(reported.value));
       return ok[0].id;
     };
     // Direct statements can prove forward clues and unambiguous inverse names
@@ -401,7 +406,7 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
     }
     if (signal.aborted) return null;
     const hit = hits.get(qid)!;
-    return { qid, label: hit.label ?? text, description: hit.description };
+    return { qid, label: hit.label ?? text, description: hit.description, ...(linksOf.has(qid) && { links: linksOf.get(qid) }) };
   } catch {
     return null;
   }

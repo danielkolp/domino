@@ -2,6 +2,7 @@ import { DIFFICULTIES, TIERS } from '../config/difficulty';
 import { topicLabel } from '../config/topics';
 import { dailyNumber, pad3 } from './daily';
 import { averageMs, highestTier, type Run } from './game';
+import { rarityTotal } from './rarity';
 
 /** Wordle-style scorecard. Never reveals answers. */
 export function scorecard(run: Run): string {
@@ -17,5 +18,7 @@ export function scorecard(run: Run): string {
   const chain = (groups.join(' ') + (groups.length && blocks.length % 5 === 0 ? ' ' : '') + tail).trim();
   const tier = TIERS[highestTier(run)];
   const avg = (averageMs(run) / 1000).toFixed(1);
-  return [head, `CHAIN ${n} · TIER ${tier.roman} · ${avg}s avg`, chain].join('\n');
+  // Runs saved before rarity scoring have no points.
+  const rarity = run.chain.some((l) => l.points !== undefined) ? ` · RARITY ${rarityTotal(run.chain)}` : '';
+  return [head, `CHAIN ${n}${rarity} · TIER ${tier.roman} · ${avg}s avg`, chain].join('\n');
 }

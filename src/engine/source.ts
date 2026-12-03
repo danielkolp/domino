@@ -7,6 +7,7 @@ import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../k
 import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
 import { judge, type Verdict } from './matcher';
 import { key } from './normalize';
+import { fameFromLinks } from './rarity';
 import { LIVE_BUDGET_MS, canVerify, verifyOnline, type ExternalAnswer } from './verify';
 
 type SourceStart = StartOptions;
@@ -111,7 +112,7 @@ export class LocalGraphSource implements QuestionSource {
     const entity = this.entity(id) ?? {
       id, name: ext.label, type: q.answerTypes[0] ?? 'concept',
       domain: q.domain ?? subject?.domain ?? 'pop',
-      fame: 3, aliases: [], tags: [], qid: ext.qid,
+      fame: ext.links === undefined ? 3 : fameFromLinks(ext.links), aliases: [], tags: [], qid: ext.qid,
     };
     const linked = (ext.linked ?? []).flatMap((qid) => {
       const known = this.byQid(qid);

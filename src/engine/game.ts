@@ -3,6 +3,7 @@ import type { Graph } from '../graph/build';
 import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
+import { rarity } from './rarity';
 import { explain, questionsFor, type Question } from './questions';
 import { rngFrom, shuffle } from './rng';
 import { pickQuestion, promptKey, type Picked } from './selector';
@@ -39,6 +40,8 @@ export interface Link {
   spellingCorrected?: boolean;
   /** Accepted after a live Wikidata/Wikipedia check. */
   verified?: 'external';
+  /** Rarity points (10–100): how few of the question's answers are less known. Missing on runs saved before rarity. */
+  points?: number;
 }
 
 export interface Active {
@@ -470,6 +473,7 @@ export function accept(
     tier: a.tier.index,
     domain: (g.entities.get(id) ?? external)!.domain,
     difficulty: a.picked.difficulty,
+    points: rarity(g, a.picked.question, id, external).points,
     ...(how === 'fuzzy' && { spellingCorrected: true }),
     ...(how === 'external' && { verified: 'external' as const }),
   };
