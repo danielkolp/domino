@@ -5,6 +5,7 @@ import * as CANNON from 'cannon-es';
 import { allAsleep, dominoWorld, grip, handBody, letGo, LIFT, moveHand, nudge, stepWorld, tileBody } from './menu-world';
 import { jelloColor, jelloGlow, skin, type FaceMaps, type Look } from './menu-looks';
 import { bindSkin, JellyWorld, skin as skinJelly, type Pose } from './jelly';
+import { Shards } from './shatter';
 
 // Blanks and low numbers up front, like a set fresh out of the box.
 const FACES: Array<[number, number]> = [
@@ -19,6 +20,13 @@ const STAND = 2.2;
 const T = 0.13;
 const HOLD = 1.6;
 const REWIND = 1.1;
+/** Glass breaks when it hits something faster than this (tile units a second): a tile toppling flat onto the floor does. */
+const BREAK = 14;
+/** Seconds a broken tile's pieces lie still before they fly back together, into a tile lying where they fell. */
+const MEND_AFTER = 1.6;
+const MEND = 0.9;
+/** Seconds after mending that a tile, and whatever it touches, can't break. */
+const FRESH = 2.5;
 
 /**
  * Menu figure: a short run of ivory dominoes drawn like a plate in an atlas —
@@ -69,6 +77,19 @@ export class MenuStage {
   private jelly: JellyWorld | null = null;
   private jellyGeos: THREE.BufferGeometry[] = [];
   private jellyBind: ReturnType<typeof bindSkin> | null = null;
+  /** Glass breaks: the pieces of broken tiles (see shatter.ts). */
+  private shards: Shards;
+  /** Hard hits waiting to break their tiles once the physics step is done. */
+  private impacts: Array<{ i: number; at: THREE.Vector3; speed: number }> = [];
+  /** Broken tiles flying back together: how far along (0 → 1). */
+  private mending = new Map<number, number>();
+  /** Just-mended tiles and the seconds before they can break again. */
+  private fresh = new Map<number, number>();
+  /** Which way each broken tile was turned (about the vertical) as it broke. */
+  private brokeFacing = new Map<number, number>();
+  /** The cascade has broken its last tile this time round. */
+  private cascadeBroke = false;
+  private lastFrame = 0;
   /** Jello's own show until someone touches it: wait, push the first tile, let the run fall and settle, stand back up. */
   private show: { phase: 'wait' | 'fall' | 'rewind'; t: number } = { phase: 'wait', t: 0 };
 
@@ -119,6 +140,7 @@ export class MenuStage {
     rim.position.set(18, 7, -8);
     rim.target.position.set(6, 0, 0);
     this.scene.add(key, key.target, rim, rim.target, fill, this.floor.group);
+    this.shards = new Shards(this.scene, this.area);
 
     // Tiles stand thin side along the row (x); the pip face looks back at the viewer (-x).
     const geo = tileGeometry(TILE.d, TILE.h, TILE.w, 8, 0.1);
@@ -210,7 +232,7 @@ export class MenuStage {
 
   private hitAt(e: PointerEvent): { i: number; point: THREE.Vector3 } | null {
     if (this.stopped || overControl(e) || !this.aim(e)) return null;
-    const hit = this.ray.intersectObjects(this.meshes, false)[0];
+    const hit = this.ray.intersectObjects(this.meshes.filter((m) => m.visible), false)[0];
     return hit ? { i: this.meshes.indexOf(hit.object as THREE.Mesh), point: hit.point } : null;
   }
 
@@ -327,15 +349,28 @@ export class MenuStage {
     world.addBody(this.hand);
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
-    this.bodies = this.meshes.map((mesh) => {
+    this.bodies = this.meshes.map((mesh, i) => {
       // Out of the cascade's hinge groups and straight into the scene, keeping its pose.
       this.scene.attach(mesh);
       mesh.getWorldPosition(p);
       mesh.getWorldQuaternion(q);
       const b = tileBody(p.x, p.y + 0.002, p.z);
       b.quaternion.set(q.x, q.y, q.z, q.w);
-      world.addBody(b);
+      // A tile lying in pieces joins the physics when it mends.
+      if (!this.shards.isBroken(i)) world.addBody(b);
       return b;
+    });
+    // Glass: note every hard hit (cannon reports a contact once, as it starts, before resolving it).
+    this.bodies.forEach((b, i) => {
+      b.addEventListener('collide', (e: { contact: CANNON.ContactEquation; body: CANNON.Body }) => {
+        if (this.look !== 'glass' || this.reduced) return;
+        if (this.fresh.has(i) || this.fresh.has(this.bodies.indexOf(e.body))) return;
+        const speed = Math.abs(e.contact.getImpactVelocityAlongNormal());
+        if (speed < BREAK) return;
+        const c = e.contact;
+        const at = new THREE.Vector3(c.bi.position.x + c.ri.x, c.bi.position.y + c.ri.y, c.bi.position.z + c.ri.z);
+        this.impacts.push({ i, at, speed });
+      });
     });
     this.world = world;
   }
@@ -358,7 +393,10 @@ export class MenuStage {
       if (this.drag?.joint) moveHand(this.hand, this.drag.target, dt);
       stepWorld(world, dt);
       this.sync();
+      this.breakHits();
+      this.mendSettled(dt);
     }
+    this.shards.step(dt);
     this.draw();
     // The cascade's own loop has taken over drawing.
     if (this.raf) {
@@ -368,9 +406,115 @@ export class MenuStage {
     const jelly = this.jelly;
     const moving = jelly
       ? !!this.drag || !jelly.asleep || (!this.handled && !this.reduced)
-      : !!world && (!!this.drag || !allAsleep(this.bodies));
+      : !!world && (!!this.drag || this.shards.tiles.length > 0 || !allAsleep(this.bodies.filter((_, i) => !this.shards.isBroken(i))));
     this.sim = moving ? requestAnimationFrame(this.tick) : 0;
   };
+
+  /** Break every glass tile that was hit hard in the last step. */
+  private breakHits() {
+    const world = this.world;
+    for (const { i, at, speed } of this.impacts.splice(0)) {
+      if (!world || this.shards.isBroken(i)) continue;
+      const b = this.bodies[i];
+      if (this.drag?.i === i) {
+        if (this.drag.joint) letGo(world, b, this.drag.joint);
+        this.drag = null;
+        this.setCursor('');
+      }
+      world.removeBody(b);
+      // Its long side, as seen from above (or its thin side, if it was standing up).
+      const q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      const along = new THREE.Vector3(0, 1, 0).applyQuaternion(q).setY(0);
+      if (along.lengthSq() < 0.05) along.set(1, 0, 0).applyQuaternion(q).setY(0);
+      this.brokeFacing.set(i, Math.atan2(-along.z, along.x));
+      const v = new THREE.Vector3(b.velocity.x, b.velocity.y, b.velocity.z);
+      const w = new THREE.Vector3(b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z);
+      const c = new THREE.Vector3(b.position.x, b.position.y, b.position.z);
+      this.shards.break(i, this.meshes[i], (p) => w.clone().cross(p.clone().sub(c)).add(v), w, at, Math.min(7, 1.5 + speed * 0.18));
+    }
+  }
+
+  /**
+   * Broken tiles whose pieces have lain still a while fly back together, into a
+   * tile lying flat, pips up, where they fell: standing, it could topple and break again.
+   */
+  private mendSettled(dt: number) {
+    for (const [i, left] of this.fresh) {
+      if (left - dt <= 0) this.fresh.delete(i);
+      else this.fresh.set(i, left - dt);
+    }
+    for (const i of this.shards.tiles) {
+      let u = this.mending.get(i);
+      if (u === undefined) {
+        if (this.shards.settled(i) < MEND_AFTER) continue;
+        u = 0;
+        const mesh = this.meshes[i];
+        // Long side along the way it lay as it broke; the thin side (and the pips' face) turned to the sky.
+        const yaw = this.brokeFacing.get(i) ?? 0;
+        mesh.quaternion
+          .setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2));
+        const spot = this.freeSpot(this.shards.centre(i)!, yaw);
+        mesh.position.set(spot.x, TILE.d / 2, spot.z);
+      }
+      u = Math.min(1, u + dt / MEND);
+      this.mending.set(i, u);
+      this.shards.gather(i, this.meshes[i], u);
+      if (u >= 1) this.mend(i);
+    }
+  }
+
+  /**
+   * The nearest place to `near` where a tile lying flat, turned `yaw`, touches no
+   * other tile: mended on top of one, the physics would fling them apart.
+   */
+  private freeSpot(near: THREE.Vector3, yaw: number): { x: number; z: number } {
+    const [x0, x1, z0, z1] = this.area;
+    // The lying tile's footprint, as a box on the floor.
+    const hx = (Math.abs(Math.cos(yaw)) * TILE.h + Math.abs(Math.sin(yaw)) * TILE.w) / 2 + 0.08;
+    const hz = (Math.abs(Math.sin(yaw)) * TILE.h + Math.abs(Math.cos(yaw)) * TILE.w) / 2 + 0.08;
+    const others = this.world ? this.bodies.filter((b) => this.world!.bodies.includes(b)) : [];
+    for (const b of others) b.updateAABB();
+    const free = (x: number, z: number) =>
+      x - hx > x0 && x + hx < x1 && z - hz > z0 && z + hz < z1 &&
+      others.every((b) => b.aabb.upperBound.x < x - hx || b.aabb.lowerBound.x > x + hx || b.aabb.upperBound.z < z - hz || b.aabb.lowerBound.z > z + hz);
+    for (let r = 0; r <= 6; r += 0.35) {
+      const steps = r ? Math.ceil((2 * Math.PI * r) / 0.35) : 1;
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2;
+        const x = near.x + Math.cos(a) * r;
+        const z = near.z + Math.sin(a) * r;
+        if (free(x, z)) return { x, z };
+      }
+    }
+    return { x: Math.min(x1 - hx, Math.max(x0 + hx, near.x)), z: Math.min(z1 - hz, Math.max(z0 + hz, near.z)) };
+  }
+
+  /** Tile `i` whole again, where its mesh is now. */
+  private mend(i: number) {
+    this.mending.delete(i);
+    this.brokeFacing.delete(i);
+    const mesh = this.meshes[i];
+    this.shards.restore(i, mesh);
+    const b = this.bodies[i];
+    if (!this.world || !b || this.world.bodies.includes(b)) return;
+    this.fresh.set(i, FRESH);
+    b.position.set(mesh.position.x, mesh.position.y + 0.002, mesh.position.z);
+    b.quaternion.set(mesh.quaternion.x, mesh.quaternion.y, mesh.quaternion.z, mesh.quaternion.w);
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    this.world.addBody(b);
+    b.wakeUp();
+  }
+
+  /** Every broken tile whole again at once. */
+  private mendAll() {
+    for (const i of this.shards.tiles) {
+      if (this.world) this.mend(i);
+      else this.shards.restore(i, this.meshes[i]);
+    }
+    this.cascadeBroke = false;
+  }
 
   /** Where each tile stands at the start of the run. */
   private standing(): Pose[] {
@@ -490,6 +634,7 @@ export class MenuStage {
 
   /** Put every tile in `look`'s materials. */
   private dress(look: Look) {
+    if (this.look === 'glass' && look !== 'glass') this.mendAll();
     let mats = this.skins.get(look);
     if (!mats) {
       mats = this.meshes.map((_, i) => skin(look, i, this.faceMaps[i], { body: this.classic.body, face: this.classic.faces[i] }));
@@ -520,6 +665,8 @@ export class MenuStage {
   /** Place every tile where its body is. */
   private sync() {
     this.bodies.forEach((b, i) => {
+      // A tile in pieces is out of the physics; its mesh marks where it will mend.
+      if (this.shards.isBroken(i)) return;
       const m = this.meshes[i];
       m.position.set(b.position.x, b.position.y, b.position.z);
       m.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
@@ -575,6 +722,7 @@ export class MenuStage {
     this.classic.body.dispose();
     for (const f of this.classic.faces) f.dispose();
     this.floor.dispose();
+    this.shards.dispose();
     for (const g of this.jellyGeos) g.dispose();
     this.env.dispose();
     this.renderer.dispose();
@@ -654,6 +802,34 @@ export class MenuStage {
       for (let i = 0; i < this.n; i++) this.angles[i] = rest[i] * k;
     }
     for (let i = 0; i < this.n; i++) this.pivots[i].rotation.z = -(this.angles[i] ?? 0);
+    const dt = this.lastFrame ? Math.min(1 / 20, (ms - this.lastFrame) / 1000) : 0;
+    this.lastFrame = ms;
+    this.cascadeGlass(t, end, dt);
     this.draw();
   };
+
+  /** Glass in the cascade: the last tile breaks as it slams flat on the floor, and mends as the run stands back up. */
+  private cascadeGlass(t: number, end: number, dt: number) {
+    const last = this.n - 1;
+    const mesh = this.meshes[last];
+    if (t < STAND) {
+      // A new round: whole again.
+      if (this.shards.isBroken(last)) this.shards.restore(last, mesh);
+      this.cascadeBroke = false;
+      return;
+    }
+    const landed = STAND + (this.n - 1) * T + T * 1.5;
+    if (this.look === 'glass' && !this.cascadeBroke && t >= landed && t < end + HOLD) {
+      this.cascadeBroke = true;
+      // It turns about its hinge (the pivot) at the speed it had when it hit.
+      const spin = new THREE.Vector3(0, 0, -(2 * this.fall.rest[last]) / (T * 1.5));
+      const hinge = this.pivots[last].getWorldPosition(new THREE.Vector3());
+      const centre = mesh.getWorldPosition(new THREE.Vector3());
+      this.shards.break(last, mesh, (p) => spin.clone().cross(p.clone().sub(hinge)), spin.clone().multiplyScalar(0.3), centre.setY(0), 6);
+    }
+    if (this.shards.isBroken(last)) {
+      if (t >= end + HOLD) this.shards.gather(last, mesh, Math.min(1, (t - end - HOLD) / (REWIND * 0.8)));
+      else this.shards.step(dt);
+    }
+  }
 }
