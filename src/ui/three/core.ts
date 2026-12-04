@@ -417,7 +417,7 @@ export function ivoryFace(renderer: THREE.WebGLRenderer, top: number, bottom: nu
     ctx.fill();
   }
 
-  // Glow (emissive): the pips and groove alone, white on black.
+  // Glow (emissive): the pips and groove alone, white on black. The Glass look etches them with it.
   const glow = canvas(IV_W, IV_H);
   ctx = glow.ctx;
   ctx.fillStyle = '#000';

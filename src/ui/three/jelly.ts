@@ -8,9 +8,10 @@ import { TILE } from './core';
  * back like gelatin. Ten substeps per 60 Hz frame keep it stable.
  *
  * Tiles collide with the floor (with friction, so they pivot on their foot),
- * the walls of the play area and each other: a particle that ends up inside
- * another tile's current box is pushed out, and the push dents that tile
- * near the contact.
+ * the walls of the play area and each other: a point of its surface (the
+ * particles and points between them) that ends up inside another tile's
+ * current box is pushed out, and the push dents that tile near the contact.
+ * A tile that is only creeping gets extra damping, so a soft pile settles.
  *
  * Positions are world space, in tile units (a tile is 2 tall).
  */
@@ -20,12 +21,17 @@ export const JELLY = {
   frame: 1 / 60,
   substeps: 10,
   /** Edge compliance: higher is softer and wobblier. */
-  edges: 1.2e-4,
+  edges: 6e-4,
   /** Volume compliance: gelatin is nearly incompressible. */
   volume: 0,
   /** Share of an edge's relative speed removed per substep: how fast the wobble dies. */
-  damping: 0.04,
-  friction: 0.6,
+  damping: 0.008,
+  friction: 0.9,
+  /** A tile moving less than this per frame is only creeping: it gets `calmDamping` and `settle` too, so it comes to rest. */
+  calm: 0.004,
+  calmDamping: 0.1,
+  /** Share of a creeping tile's speed removed per substep. */
+  settle: 0.01,
   /** Friction between tiles. */
   stick: 0.5,
   /** Share of a contact push that doesn't turn into speed. */
@@ -116,6 +122,36 @@ for (let x = 0; x < NX; x++)
       if (z === NZ - 1) FACE.z1.push(i);
     }
 
+/**
+ * Collision points: the lattice is coarse (0.4 apart up the tile), so a thin
+ * edge could slip between its particles. Every tile also tests points on its
+ * surface between them, each a weighted blend of a cell's corners.
+ */
+const SAMPLE_IDS: number[][] = [];
+const SAMPLE_WTS: number[][] = [];
+{
+  const SX = 2, SY = (NY - 1) * 2, SZ = (NZ - 1) * 2;
+  for (let a = 0; a <= SX; a++)
+    for (let b = 0; b <= SY; b++)
+      for (let c = 0; c <= SZ; c++) {
+        if (a > 0 && a < SX && b > 0 && b < SY && c > 0 && c < SZ) continue;
+        const fx = (a / SX) * (NX - 1), fy = (b / SY) * (NY - 1), fz = (c / SZ) * (NZ - 1);
+        const x0 = Math.min(Math.floor(fx), NX - 2), y0 = Math.min(Math.floor(fy), NY - 2), z0 = Math.min(Math.floor(fz), NZ - 2);
+        const ids: number[] = [];
+        const wts: number[] = [];
+        for (let k = 0; k < 8; k++) {
+          const dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
+          const wt = (dx ? fx - x0 : 1 - fx + x0) * (dy ? fy - y0 : 1 - fy + y0) * (dz ? fz - z0 : 1 - fz + z0);
+          if (wt > 1e-6) {
+            ids.push(idx(x0 + dx, y0 + dy, z0 + dz));
+            wts.push(wt);
+          }
+        }
+        SAMPLE_IDS.push(ids);
+        SAMPLE_WTS.push(wts);
+      }
+}
+
 export type Vec = [number, number, number];
 /** A tile's place: centre and rotation (quaternion x, y, z, w). */
 export interface Pose {
@@ -152,6 +188,7 @@ export class JellyWorld {
     // One unit of mass per tile, shared by its particles.
     this.w = new Float64Array(n).fill(PER_TILE);
     poses.forEach((pose, t) => this.place(t, pose));
+    this.calm = new Uint8Array(this.tiles);
     this.boxes = poses.map(() => ({ c: [0, 0, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half: [TILE.d / 2, TILE.h / 2, TILE.w / 2] }));
   }
 
@@ -186,6 +223,8 @@ export class JellyWorld {
   /** Seconds in a row that nothing has visibly moved. */
   private still = 0;
   private snap = new Float64Array(0);
+  /** Tiles that were only creeping last frame (1) and get extra damping. */
+  private calm = new Uint8Array(0);
 
   /** Nothing has visibly moved for a second: the caller can stop stepping (and drawing) until it's touched. */
   get asleep(): boolean {
@@ -195,6 +234,7 @@ export class JellyWorld {
   /** Something touched it: keep it running. */
   wake() {
     this.still = 0;
+    this.calm.fill(0);
   }
 
   /** Advance by `dt` seconds of wall time, in fixed frames. */
@@ -211,8 +251,13 @@ export class JellyWorld {
     }
     if (!frames) return;
     let moved = 0;
-    for (let i = 0; i < this.pos.length; i += 3) {
-      moved = Math.max(moved, Math.hypot(this.pos[i] - this.snap[i], this.pos[i + 1] - this.snap[i + 1], this.pos[i + 2] - this.snap[i + 2]));
+    for (let t = 0; t < this.tiles; t++) {
+      let m = 0;
+      for (let i = t * PER_TILE * 3; i < (t + 1) * PER_TILE * 3; i += 3) {
+        m = Math.max(m, Math.hypot(this.pos[i] - this.snap[i], this.pos[i + 1] - this.snap[i + 1], this.pos[i + 2] - this.snap[i + 2]));
+      }
+      this.calm[t] = m / frames < JELLY.calm && this.grabbed?.tile !== t ? 1 : 0;
+      moved = Math.max(moved, m);
     }
     // A slow creep (a millimetre a frame) counts as still; a real movement starts the count again.
     const perFrame = moved / frames;
@@ -241,7 +286,12 @@ export class JellyWorld {
     this.collideTiles();
     this.collideBounds();
     for (let i = 0; i < n * 3; i++) vel[i] = (pos[i] - prev[i]) / h;
-    for (let t = 0; t < this.tiles; t++) this.dampEdges(t);
+    for (let t = 0; t < this.tiles; t++) {
+      this.dampEdges(t, this.calm[t] ? JELLY.calmDamping : JELLY.damping);
+      if (!this.calm[t]) continue;
+      // Only creeping: let it come to rest instead of sliding and shivering for ever.
+      for (let i = t * PER_TILE * 3; i < (t + 1) * PER_TILE * 3; i++) vel[i] *= 1 - JELLY.settle;
+    }
   }
 
   private solveEdges(t: number, h: number) {
@@ -298,7 +348,7 @@ export class JellyWorld {
   }
 
   /** Damp the relative speed of each edge's ends along the edge: the wobble dies, falling doesn't. */
-  private dampEdges(t: number) {
+  private dampEdges(t: number, damping: number) {
     const { pos, vel } = this;
     const o = t * PER_TILE;
     for (let e = 0; e < EDGE_COUNT; e++) {
@@ -308,7 +358,7 @@ export class JellyWorld {
       const len = Math.hypot(dx, dy, dz) || 1;
       const nx = dx / len, ny = dy / len, nz = dz / len;
       const rel = (vel[b] - vel[a]) * nx + (vel[b + 1] - vel[a + 1]) * ny + (vel[b + 2] - vel[a + 2]) * nz;
-      const s = rel * JELLY.damping * 0.5;
+      const s = rel * damping * 0.5;
       vel[a] += s * nx; vel[a + 1] += s * ny; vel[a + 2] += s * nz;
       vel[b] -= s * nx; vel[b + 1] -= s * ny; vel[b + 2] -= s * nz;
     }
@@ -359,23 +409,39 @@ export class JellyWorld {
         if (a === b) continue;
         const A = this.boxes[a];
         const B = this.boxes[b];
-        if (len(sub(A.c, B.c)) > 2.4) continue;
-        this.pushOut(a, B, b);
+        if (len(sub(A.c, B.c)) > 2.6) continue;
+        // A moving tile that touches a resting one sets it moving too: no creep damping on a hit.
+        if (this.pushOut(a, B, b) && this.calm[a] !== this.calm[b]) this.calm[a] = this.calm[b] = 0;
       }
   }
 
-  /** Push tile `a`'s particles out of tile `b`'s box; `b` gives way near the contact by the same amount. */
-  private pushOut(a: number, B: Box, b: number) {
+  /** Push tile `a`'s surface out of tile `b`'s box; `b` gives way near the contact by the same amount. */
+  private pushOut(a: number, B: Box, b: number): boolean {
     const { pos, prev } = this;
+    let touched = false;
     const pad = 0.01;
-    for (let i = 0; i < PER_TILE; i++) {
-      const k = (a * PER_TILE + i) * 3;
-      const r: Vec = [pos[k] - B.c[0], pos[k + 1] - B.c[1], pos[k + 2] - B.c[2]];
+    const o = a * PER_TILE;
+    const p: Vec = [0, 0, 0];
+    const pp: Vec = [0, 0, 0];
+    for (let s = 0; s < SAMPLE_IDS.length; s++) {
+      const ids = SAMPLE_IDS[s];
+      const wts = SAMPLE_WTS[s];
+      p[0] = p[1] = p[2] = pp[0] = pp[1] = pp[2] = 0;
+      let w2 = 0;
+      for (let j = 0; j < ids.length; j++) {
+        const k = (o + ids[j]) * 3;
+        const wt = wts[j];
+        w2 += wt * wt;
+        for (let q = 0; q < 3; q++) {
+          p[q] += pos[k + q] * wt;
+          pp[q] += prev[k + q] * wt;
+        }
+      }
       let best = Infinity;
       let axis = -1;
       let sign = 1;
       for (let q = 0; q < 3; q++) {
-        const l = dot(r, B.ax[q]);
+        const l = (p[0] - B.c[0]) * B.ax[q][0] + (p[1] - B.c[1]) * B.ax[q][1] + (p[2] - B.c[2]) * B.ax[q][2];
         const depth = B.half[q] + pad - Math.abs(l);
         if (depth <= 0) {
           axis = -1;
@@ -388,41 +454,48 @@ export class JellyWorld {
         }
       }
       if (axis < 0) continue;
+      touched = true;
+      // The two tiles share the push.
       const n = scale(B.ax[axis], sign * best * 0.5);
-      // Contacts are soft and dead: the push moves the particle without throwing it, so a pile settles.
-      for (let q = 0; q < 3; q++) {
-        pos[k + q] += n[q];
-        prev[k + q] += n[q] * JELLY.dead;
-      }
-      // Gelatin is tacky: sliding along the other tile is mostly held back.
       const nx = B.ax[axis][0], ny = B.ax[axis][1], nz = B.ax[axis][2];
-      const mx = pos[k] - prev[k], my = pos[k + 1] - prev[k + 1], mz = pos[k + 2] - prev[k + 2];
+      // Gelatin is tacky: sliding along the other tile is mostly held back.
+      const mx = p[0] + n[0] - pp[0], my = p[1] + n[1] - pp[1], mz = p[2] + n[2] - pp[2];
       const along = mx * nx + my * ny + mz * nz;
-      pos[k] -= (mx - along * nx) * JELLY.stick;
-      pos[k + 1] -= (my - along * ny) * JELLY.stick;
-      pos[k + 2] -= (mz - along * nz) * JELLY.stick;
+      const t: Vec = [(mx - along * nx) * JELLY.stick, (my - along * ny) * JELLY.stick, (mz - along * nz) * JELLY.stick];
+      // Move the point by spreading the push over the corners it's blended from.
+      for (let j = 0; j < ids.length; j++) {
+        const k = (o + ids[j]) * 3;
+        const f = wts[j] / w2;
+        for (let q = 0; q < 3; q++) {
+          // Contacts are soft and dead: the push moves the point without throwing it, so a pile settles.
+          pos[k + q] += (n[q] - t[q]) * f;
+          prev[k + q] += n[q] * JELLY.dead * f;
+        }
+      }
       // The other tile gives way most where it was hit: a local dent.
       let total = 0;
-      const wts: number[] = [];
+      const wtsB = this.dent;
       for (let j = 0; j < PER_TILE; j++) {
         const m = (b * PER_TILE + j) * 3;
-        const d = Math.hypot(pos[m] - pos[k], pos[m + 1] - pos[k + 1], pos[m + 2] - pos[k + 2]);
+        const d = Math.hypot(pos[m] - p[0], pos[m + 1] - p[1], pos[m + 2] - p[2]);
         const wt = Math.max(0, 1 - d / 0.8) ** 2;
-        wts.push(wt);
+        wtsB[j] = wt;
         total += wt;
       }
       if (!total) continue;
       for (let j = 0; j < PER_TILE; j++) {
-        if (!wts[j]) continue;
+        if (!wtsB[j]) continue;
         const m = (b * PER_TILE + j) * 3;
-        const s = wts[j] / total;
+        const f = wtsB[j] / total;
         for (let q = 0; q < 3; q++) {
-          pos[m + q] -= n[q] * s;
-          prev[m + q] -= n[q] * s * JELLY.dead;
+          pos[m + q] -= n[q] * f;
+          prev[m + q] -= n[q] * f * JELLY.dead;
         }
       }
     }
+    return touched;
   }
+  private dent = new Float64Array(PER_TILE);
 
   /** Take hold of tile `t` near `at`: the nearby particles follow the hand softly. */
   grab(t: number, at: Vec) {

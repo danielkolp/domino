@@ -2,16 +2,16 @@ import * as THREE from 'three';
 
 /**
  * Ways to dress the menu dominoes, for fun: the default lacquered tiles,
- * soft-bodied jello (see jelly.ts), polished chrome, and black tiles with
- * glowing pips.
+ * soft-bodied jello (see jelly.ts), polished chrome, and clear glass with
+ * etched pips.
  */
-export type Look = 'classic' | 'jello' | 'chrome' | 'neon';
+export type Look = 'classic' | 'jello' | 'chrome' | 'glass';
 
 export const LOOKS: ReadonlyArray<{ id: Look; label: string }> = [
   { id: 'classic', label: 'Classic' },
   { id: 'jello', label: 'Jello' },
   { id: 'chrome', label: 'Chrome' },
-  { id: 'neon', label: 'Neon' },
+  { id: 'glass', label: 'Glass' },
 ];
 
 export function isLook(x: unknown): x is Look {
@@ -92,9 +92,25 @@ export function skin(
     body = new THREE.MeshPhysicalMaterial(metal);
     face = new THREE.MeshPhysicalMaterial({ ...metal, map: faces.map, bumpMap: faces.bumpMap, bumpScale: 2.5 });
   } else {
-    const black = { color: '#131315', metalness: 0.2, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 };
-    body = new THREE.MeshPhysicalMaterial(black);
-    face = new THREE.MeshPhysicalMaterial({ ...black, emissive: '#d4fa75', emissiveMap: faces.glowMap, emissiveIntensity: 3, bumpMap: faces.bumpMap, bumpScale: 2.5 });
+    // Clear glass: the floor shows through, bent (ior, thickness) and split into faint
+    // colour (dispersion). Light that crosses more glass turns sea-green, so the edges,
+    // seen end-on, come out darker and greener than the faces: that's what reads as glass.
+    const glass = {
+      color: '#ffffff',
+      transmission: 1,
+      thickness: 1,
+      ior: 1.52,
+      dispersion: 4,
+      attenuationColor: new THREE.Color('#a9e3d4'),
+      attenuationDistance: 2.2,
+      roughness: 0,
+      metalness: 0,
+      envMapIntensity: 0.9,
+      specularIntensity: 1,
+    };
+    body = new THREE.MeshPhysicalMaterial(glass);
+    // Etched pips: frosted white where the glow map is white.
+    face = new THREE.MeshPhysicalMaterial({ ...glass, emissive: '#ffffff', emissiveMap: faces.glowMap, emissiveIntensity: 0.55, bumpMap: faces.bumpMap, bumpScale: 1.5 });
   }
   return [body, face, body, body, body, body];
 }
