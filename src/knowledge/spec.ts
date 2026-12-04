@@ -52,12 +52,14 @@ const COUNTRY_17: FacetSpec = { p: 'P17', rel: 'in_country', kind: 'country', ma
 const ORIGIN: FacetSpec = { p: 'P495', rel: 'origin_country', kind: 'country', max: 2 };
 const GENRE: FacetSpec = { p: 'P136', rel: 'has_genre', kind: 'genre', minSl: 10, max: 3 };
 
-interface PersonOpts { maxOcc?: number; evidence?: { p: string; min: number }; facets?: FacetSpec[]; extra?: string }
+interface PersonOpts { occs?: string[]; maxOcc?: number; evidence?: { p: string; min: number }; facets?: FacetSpec[]; extra?: string }
 const person = (
   id: string, noun: string, plural: string, domain: Domain, occ: string, minSl: number, limit: number, o: PersonOpts = {},
 ): CatSpec => ({
   id, noun, plural, domain, etype: 'person', tag: id, group: true,
-  where: `?item wdt:P31 wd:Q5; wdt:P106 wd:${occ}. ${o.extra ?? ''}`, minSl, limit, facets: o.facets ?? [CITIZEN],
+  where: o.occs
+    ? `VALUES ?c { ${[occ, ...o.occs].map((q) => `wd:${q}`).join(' ')} } ?item wdt:P106 ?c; wdt:P31 wd:Q5. ${o.extra ?? ''}`
+    : `?item wdt:P31 wd:Q5; wdt:P106 wd:${occ}. ${o.extra ?? ''}`, minSl, limit, facets: o.facets ?? [CITIZEN],
   ...(o.maxOcc && { maxOcc: o.maxOcc }), ...(o.evidence && { evidence: o.evidence }),
 });
 
@@ -115,7 +117,10 @@ export const SPEC: CatSpec[] = [
   person('painter', 'painter', 'painters', 'art', 'Q1028181', 40, 3000, { evidence: { p: 'P170', min: 2 } }),
   person('writer', 'writer', 'writers', 'literature', 'Q36180', 60, 6000, { evidence: { p: 'P50', min: 2 } }),
   person('poet', 'poet', 'poets', 'literature', 'Q49757', 45, 2400, { evidence: { p: 'P50', min: 1 } }),
-  person('businessperson', 'businessperson', 'businesspeople', 'technology', 'Q43845', 45, 2400, { maxOcc: 10 }),
+  // Entrepreneurs, business magnates, executives, industrialists, bankers and investors as well as plain "businessperson".
+  person('businessperson', 'businessperson', 'businesspeople', 'technology', 'Q43845', 30, 2400, {
+    occs: ['Q131524', 'Q1979607', 'Q2961975', 'Q484876', 'Q6606110', 'Q806798', 'Q557880'], maxOcc: 20,
+  }),
   person('fashion_designer', 'fashion designer', 'fashion designers', 'art', 'Q3501317', 22, 700, { maxOcc: 8 }),
   person('photographer', 'photographer', 'photographers', 'art', 'Q33231', 30, 900, { maxOcc: 8 }),
   person('journalist', 'journalist', 'journalists', 'history', 'Q1930187', 40, 1400, { maxOcc: 10 }),
@@ -264,7 +269,8 @@ export const SPEC: CatSpec[] = [
   { id: 'ship', noun: 'ship', plural: 'ships', domain: 'transport', etype: 'vehicle', where: '?item wdt:P31/wdt:P279* wd:Q11446.', minSl: 12, limit: 2000, facets: [COUNTRY_17] },
   { id: 'disease', noun: 'disease', plural: 'diseases', domain: 'science', etype: 'concept', where: '?item wdt:P31/wdt:P279* wd:Q12136.', minSl: 40, limit: 600 },
   { id: 'mineral', noun: 'mineral', plural: 'minerals', domain: 'science', etype: 'concept', where: '?item wdt:P31/wdt:P279* wd:Q12089225.', minSl: 16, limit: 300 },
-  { id: 'star', noun: 'star', plural: 'stars', domain: 'space', etype: 'concept', where: '?item wdt:P31 wd:Q523.', minSl: 28, limit: 300 },
+  // Stars of every kind, and the double and multiple stars most bright stars are (Alpha Centauri, Mizar).
+  { id: 'star', noun: 'star', plural: 'stars', domain: 'space', etype: 'concept', where: 'VALUES ?c { wd:Q523 wd:Q50053 wd:Q13890 wd:Q878367 wd:Q2088753 } ?item wdt:P31/wdt:P279* ?c.', minSl: 15, limit: 800 },
   { id: 'constellation', noun: 'constellation', plural: 'constellations', domain: 'space', etype: 'concept', where: '?item wdt:P31 wd:Q8928.', minSl: 8, limit: 100 },
   { id: 'battle', noun: 'battle', plural: 'battles', domain: 'history', etype: 'event', group: true, where: '?item wdt:P31/wdt:P279* wd:Q178561.', minSl: 12, limit: 2500, facets: [{ p: 'P17', rel: 'event_place', kind: 'country', max: 1 }] },
   { id: 'war', noun: 'war', plural: 'wars', domain: 'history', etype: 'event', where: '?item wdt:P31/wdt:P279* wd:Q198.', minSl: 40, limit: 400 },

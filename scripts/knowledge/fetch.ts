@@ -15,7 +15,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SPEC, type CatSpec } from '../../src/knowledge/spec';
 
+// KNOWLEDGE_ENDPOINT=qlever ranks candidates on QLever, for categories whose ranking query
+// is too slow for the Wikidata service. Labels and facets still come from Wikidata.
+const QLEVER_RANK = process.env.KNOWLEDGE_ENDPOINT === 'qlever';
 const ENDPOINT = 'https://query.wikidata.org/sparql';
+const QLEVER = 'https://qlever.dev/api/wikidata';
+const PREFIXES = `PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+`;
 const UA = 'domino-trivia-data-build/1.0 (open-source trivia game; CC0 data snapshot)';
 const CACHE = resolve('.cache/knowledge');
 const OUT = resolve('src/knowledge/wd');
@@ -25,26 +35,32 @@ mkdirSync(OUT, { recursive: true });
 type Binding = Record<string, { value: string } | undefined>;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function sparql(query: string, attempt = 0): Promise<Binding[]> {
+async function sparql(query: string, attempt = 0, qlever = false): Promise<Binding[]> {
   try {
-    const res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { Accept: 'application/sparql-results+json', 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ query }).toString(),
-      signal: AbortSignal.timeout(110_000),
-    });
+    // QLever turns away POSTs from a busy client sooner than GETs.
+    const res = qlever
+      ? await fetch(`${QLEVER}?${new URLSearchParams({ query: PREFIXES + query })}`, {
+        headers: { Accept: 'application/sparql-results+json', 'User-Agent': UA },
+        signal: AbortSignal.timeout(110_000),
+      })
+      : await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { Accept: 'application/sparql-results+json', 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ query }).toString(),
+        signal: AbortSignal.timeout(110_000),
+      });
     if (res.status === 429 || res.status >= 500) {
       if (attempt > 6) throw new Error(`SPARQL ${res.status}`);
       const wait = Number(res.headers.get('retry-after')) * 1000 || 4000 * (attempt + 1);
       await sleep(wait);
-      return sparql(query, attempt + 1);
+      return sparql(query, attempt + 1, qlever);
     }
     if (!res.ok) throw new Error(`SPARQL ${res.status}: ${(await res.text()).slice(0, 200)}`);
     return ((await res.json()) as { results: { bindings: Binding[] } }).results.bindings;
   } catch (err) {
     if (attempt > 6) throw err;
     await sleep(3000 * (attempt + 1));
-    return sparql(query, attempt + 1);
+    return sparql(query, attempt + 1, qlever);
   }
 }
 
@@ -95,7 +111,7 @@ async function labelsFor(ids: number[]): Promise<Map<number, { label: string; al
 }
 
 async function fetchCategory(c: CatSpec): Promise<Row[]> {
-  const cands = await sparql(`SELECT ?item ?sl WHERE { ${c.where} ?item wikibase:sitelinks ?sl . FILTER(?sl >= ${c.minSl}) } ORDER BY DESC(?sl) LIMIT ${c.limit}`);
+  const cands = await sparql(`SELECT DISTINCT ?item ?sl WHERE { ${c.where} ?item wikibase:sitelinks ?sl . FILTER(?sl >= ${c.minSl}) } ORDER BY DESC(?sl) LIMIT ${c.limit}`, 0, QLEVER_RANK);
   const slOf = new Map<number, number>();
   for (const r of cands) slOf.set(num(v(r, 'item')), Number(v(r, 'sl')));
   let ids = [...slOf.keys()];

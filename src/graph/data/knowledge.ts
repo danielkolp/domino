@@ -7,6 +7,7 @@ import olympicMedalists from '../../knowledge/olympic-medalists.json';
 import relationshipSupplement from '../../knowledge/relationship-supplement.json';
 import speciesSnapshot from '../../knowledge/species.json';
 import genreParents from '../../knowledge/wd/genre-parents.json';
+import manualQids from './qids.manual.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { vehicleTypes } from './vehicle-types';
@@ -30,6 +31,7 @@ const TAXON_BANKS: Record<string, string> = {
 };
 
 type SpeciesRow = [scientific: string, common: string, aliases: string[], group?: string];
+const MANUAL_QIDS = manualQids as Record<string, string>;
 const GENRE_PARENTS = genreParents as unknown as Record<string, number[]>;
 const SPECIES = speciesSnapshot as unknown as Record<string, SpeciesRow[]>;
 
@@ -277,7 +279,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         const names = spec.etype === 'person' ? [r[1], ...r[3].filter((a) => /\S\s+\S/.test(a))] : [r[1]];
         const cands = names
           .flatMap((n) => byKey.get(key(n)) ?? [])
-          .filter((c) => compatible(c.type, spec.etype) && (!c.qid || c.qid === qid))
+          // A hand-checked id rules out a namesake (Henry Ford II is not Henry Ford).
+          .filter((c) => compatible(c.type, spec.etype) && [c.qid ?? MANUAL_QIDS[c.id]].every((q) => !q || q === qid))
           // One-word names ("Dante", "Pelé") are only the same person when the existing *name* is that word.
           .filter((c) => spec.etype !== 'person' || /\S\s+\S/.test(r[1]) || key(c.name) === key(r[1]))
           // Sócrates the footballer is not Socrates the philosopher.
