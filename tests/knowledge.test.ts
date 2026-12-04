@@ -760,3 +760,17 @@ describe('Name an animal', () => {
     expect(checkPattern(g, q)).toContain('wd:Q729');
   });
 });
+
+describe('Name a rock song', () => {
+  const q = questionsFor(g, 'wd_Q11399').find((x) => x.text === 'Name a rock song.')!;
+  it('counts subgenres, the performer’s genre, and titles two rock songs share', () => {
+    for (const t of ['Smells Like Teen Spirit', 'Bohemian Rhapsody', 'Wonderwall', 'Hey Jude', 'Stairway to Heaven', 'One']) {
+      expect(judge(g, q, t, none).kind, t).toBe('accept');
+    }
+  });
+  it('checks live through subgenres and the performer', () => {
+    const p = checkPattern(g, q)!;
+    expect(p).toContain('wdt:P136/wdt:P279* wd:Q11399');
+    expect(p).toContain('wdt:P175/wdt:P136');
+  });
+});

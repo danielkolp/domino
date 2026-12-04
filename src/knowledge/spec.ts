@@ -170,7 +170,8 @@ export const SPEC: CatSpec[] = [
   },
   {
     id: 'song', noun: 'song', plural: 'songs', domain: 'music', etype: 'song', group: true,
-    where: '?item wdt:P31/wdt:P279* wd:Q134556.', minSl: 12, limit: 6000,
+    // Singles, songs, and the performed musical works most famous songs are now filed as.
+    where: '{ ?item wdt:P31/wdt:P279* wd:Q134556. } UNION { ?item wdt:P31/wdt:P279* wd:Q7366. } UNION { ?item wdt:P31 wd:Q105543609; wdt:P175 []. }', minSl: 12, limit: 9000,
     facets: [{ p: 'P175', rel: 'performed_by', kind: 'person', minSl: 18, max: 1 }, GENRE],
   },
   {

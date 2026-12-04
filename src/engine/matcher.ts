@@ -99,13 +99,14 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     if (ids.length > 1) {
       // A shared checklist name is a valid example when every referent is in
       // this category ("rabbit" is both a word and a species). Count the name
-      // once and let scientific names distinguish its species. A partial name,
-      // or two people with one name, still needs clarification.
+      // once and let scientific names distinguish its species. Two rock songs
+      // called "One" are both rock songs. A partial name, or two people with
+      // one name, or two clubs called Manchester, still needs clarification.
       const plain = (id: string) => {
         const e = g.entities.get(id);
-        return !!e && (!!e.taxon || e.type === 'animal' || e.type === 'thing');
+        return !!e && (!!e.taxon || e.type === 'animal' || e.type === 'thing' || e.type === 'song');
       };
-      if (how !== 'exact' || q.rel !== 'member_of' || q.dir !== 'inv' || !ids.every(plain)) {
+      if (how !== 'exact' || q.dir !== 'inv' || !ids.every(plain)) {
         return { kind: 'ambiguous' };
       }
       const seen = ids.find((id) => used.has(id));

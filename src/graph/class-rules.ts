@@ -96,6 +96,8 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
   vegetable: { pattern: kindOf('Q11004'), type: 'concept' },
   'bread or pastry': { pattern: `{ ${kindOf('Q7802')} } UNION { ${kindOf('Q477248')} }`, type: 'concept' },
   'coffee drink': { pattern: kindOf('Q37756327'), type: 'concept' },
+  // A single, a song, or a performed musical work (how most famous songs are now filed).
+  song: { pattern: `{ ${isA('Q134556')} } UNION { ${isA('Q7366')} } UNION { ?x wdt:P31 wd:Q105543609 ; wdt:P175 [] . }`, type: 'song', override: true },
   // animals
   // Anything whose parent taxa (or the kinds it's a subclass of) reach Animalia: "dog", "crab", "worm".
   animal: { pattern: `?x (wdt:P171|wdt:P279)+ wd:Q729 . ${forward}`, type: 'animal', override: true },

@@ -222,6 +222,13 @@ function directPattern(g: Graph, q: Question): string | null {
   const sq = qidOf(subject);
   if (!p || !sq || !ITEM.test(sq)) return null;
   if (q.dir === 'fwd') return `wd:${sq} wdt:${p} ?x`;
+  if (q.dir === 'inv' && q.rel === 'has_genre') {
+    // A subgenre counts (grunge is rock), and a rock band's songs count as rock songs.
+    const scope = q.group ? groupPattern(g, q.group) : conditions(inverseScope(g, q)).join(' . ');
+    if (q.group && !scope) return null;
+    const genre = `wdt:P136/wdt:P279* wd:${sq} . ${forward}`;
+    return `{ ?x ${genre} } UNION { ?x wdt:P175/${genre} } ${scope ?? ''}`;
+  }
   const scope = conditions(inverseScope(g, q));
   if (q.group && !scope.length) return null;
   return [`?x wdt:${p} wd:${sq}`, ...scope].join(' . ');

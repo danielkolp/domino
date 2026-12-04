@@ -6,6 +6,7 @@ import classSupplement from '../../knowledge/class-supplement.json';
 import olympicMedalists from '../../knowledge/olympic-medalists.json';
 import relationshipSupplement from '../../knowledge/relationship-supplement.json';
 import speciesSnapshot from '../../knowledge/species.json';
+import genreParents from '../../knowledge/wd/genre-parents.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { vehicleTypes } from './vehicle-types';
@@ -29,6 +30,7 @@ const TAXON_BANKS: Record<string, string> = {
 };
 
 type SpeciesRow = [scientific: string, common: string, aliases: string[], group?: string];
+const GENRE_PARENTS = genreParents as unknown as Record<string, number[]>;
 const SPECIES = speciesSnapshot as unknown as Record<string, SpeciesRow[]>;
 
 /** Banks whose members all answer "Name an animal". */
@@ -343,7 +345,10 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       const s = idOf.get(r[0]);
       if (!s) continue;
       for (const f of spec.facets) {
-        for (const q of r[4][f.p] ?? []) {
+        const direct = r[4][f.p] ?? [];
+        // A grunge song is also an alternative rock song and a rock song.
+        const rolled = f.p === 'P136' && spec.domain === 'music' ? direct.flatMap((q) => GENRE_PARENTS[q] ?? []) : [];
+        for (const q of new Set([...direct, ...rolled])) {
           const o = f.kind === 'country' ? countryOf(q) : refEntity(q, f.kind, spec.domain);
           if (o && addEdge(s, f.rel, o) && f.rel === 'director') {
             const film = byQid.get(`Q${r[0]}`);
@@ -352,6 +357,16 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         }
       }
     }
+  }
+
+  // A song takes its performer's genres as well: Queen's songs are rock songs.
+  const genresOf = new Map<string, string[]>();
+  for (const e of [...oldEdges, ...edges]) {
+    if (e.rel === 'has_genre') (genresOf.get(e.s) ?? genresOf.set(e.s, []).get(e.s)!).push(e.o);
+  }
+  for (const e of [...oldEdges, ...edges]) {
+    if (e.rel !== 'performed_by' || typeOf.get(e.s) !== 'song') continue;
+    for (const genre of genresOf.get(e.o) ?? []) addEdge(e.s, 'has_genre', genre, 'music');
   }
 
   if (withRelationships) {
