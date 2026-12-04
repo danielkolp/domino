@@ -31,6 +31,26 @@ const TAXON_BANKS: Record<string, string> = {
 type SpeciesRow = [scientific: string, common: string, aliases: string[], group?: string];
 const SPECIES = speciesSnapshot as unknown as Record<string, SpeciesRow[]>;
 
+/** Banks whose members all answer "Name an animal". */
+const ANIMAL_BANKS = new Set([
+  'lex_bird', 'lex_mammal', 'lex_fish', 'lex_insect', 'lex_reptile',
+  'amphibians', 'marsupials', 'monotremes', 'great_apes', 'big_cats', ...Object.keys(SPECIES),
+]);
+const BREED_HUBS = new Set(['kg_dog_breed', 'kg_cat_breed', 'kg_horse_breed']);
+/** Everyday animal words, added to "Name an animal" when no bank already has them. Name first, then other spellings. */
+const EVERYDAY_ANIMALS: string[][] = [
+  ['crab'], ['lobster'], ['shrimp', 'prawn'], ['crayfish', 'crawfish', 'crawdad'], ['krill'], ['barnacle'],
+  ['octopus'], ['squid'], ['cuttlefish'], ['nautilus'], ['snail'], ['slug'], ['clam'], ['oyster'], ['mussel'], ['scallop'],
+  ['worm'], ['earthworm'], ['leech'], ['jellyfish'], ['starfish', 'sea star'], ['sea urchin'], ['sea cucumber'],
+  ['sea anemone', 'anemone'], ['coral'], ['sponge', 'sea sponge'], ['spider'], ['tarantula'], ['scorpion'], ['tick'], ['mite'],
+  ['centipede'], ['millipede'], ['butterfly'], ['moth'], ['dragonfly'], ['grasshopper'], ['cricket'], ['cockroach', 'roach'],
+  ['termite'], ['flea'], ['louse', 'lice'], ['ladybird', 'ladybug'], ['wasp'], ['hornet'], ['mosquito'], ['caterpillar'],
+  ['snake'], ['eagle'], ['hawk'], ['falcon'], ['vulture'], ['hamster'], ['gerbil'], ['guinea pig'], ['ferret'],
+  ['seal'], ['sea lion'], ['walrus'], ['newt'], ['salamander'], ['frog'], ['toad'], ['tadpole'], ['turtle'], ['tortoise'],
+  ['pony'], ['donkey'], ['mule'], ['bull'], ['ox', 'oxen'], ['calf'], ['puppy'], ['kitten'], ['lamb'], ['piglet'], ['foal'],
+  ['dinosaur'], ['skunk'], ['lynx'], ['shrew'], ['vole'], ['dormouse'], ['chameleon'], ['cobra'], ['viper'], ['pufferfish', 'puffer fish', 'blowfish'], ['aphid'], ['silkworm'], ['glowworm'], ['tapeworm'], ['opossum', 'possum'], ['porcupine'], ['mongoose'], ['weasel'], ['stoat'], ['mink'], ['chipmunk'], ['shark'], ['whale'], ['lizard'], ['tuna'], ['goldfish'], ['eel'], ['seahorse', 'sea horse'], ['stingray', 'ray'], ['piranha'], ['catfish'],
+];
+
 function taxonCheck(bank: string): Entity['wd'] {
   const qid = TAXON_BANKS[bank];
   return qid ? [{ p: 'P171', v: [qid], closure: true }] : undefined;
@@ -526,6 +546,29 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     if (entry.taxon && entry.taxon !== member.taxon) continue;
     member.aliases = [...new Set([...member.aliases, ...entry.aliases])];
     redundantLexiconEdges.add(edge);
+  }
+
+  /* ---------- "Name an animal": every animal the archive knows ---------- */
+  if (hubs.has('kg_animal')) {
+    const allEdges = [...oldEdges, ...edges];
+    const merged = new Set([...redundantLexiconEdges].map((edge) => edge.split('|')[0]));
+    // A breed is a kind of dog, not an animal of its own: "Labrador" doesn't answer "Name an animal".
+    const breeds = new Set(allEdges.filter((e) => e.rel === 'member_of' && BREED_HUBS.has(e.o)).map((e) => e.s));
+    const animals = new Set(allEdges.filter((e) => e.rel === 'member_of' && e.o === 'kg_animal').map((e) => e.s));
+    const join = (id: string) => {
+      if (animals.has(id) || breeds.has(id) || merged.has(id)) return;
+      if (addEdge(id, 'member_of', 'kg_animal', 'nature')) animals.add(id);
+    };
+    for (const e of allEdges) if (e.rel === 'member_of' && ANIMAL_BANKS.has(e.o)) join(e.s);
+    for (const e of [...ents, ...entities]) if (e.type === 'animal') join(e.id);
+    for (const [name, ...syn] of EVERYDAY_ANIMALS) {
+      const known = [name, ...syn].some((n) => (byKey.get(key(n)) ?? []).some((c) => animals.has(c.id)));
+      if (known) continue;
+      const e = addEntity({
+        id: `lx_animal_${slug(name)}`, name, type: 'thing', domain: 'nature', fame: 5, aliases: syn, tags: [],
+      });
+      join(e.id);
+    }
   }
 
   /* ---------- topical adjacency between hubs ---------- */

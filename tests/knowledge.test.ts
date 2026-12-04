@@ -747,3 +747,16 @@ describe('men’s World Cup editions', () => {
     expect(judge(g, q, typed, none)).toMatchObject({ kind: 'accept', id });
   });
 });
+
+describe('Name an animal', () => {
+  const q = questionsFor(g, 'kg_animal').find((x) => x.text === 'Name an animal.')!;
+  it('accepts everyday animals, from species banks, word lists and the added list', () => {
+    for (const t of ['dog', 'cow', 'whale', 'rabbit', 'crab', 'snail', 'octopus', 'butterfly', 'snake', 'starfish', 'skunk']) {
+      expect(judge(g, q, t, none).kind, t).toBe('accept');
+    }
+  });
+  it('leaves breeds out and checks the rest against Animalia', () => {
+    expect(judge(g, q, 'Labrador Retriever', none).kind).not.toBe('accept');
+    expect(checkPattern(g, q)).toContain('wd:Q729');
+  });
+});

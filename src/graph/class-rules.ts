@@ -97,6 +97,8 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
   'bread or pastry': { pattern: `{ ${kindOf('Q7802')} } UNION { ${kindOf('Q477248')} }`, type: 'concept' },
   'coffee drink': { pattern: kindOf('Q37756327'), type: 'concept' },
   // animals
+  // Anything whose parent taxa (or the kinds it's a subclass of) reach Animalia: "dog", "crab", "worm".
+  animal: { pattern: `?x (wdt:P171|wdt:P279)+ wd:Q729 . ${forward}`, type: 'animal', override: true },
   mammal: { pattern: taxon('Q7377'), type: 'animal' },
   bird: { pattern: taxon('Q5113'), type: 'animal' },
   reptile: { pattern: taxon('Q10811'), type: 'animal' },
