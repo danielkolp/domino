@@ -1,6 +1,6 @@
 import { surnamesOf, type Graph } from '../graph/graph';
 import { REL } from '../graph/relations';
-import { GENERIC_WORDS, autoAliases, distance, key, singular, stemKey, tolerance, words } from './normalize';
+import { GENERIC_WORDS, autoAliases, distance, key, root, singular, stemKey, tolerance, words } from './normalize';
 import type { Question } from './questions';
 
 export type AcceptHow = 'exact' | 'variant' | 'surname' | 'partial' | 'fuzzy' | 'external';
@@ -70,12 +70,6 @@ function answerIndex(g: Graph, q: Question): AnswerIndex {
   const built = { exact, canonical, preferred, stem, seqs, asked };
   indexes.set(q, built);
   return built;
-}
-
-/** A loose root, to spot an answer word the question already says ("cooled", "cooling" → "cool"). */
-function root(w: string): string {
-  const s = singular(w);
-  return s.length > 5 ? s.replace(/(ing|ed|er)$/, '') : s;
 }
 
 /** Typed words are a run of consecutive words inside `name` (or the other way round for short names). */

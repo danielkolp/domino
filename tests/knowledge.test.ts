@@ -520,6 +520,29 @@ describe('live verification against Wikidata', () => {
     expect(checkPattern(g, { ...q, subject: 'paris', dir: 'inv', rel: 'born_city', group: 'missing group' })).toBeNull();
   });
 
+  it('finds a name typed differently from every title, and only that name', async () => {
+    const q = hubQ('kg_video_game');
+    const page = (title: string, id: string) => ({ title, ns: 0, pageprops: { wikibase_item: id } });
+    const requests: string[] = [];
+    const fetchFn = (async (input: URL | RequestInfo) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes('wbsearchentities')) return Response.json({ search: [] });
+      if (url.includes('generator=search')) {
+        return Response.json({ query: { pages: [page('Obscure Indie Sequel', 'Q8'), page('Obscure Indie (video game)', 'Q7')] } });
+      }
+      if (url.includes('wikipedia')) return Response.json({ query: { pages: [{ title: 'x', missing: true }] } });
+      return Response.json({ results: { bindings: [{ x: { value: 'http://www.wikidata.org/entity/Q7' } }, { x: { value: 'http://www.wikidata.org/entity/Q8' } }] } });
+    }) as typeof fetch;
+    // "game" is the question's own word, and word order doesn't matter.
+    await expect(verifyOnline(g, q, 'the indie game Obscure', { fetchFn })).resolves.toMatchObject({ qid: 'Q7', label: 'Obscure Indie (video game)' });
+    expect(requests.some((u) => u.includes('generator=search'))).toBe(true);
+    // Nothing beyond the question's words: no search at all.
+    requests.length = 0;
+    await expect(verifyOnline(g, q, 'video game', { fetchFn })).resolves.toBeNull();
+    expect(requests.some((u) => u.includes('generator=search'))).toBe(false);
+  });
+
   it('can prove a matching athlete through direct statements when the query service is unavailable', async () => {
     const claim = (id: string) => ({ rank: 'normal', mainsnak: { datavalue: { value: { id } } } });
     const fetchFn = (async (input: URL | RequestInfo) => {

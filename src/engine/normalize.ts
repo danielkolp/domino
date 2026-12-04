@@ -92,6 +92,27 @@ export function words(input: string): string[] {
   return s.split(' ').filter(Boolean).map(foldWord);
 }
 
+/** A loose root, to spot an answer word the question already says ("cooled", "cooling" → "cool"). */
+export function root(w: string): string {
+  const s = singular(w);
+  return s.length > 5 ? s.replace(/(ing|ed|er)$/, '') : s;
+}
+
+const FILLER = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'on', 'at', 'for']);
+
+/**
+ * What a name says beyond the question, in no particular order: "2006 men's
+ * FIFA world cup" and "2006 FIFA World Cup" both come to "2006" when asked
+ * for an edition of the men's FIFA World Cup. Empty when nothing is left.
+ */
+export function coreWords(name: string, asked: ReadonlySet<string>): string {
+  return words(name.replace(/\s*\([^)]*\)\s*$/, ''))
+    .map(singular)
+    .filter((w) => !FILLER.has(w) && !asked.has(root(w)))
+    .sort()
+    .join(' ');
+}
+
 /** Compact key: lower-case letters and numbers, preserving non-Latin script. */
 export function key(input: string): string {
   return words(input).join('');

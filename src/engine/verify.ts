@@ -5,7 +5,7 @@ import { COMPANY_NOUNS, PERSON_NOUNS } from '../graph/relations';
 import type { Entity, EType } from '../graph/schema';
 import { REL_PATHS, TYPE_CLASSES } from '../graph/wikidata-map';
 import type { Question } from './questions';
-import { key } from './normalize';
+import { coreWords, key, root, words } from './normalize';
 
 /**
  * Live verification against Wikidata, used only when the bundled archive can
@@ -262,6 +262,36 @@ interface Candidate {
   aliases?: string[];
 }
 
+/** The question's own words, as roots: an answer needn't repeat them. */
+function askedWords(q: Question): Set<string> {
+  return new Set(words(q.text.replace(/\*/g, '')).map(root));
+}
+
+/**
+ * Wikipedia's full-text search, for a name typed differently from every title
+ * and alias ("2006 men's FIFA world cup"). A page counts only if its title says
+ * the same as the typed name once the question's own words and filler are set
+ * aside; the class check that follows still has to pass.
+ */
+async function wikipediaSearch(f: Fetcher, init: RequestInit, text: string, asked: ReadonlySet<string>): Promise<Candidate[]> {
+  const typed = coreWords(text, asked);
+  if (!typed) return [];
+  const url = new URL(WIKIPEDIA);
+  url.search = new URLSearchParams({
+    action: 'query', generator: 'search', gsrsearch: text, gsrlimit: '8', gsrnamespace: '0',
+    prop: 'pageprops', ppprop: 'wikibase_item|disambiguation', format: 'json', formatversion: '2', origin: '*',
+  }).toString();
+  const response = await f(url, init);
+  if (!response.ok) return [];
+  const { query } = await response.json() as { query?: {
+    pages?: { title: string; ns?: number; pageprops?: { wikibase_item?: string; disambiguation?: string } }[];
+  } };
+  return (query?.pages ?? [])
+    .filter((p) => p.ns === 0 && p.pageprops?.disambiguation === undefined && ITEM.test(p.pageprops?.wikibase_item ?? ''))
+    .filter((p) => coreWords(p.title, asked) === typed)
+    .map((p) => ({ id: p.pageprops!.wikibase_item!, label: p.title }));
+}
+
 async function wikipediaTitle(f: Fetcher, init: RequestInit, text: string): Promise<Candidate | undefined> {
   const url = new URL(WIKIPEDIA);
   url.search = new URLSearchParams({
@@ -359,12 +389,19 @@ export async function verifyOnline(
     if (signal.aborted) return null;
     const result = response?.ok ? await response.json() as { search?: Candidate[] } : {};
     const typed = key(text);
-    const hits = new Map((result.search ?? [])
-      .filter((h) => ITEM.test(h.id) && [h.label, h.match?.text, ...(h.aliases ?? [])].some((name) => name && key(name) === typed))
-      .map((h) => [h.id, h]));
+    const asked = askedWords(q);
+    const core = coreWords(text, asked);
+    const names = (h: Candidate) => [h.label, h.match?.text, ...(h.aliases ?? [])].filter((name): name is string => !!name);
+    const exact = (result.search ?? []).filter((h) => ITEM.test(h.id) && names(h).some((name) => key(name) === typed));
+    // Failing an exact name, the same name with the question's words added or left out.
+    const reworded = (result.search ?? []).filter((h) => ITEM.test(h.id) && !!core && names(h).some((name) => coreWords(name, asked) === core));
+    const hits = new Map((exact.length ? exact : reworded).map((h) => [h.id, h]));
     if (!hits.size && !signal.aborted && !text.includes('|')) {
       const page = await wikipediaTitle(f, init, text);
       if (page) hits.set(page.id, page);
+    }
+    if (!hits.size && !signal.aborted && !text.includes('|')) {
+      for (const page of await wikipediaSearch(f, init, text, asked).catch(() => [])) hits.set(page.id, page);
     }
     if (!hits.size || signal.aborted) return null;
     if (!pattern) {
