@@ -11,7 +11,7 @@ export interface MissingAnswer {
   question: string;
   answer: string;
   matched: string | null;
-  reason: 'wrong' | 'timeout';
+  reason: 'wrong' | 'timeout' | 'gave_up';
   mode: 'free' | 'daily';
   difficulty: string | null;
   seed: string | null;

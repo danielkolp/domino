@@ -61,7 +61,7 @@ export interface Active {
 }
 
 export interface EndInfo {
-  reason: 'wrong' | 'timeout' | 'exhausted';
+  reason: 'wrong' | 'timeout' | 'gave_up' | 'exhausted';
   question?: Question;
   typed?: string;
   wrongId?: string;
@@ -515,7 +515,13 @@ export function timeout(g: Graph, run: Run, typed: string): Run {
   return end(g, run, 'timeout', typed);
 }
 
-function end(g: Graph, run: Run, reason: 'wrong' | 'timeout', typed: string, wrongId?: string): Run {
+/** The player doesn't know: end the run here and show what would have counted. */
+export function giveUp(g: Graph, run: Run, typed: string): Run {
+  if (!run.active || run.over) return run;
+  return end(g, run, 'gave_up', typed);
+}
+
+function end(g: Graph, run: Run, reason: 'wrong' | 'timeout' | 'gave_up', typed: string, wrongId?: string): Run {
   const a = run.active!;
   const q = a.picked.question;
   const birthplace = wrongId && q.rel === 'born_city' && q.dir === 'inv'

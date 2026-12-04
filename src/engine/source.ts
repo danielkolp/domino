@@ -4,7 +4,7 @@ import { warmNames, type Graph } from '../graph/graph';
 import { seedPromptGroups } from './selector';
 import type { Entity } from '../graph/schema';
 import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
-import { accept, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
+import { accept, giveUp, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
 import { judge, type Verdict } from './matcher';
 import { key } from './normalize';
 import { fameFromLinks } from './rarity';
@@ -32,6 +32,7 @@ export interface QuestionSource {
   start(opts: SourceStart): Run;
   submit(run: Run, input: string, ms: number): SubmitResult;
   timeout(run: Run, typed: string): Run;
+  giveUp(run: Run, typed: string): Run;
   entity(id: string): Entity | undefined;
   /** Can the active question be checked live against Wikidata? */
   canVerify(run: Run): boolean;
@@ -68,6 +69,9 @@ export class LocalGraphSource implements QuestionSource {
   }
   timeout(run: Run, typed: string): Run {
     return timeout(this.g, run, typed);
+  }
+  giveUp(run: Run, typed: string): Run {
+    return giveUp(this.g, run, typed);
   }
   entity(id: string): Entity | undefined {
     return this.g.entities.get(id) ?? this.external.get(id);

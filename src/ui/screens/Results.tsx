@@ -46,6 +46,7 @@ function verdictLine(run: Run): string {
   const r = run.over?.reason;
   if (r === 'exhausted') return 'No more questions in this chain.';
   if (r === 'timeout') return 'Time ran out.';
+  if (r === 'gave_up') return 'You gave up.';
   return 'Wrong answer.';
 }
 
@@ -270,7 +271,7 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
                       <dd>{over.progress.got} of {over.progress.need} named</dd>
                     </>
                   )}
-                  <dt className="caps">{over.reason === 'timeout' ? 'Typed before time ran out' : 'Your answer'}</dt>
+                  <dt className="caps">{over.reason === 'timeout' ? 'Typed before time ran out' : over.reason === 'gave_up' ? 'Typed before giving up' : 'Your answer'}</dt>
                   <dd>
                     {over.typed && over.reason === 'wrong' ? <s className="atlas-wrong">{over.typed}</s> : over.typed || 'No answer'}
                   </dd>

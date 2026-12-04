@@ -108,6 +108,11 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
     breakChain(source.timeout(run, value));
   }, [collapsing, run, value, source, breakChain]);
 
+  const surrender = () => {
+    if (collapsing || !run.active || breaking.current || ended.current || lookup.current) return;
+    breakChain(source.giveUp(run, value));
+  };
+
   const left = useCountdown({ deadline, running: !!active && !collapsing && !checking, onExpire });
 
   const reject = (msg: string) => {
@@ -465,7 +470,9 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                   : collapsing
                   ? run.over?.reason === 'timeout'
                     ? 'Time’s up.'
-                    : 'Incorrect.'
+                    : run.over?.reason === 'gave_up'
+                      ? 'You gave up.'
+                      : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className="inline-block shake">{feedback.msg}</span>
                     : prev?.spellingCorrected && prevName
@@ -477,10 +484,17 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
                       : run.multi ? 'Single-answer round'
                       : compact ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
-              {compact && !collapsing && (
-                <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
-                  Submit ↵
-                </button>
+              {!collapsing && (
+                <div className="flex flex-none items-center gap-2">
+                  <button type="button" onClick={surrender} disabled={checking || !active} className="game-util">
+                    Give up
+                  </button>
+                  {compact && (
+                    <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                      Submit ↵
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </form>

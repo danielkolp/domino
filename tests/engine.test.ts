@@ -2,7 +2,7 @@ import { bestFor, bestKey, load } from '../src/state/storage';
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES, runTier, tierFor, TIERS, type Difficulty } from '../src/config/difficulty';
 import { dailyNumber, dailySeed } from '../src/engine/daily';
-import { startRun, submit, timeout, type Run } from '../src/engine/game';
+import { giveUp, startRun, submit, timeout, type Run } from '../src/engine/game';
 import { judge } from '../src/engine/matcher';
 import { questionsFor } from '../src/engine/questions';
 import { difficultyOf } from '../src/engine/selector';
@@ -62,6 +62,17 @@ describe('run lifecycle', () => {
     expect(over.over?.reason).toBe('timeout');
     expect(over.over?.examples.length).toBeGreaterThan(0);
     expect(over.over?.explanation.length).toBeGreaterThan(5);
+  });
+
+  it('giving up ends the run and shows what would have counted', () => {
+    const run = playScripted('GIVEUP', 3);
+    const over = giveUp(g, run, 'no idea');
+    expect(over.active).toBeNull();
+    expect(over.chain.length).toBe(3);
+    expect(over.over).toMatchObject({ reason: 'gave_up', typed: 'no idea' });
+    expect(over.over?.examples.length).toBeGreaterThan(0);
+    expect(over.over?.explanation.length).toBeGreaterThan(5);
+    expect(giveUp(g, over, '')).toBe(over);
   });
 
   it('a provably wrong answer ends the run', () => {
