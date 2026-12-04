@@ -707,3 +707,20 @@ describe('submitted answer checks', () => {
     }
   });
 });
+
+describe('men’s World Cup editions', () => {
+  const q = hubQ('soccer_men_s_fifa_world_cup');
+  it('lists all 23 tournaments, 1930–2026, as a complete list', () => {
+    expect(q.closed).toBe(true);
+    expect(q.answers).toHaveLength(23);
+  });
+  it.each([
+    ['2006 men\'s FIFA world cup', 'soccer_world_cup_2006'],
+    ['2002 men\'s world cup', 'soccer_world_cup_2002'],
+    ['World Cup 2018', 'soccer_world_cup_2018'],
+    ['Germany 2006', 'soccer_world_cup_2006'],
+    ['Qatar 2022', 'soccer_2022_world_cup'],
+  ])('accepts %s', (typed, id) => {
+    expect(judge(g, q, typed, none)).toMatchObject({ kind: 'accept', id });
+  });
+});

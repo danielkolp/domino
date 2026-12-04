@@ -176,6 +176,9 @@ export function openDataModule(existing: DataModule[]): DataModule {
   }
 
   const westGermany = add('history', ['world_cup_west_germany', 'West Germany', 'state', 4, { a: 'Federal Republic of Germany' }]);
+  // "Name an edition of the men's FIFA World Cup": every edition is here, so the list is complete.
+  const mensCup = find('Men’s FIFA World Cup', 'hub');
+  if (mensCup) mensCup.complete = true;
   const resolveTeam = (code: string) =>
     countryByCode.get(code) ?? find(code, 'concept', (e) => e.domain === 'soccer');
   for (const [division, results] of [['men', mensResults], ['women', womensResults]] as const) {
@@ -192,6 +195,7 @@ export function openDataModule(existing: DataModule[]): DataModule {
         `soccer_${division}_world_cup_${year}`, editionName, 'concept', 4, { a: names.join('|') },
       ]);
       edition.aliases = [...new Set([...edition.aliases, ...names])];
+      if (division === 'men' && mensCup) link(edition.id, 'member_of', mensCup.id);
       const champion = resolveTeam(championCode);
       if (champion) link(edition.id, 'world_cup_winner', champion.id);
       if (division === 'men' && [1954, 1974, 1990].includes(year)) {
@@ -199,7 +203,10 @@ export function openDataModule(existing: DataModule[]): DataModule {
       }
       for (const code of hostCodes) {
         const host = resolveTeam(code);
-        if (host) link(edition.id, 'world_cup_host', host.id);
+        if (!host) continue;
+        link(edition.id, 'world_cup_host', host.id);
+        // "Germany 2006", "Qatar 2022": how people often name a tournament.
+        if (division === 'men' && !edition.aliases.includes(`${host.name} ${year}`)) edition.aliases.push(`${host.name} ${year}`);
       }
       if (division === 'men' && year === 1974) link(edition.id, 'world_cup_host', westGermany.id);
     }
