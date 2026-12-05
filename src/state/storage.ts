@@ -1,5 +1,6 @@
 /** Local persistence: preferences, statistics, personal best, daily results. */
 import type { Run, RunSettings } from '../engine/game';
+import { newInstallId, type ReportLog } from '../engine/report';
 
 const KEY = 'domino:v1';
 
@@ -24,6 +25,13 @@ export interface Saved {
   bests: Record<string, number>;
   /** Recently asked question ids, newest last (keeps free runs fresh). */
   seen: string[];
+  /** Best score per kind of run (scoreKey). Chain bests above are unchanged. */
+  scoreBests: Record<string, number>;
+  /** This device's run of each challenge it sent or played: the encoded reply, newest last. */
+  challenges: Record<string, string>;
+  /** Made up on this device, only to limit how often reports can be sent. */
+  installId?: string;
+  reportLog: ReportLog;
 }
 
 const DEFAULTS: Saved = {
@@ -38,6 +46,9 @@ const DEFAULTS: Saved = {
   settings: {},
   bests: {},
   seen: [],
+  scoreBests: {},
+  challenges: {},
+  reportLog: [],
 };
 
 export function bestFor(saved: Saved, settings: RunSettings): number {
@@ -50,6 +61,29 @@ export function bestKey({ topic, difficulty = 'classic', multi, crowd }: RunSett
   if (crowd) return `${topic ?? 'mixed'}:${difficulty}:crowd`;
   if (multi) return `${topic ?? 'mixed'}:${difficulty}:several`;
   if (topic || difficulty !== 'classic') return `${topic ?? 'mixed'}:${difficulty}`;
+}
+
+/** Score bests are kept apart per rules: Classic multiplies, Daily and Crazy don't. */
+export function scoreKey(run: Pick<Run, 'mode' | 'classic' | 'topic' | 'difficulty' | 'multi' | 'crowd'>): string {
+  if (run.mode === 'daily') return 'daily';
+  return `${run.classic ? 'classic:' : ''}${bestKey(run) ?? 'mixed:classic'}`;
+}
+
+const MAX_CHALLENGES = 50;
+
+export function rememberChallenge(id: string, reply: string): Saved {
+  return update((s) => {
+    const kept = Object.entries(s.challenges).filter(([k]) => k !== id).slice(-(MAX_CHALLENGES - 1));
+    return { ...s, challenges: Object.fromEntries([...kept, [id, reply]]) };
+  });
+}
+
+export function installId(): string {
+  const saved = load().installId;
+  if (saved) return saved;
+  const id = newInstallId();
+  update((s) => ({ ...s, installId: id }));
+  return id;
 }
 
 export function load(): Saved {

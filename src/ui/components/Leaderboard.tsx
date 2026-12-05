@@ -5,9 +5,11 @@ import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import type { Run, RunSettings } from '../../engine/game';
 import {
-  boardFor, boardParts, entryFor, markSent, MAX_NAME, placeOf, saveName, savedName, sentAs, submitEntry, topOf, type Row,
+  boardFor, boardParts, boardTarget, classicAvailable, classicBoardFor, classicBoardsEnabled, classicEntryFor, entryFor, markSent, MAX_NAME,
+  placeClassic, placeOf, saveName, savedName, sentAs, submitClassic, submitEntry, topClassic, topOf, type BoardTarget,
 } from '../../engine/leaderboard';
-import { reportConfig } from '../../engine/report';
+import { reportConfig, type ReportConfig } from '../../engine/report';
+import { scoreOf } from '../../engine/score';
 import type { Domain } from '../../graph/schema';
 
 const ANSWERS: Record<string, string> = { single: 'One answer', several: 'Several', crazy: 'Crazy' };
@@ -17,16 +19,32 @@ export function boardLabel(board: string): string {
   const p = boardParts(board);
   if (p.daily) return `Daily № ${pad3(dailyNumber(p.daily))}`;
   const diff = DIFFICULTIES[p.difficulty as Difficulty]?.label ?? p.difficulty;
-  return `${topicLabel(p.topic === 'mixed' ? undefined : (p.topic as Domain))} · ${diff} · ${ANSWERS[p.answers ?? ''] ?? p.answers}`;
+  return `${p.classic ? 'Classic · ' : ''}${topicLabel(p.topic === 'mixed' ? undefined : (p.topic as Domain))} · ${diff} · ${ANSWERS[p.answers ?? ''] ?? p.answers}`;
+}
+
+/** A board row as drawn: chain boards rank chain length, Classic boards rank Score. */
+interface Shown {
+  id: number;
+  name: string;
+  score: number;
+  meta: string;
+}
+
+async function readBoard(board: string, config: ReportConfig): Promise<Shown[] | null> {
+  const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+  if (boardParts(board).classic) {
+    return (await topClassic(board, config))?.map((r) => ({ id: r.id, name: r.name, score: r.score, meta: `chain ${r.chain} · ${secs(r.avg_ms)}` })) ?? null;
+  }
+  return (await topOf(board, config))?.map((r) => ({ id: r.id, name: r.name, score: r.score, meta: `${r.points} pts · ${secs(r.avg_ms)}` })) ?? null;
 }
 
 /** The board's top runs; reload() after adding one. */
 function useBoard(board: string) {
   const config = reportConfig();
-  const [rows, setRows] = useState<Row[] | null | 'loading'>('loading');
+  const [rows, setRows] = useState<Shown[] | null | 'loading'>('loading');
   const load = useCallback(async () => {
     if (!config) return;
-    setRows((await topOf(board, config)) ?? null);
+    setRows(await readBoard(board, config));
   }, [board, config?.url, config?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setRows('loading');
@@ -35,7 +53,7 @@ function useBoard(board: string) {
   return { rows, reload: load };
 }
 
-function BoardTable({ rows, mine }: { rows: Row[] | null | 'loading'; mine?: { name: string; score: number } }) {
+function BoardTable({ rows, mine }: { rows: Shown[] | null | 'loading'; mine?: { name: string; score: number } }) {
   if (rows === 'loading') return <p className="lb-note">Loading the board…</p>;
   if (rows === null) return <p className="lb-note">Couldn’t load the board. Check your connection.</p>;
   if (!rows.length) return <p className="lb-note">No runs yet. Be the first.</p>;
@@ -48,7 +66,7 @@ function BoardTable({ rows, mine }: { rows: Row[] | null | 'loading'; mine?: { n
             <span className="lb-rank">{pad3(i + 1)}</span>
             <span className="lb-name">{r.name}</span>
             <span className="lb-score">{r.score}</span>
-            <span className="lb-meta">{r.points} pts · {(r.avg_ms / 1000).toFixed(1)} s</span>
+            <span className="lb-meta">{r.meta}</span>
           </li>
         );
       })}
@@ -58,32 +76,54 @@ function BoardTable({ rows, mine }: { rows: Row[] | null | 'loading'; mine?: { n
 
 type SendState = 'idle' | 'sending' | 'failed';
 
+const CLOSED = 'Classic score boards aren’t open yet. This run is kept on your device.';
+
 /** Results page: add this run under a name, and see the board it competes on. Hidden when Supabase isn't set up. */
 export function RunLeaderboard({ run, answerName }: { run: Run; answerName(id: string): string }) {
   const config = reportConfig();
-  const board = boardFor(run);
-  const { rows, reload } = useBoard(board);
+  const target = boardTarget(run);
+  // A Classic board is only offered once it's known to be there.
+  const [open, setOpen] = useState<boolean | null>(target?.kind === 'classic' ? null : true);
+  useEffect(() => {
+    if (config && target?.kind === 'classic') void classicAvailable(config).then(setOpen);
+  }, [config?.url, target?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!config) return null;
+  if (!target) return <p className="lb-note">{run.challenge ? 'Challenge runs aren’t ranked.' : CLOSED}</p>;
+  if (open === null) return <p className="lb-note">Loading the board…</p>;
+  if (!open) return <p className="lb-note">{CLOSED}</p>;
+  return <Ranked run={run} target={target} config={config} answerName={answerName} />;
+}
+
+function Ranked({ run, target, config, answerName }: { run: Run; target: NonNullable<BoardTarget>; config: ReportConfig; answerName(id: string): string }) {
+  const classic = target.kind === 'classic';
+  const { rows, reload } = useBoard(target.board);
   const [sent, setSent] = useState<string | null>(() => sentAs(run));
   const [name, setName] = useState(savedName);
   const [state, setState] = useState<SendState>('idle');
   const [place, setPlace] = useState<{ rank: number; of: number } | null>(null);
-  if (!config) return null;
+  const myScore = classic ? Math.round(scoreOf(run.chain)) : run.chain.length;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const entry = entryFor(run, name, answerName);
-    if (!entry) return;
-    setState('sending');
-    if (!(await submitEntry(entry, config))) {
-      setState('failed');
-      return;
-    }
-    saveName(entry.name);
-    markSent(run, entry.name);
-    setSent(entry.name);
-    setState('idle');
-    setPlace(await placeOf(entry, config));
-    await reload();
+    // Each kind of board has its own entry, table and ranking.
+    const add = async <T extends { name: string }>(
+      entry: T | null, send: (e: T, c: ReportConfig) => Promise<boolean>, rank: (e: T, c: ReportConfig) => Promise<{ rank: number; of: number } | null>,
+    ) => {
+      if (!entry) return;
+      setState('sending');
+      if (!(await send(entry, config))) {
+        setState('failed');
+        return;
+      }
+      saveName(entry.name);
+      markSent(run, entry.name);
+      setSent(entry.name);
+      setState('idle');
+      setPlace(await rank(entry, config));
+      await reload();
+    };
+    if (classic) await add(classicEntryFor(run, name, answerName), submitClassic, placeClassic);
+    else await add(entryFor(run, name, answerName), submitEntry, placeOf);
   };
 
   return (
@@ -117,11 +157,13 @@ export function RunLeaderboard({ run, answerName }: { run: Run; answerName(id: s
             </button>
           </div>
           <p className="atlas-report-note" role="status">
-            {state === 'failed' ? 'Couldn’t add it. Check your connection and try again.' : 'Shows your name, chain, rarity points and time to everyone.'}
+            {state === 'failed' ? 'Couldn’t add it. Check your connection and try again.'
+              : classic ? 'Shows your name, score, chain, rarity points and time to everyone.'
+              : 'Shows your name, chain, rarity points and time to everyone.'}
           </p>
         </form>
       )}
-      <BoardTable rows={rows} mine={sent ? { name: sent, score: run.chain.length } : undefined} />
+      <BoardTable rows={rows} mine={sent ? { name: sent, score: myScore } : undefined} />
     </div>
   );
 }
@@ -130,10 +172,13 @@ export function RunLeaderboard({ run, answerName }: { run: Run; answerName(id: s
 export function LeaderboardDialog({ today, settings, onClose }: { today: string; settings: RunSettings; onClose(): void }) {
   const reduce = useReducedMotion();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [kind, setKind] = useState<'daily' | 'free'>('daily');
+  const [kind, setKind] = useState<'daily' | 'classic' | 'free'>('daily');
+  const classic = classicBoardsEnabled();
+  const tabs = classic ? (['daily', 'classic', 'free'] as const) : (['daily', 'free'] as const);
+  const tabName = { daily: 'Today’s Daily', classic: 'Classic', free: classic ? 'Chain boards' : 'Free play' };
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.difficulty ?? 'classic');
   const free = { ...settings, mode: 'free' as const, difficulty };
-  const board = kind === 'daily' ? boardFor({ mode: 'daily', dateKey: today }) : boardFor(free);
+  const board = kind === 'daily' ? boardFor({ mode: 'daily', dateKey: today }) : kind === 'classic' ? classicBoardFor(free) : boardFor(free);
   const { rows } = useBoard(board);
 
   useEffect(() => {
@@ -176,13 +221,13 @@ export function LeaderboardDialog({ today, settings, onClose }: { today: string;
         <h2 id="lb-title" className="howto-title">Leader<br /><span style={{ marginLeft: '0.9em' }}>board</span></h2>
 
         <div className="lb-tabs" role="tablist" aria-label="Board">
-          {(['daily', 'free'] as const).map((k) => (
+          {tabs.map((k) => (
             <button key={k} role="tab" aria-selected={kind === k} className="lb-tab" onClick={() => setKind(k)}>
-              {k === 'daily' ? 'Today’s Daily' : 'Free play'}
+              {tabName[k]}
             </button>
           ))}
         </div>
-        {kind === 'free' && (
+        {kind !== 'daily' && (
           <div className="lb-tabs" role="radiogroup" aria-label="Difficulty">
             {(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => (
               <button key={d} role="radio" aria-checked={difficulty === d} className="lb-tab small" onClick={() => setDifficulty(d)}>
@@ -191,7 +236,7 @@ export function LeaderboardDialog({ today, settings, onClose }: { today: string;
             ))}
           </div>
         )}
-        <p className="micro lb-board">{boardLabel(board)}{kind === 'free' && ' · topic and answer mode from your run setup'}</p>
+        <p className="micro lb-board">{boardLabel(board)}{kind !== 'daily' && ' · topic and answer mode from your run setup'}</p>
         <BoardTable rows={rows} />
       </div>
     </motion.div>
