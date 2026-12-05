@@ -1558,7 +1558,7 @@
 .compare-len { color: var(--muted); }
 .compare-step { color: var(--muted); font-variant-numeric: tabular-nums; }
 .compare-cell { display: flex; gap: 8px; justify-content: space-between; min-width: 0; }
-.compare-answer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px var(--font-display); }
+.compare-answer { min-width: 0; overflow-wrap: anywhere; font: 600 13px/1.25 var(--font-display); }
 .compare-pts, .compare-none { flex: none; color: var(--muted); }
 .compare-row[data-same='true'] .compare-answer { opacity: 0.7; }
 .compare-row[data-split='true'] { border-top: 2px solid var(--red, var(--accent)); }
@@ -1569,7 +1569,7 @@
 /* ---------- Challenge links: the card over the menu ---------- */
 .challenge {
   --bg: #0d0d0c; --ink: #ece6d8; --muted: rgba(236, 230, 216, 0.5); --rule: rgba(236, 230, 216, 0.14); --accent: #d4fa75;
-  position: fixed; inset: 0; z-index: 80; overflow-y: auto; background: rgba(13, 13, 12, 0.97); color: var(--ink);
+  position: fixed; inset: 0; z-index: 80; overflow-y: auto; background: var(--bg); color: var(--ink);
 }
 .challenge-inner { max-width: 720px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(18px, 3vw, 36px) 48px; }
 .challenge-title {
@@ -1592,3 +1592,9 @@
   border: 1px solid var(--rule); background: #161614; color: var(--ink);
 }
 .app-notice button { min-width: 32px; min-height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 16px; }
+
+@media (max-width: 480px) {
+  .compare-row { grid-template-columns: 2.8em minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .compare-cell { flex-wrap: wrap; gap: 0 8px; }
+  .compare-row[data-split='true'] .compare-step { font-size: 9.5px; }
+}

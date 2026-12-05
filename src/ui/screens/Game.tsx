@@ -357,6 +357,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     if (res.ok) {
       sound.click();
       setRun(res.run);
+      // What was typed belonged to the clue just escaped.
+      setValue('');
       setFeedback({ msg: 'Ricochet: a new branch. Chain kept, multiplier reset.', key: Date.now(), calm: true });
     } else if (res.reason === 'no-branch') {
       reject('No other linked branch from here. Ricochet kept.');
