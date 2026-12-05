@@ -43,8 +43,8 @@ player's device (Supabase's own request logs aside).
 
 # Answer reports ("This should count") and Classic boards
 
-Two more migrations, **written but not applied**. Apply them in the Supabase **SQL Editor**, in
-this order, after the three above (paste each file and run it):
+Two more migrations, applied to the published site's project. For a new project, apply them in the
+Supabase **SQL Editor**, in this order, after the three above (paste each file and run it):
 
 1. [`migrations/20261206000000_answer_reports.sql`](migrations/20261206000000_answer_reports.sql):
    `answer_reports` (one row per clue and normalised guess, with a count of distinct reporters,
@@ -124,14 +124,14 @@ boards. Until the boards are switched on, **a Classic run can't be added to any 
 never sent to the old `leaderboard`), challenge runs never are, and the old boards stay readable.
 Daily and Crazy keep using `leaderboard` exactly as before.
 
-To switch them on:
+They are on for the published site. To switch them on elsewhere:
 
 1. Apply `20261206010000_classic_scores.sql` (above).
 2. Locally: add `VITE_CLASSIC_BOARDS=1` to `.env.local` and restart `npm run dev`.
-3. The published site: `.github/workflows/pages.yml` already passes `VITE_CLASSIC_BOARDS` from the
-   repository variable `CLASSIC_BOARDS` (empty, so off, by default). Set **Settings → Secrets and
-   variables → Actions → Variables → `CLASSIC_BOARDS` = `1`**, then deploy. Even when it is on, the
-   game checks the table exists (`classicAvailable`) before offering to add a run.
+3. The published site: `.github/workflows/pages.yml` passes `VITE_CLASSIC_BOARDS` from the
+   repository variable `CLASSIC_BOARDS`, on when unset. Set **Settings → Secrets and variables →
+   Actions → Variables → `CLASSIC_BOARDS` = `0`** and deploy to switch them off. When on, the game
+   still checks the table exists (`classicAvailable`) before offering to add a run.
 
 ## Trying it locally without the real project
 

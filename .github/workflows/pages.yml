@@ -38,9 +38,9 @@ jobs:
           # and can only add reports. Repository variables, when set, override the project here.
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://wuosofiuslexvrdtsysi.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || 'sb_publishable_D4NrfdvAZ8xSMKGRy7EB_A_iC5pbGT8' }}
-          # Classic score boards: off unless the repository variable CLASSIC_BOARDS is "1". Set it only
-          # after applying supabase/migrations/20261206010000_classic_scores.sql (supabase/README.md).
-          VITE_CLASSIC_BOARDS: ${{ vars.CLASSIC_BOARDS || '' }}
+          # Classic score boards: on (their migration is applied). Set the repository variable
+          # CLASSIC_BOARDS to "0" to switch them off (supabase/README.md).
+          VITE_CLASSIC_BOARDS: ${{ vars.CLASSIC_BOARDS || '1' }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
