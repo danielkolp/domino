@@ -42,6 +42,30 @@ export interface Link {
   verified?: 'external';
   /** Rarity points (10–100): how few of the question's answers are less known. Missing on runs saved before rarity. */
   points?: number;
+  /** Classic: how this round's clue was reached. */
+  route?: Route;
+  /** Classic: the multiplier the round was played at, and the points after it (engine/score.ts). */
+  mult?: number;
+  scored?: number;
+}
+
+export type Route = 'safe' | 'risky' | 'ricochet';
+
+/** Two linked follow-ups waiting for the player to pick one. No clock runs until they do. */
+export interface Fork {
+  n: number;
+  from: string;
+  safe: Active;
+  risky: Active;
+}
+
+export interface ClassicState {
+  /** Multiplier level (engine/score.ts MULTS). */
+  level: number;
+  ricochetUsed: boolean;
+  /** The answer is in; the next clue or fork is still being chosen (engine prepareNext). */
+  pending?: boolean;
+  fork?: Fork;
 }
 
 export interface Active {
@@ -54,6 +78,9 @@ export interface Active {
   /** Free play can move to a fresh subject after exhausting the current branch. */
   topicPivot?: boolean;
   tier: Tier;
+  /** Classic: how this clue was reached, and the multiplier its answers earn. */
+  route?: Route;
+  mult?: number;
   /** Multiple-answer rounds: answers required, answers given so far, and the prompt shown. */
   need?: number;
   got?: string[];
@@ -86,6 +113,10 @@ export interface Run extends RunSettings {
   recentPrompts?: string[];
   active: Active | null;
   over?: EndInfo;
+  /** Set on Classic runs only. All fields are optional on saved runs. */
+  classic?: ClassicState;
+  /** The challenge this run answers (engine/challenge.ts id). */
+  challenge?: string;
 }
 
 export interface StartOptions extends RunSettings {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildId } from './build-id';
 
 /**
  * The question archive, built once here instead of in every browser
@@ -62,6 +63,7 @@ function archive(): Plugin {
 
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(buildId()) },
   plugins: [react(), tailwindcss(), archive()],
   server: { port: 5173, strictPort: true },
 });
