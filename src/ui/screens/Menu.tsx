@@ -89,10 +89,15 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         if (focusIdx >= 0) return; // the focused button handles it natively
         e.preventDefault();
         setSetup(true);
-      } else if (e.key === 'd' || e.key === 'D') onDaily();
-      else if (e.key === '?' || e.key === 'h' || e.key === 'H') onHowTo();
-      else if ((e.key === 'l' || e.key === 'L') && onLeaderboard) onLeaderboard();
-      else if (e.key === 'm' || e.key === 'M') onToggleSound();
+        return;
+      }
+      // A shortcut's letter mustn't land in the answer box the next screen focuses ("dpencil").
+      const k = e.key.toLowerCase();
+      const act = k === 'd' ? onDaily : k === '?' || k === 'h' ? onHowTo : k === 'l' ? onLeaderboard : k === 'm' ? onToggleSound : undefined;
+      if (act) {
+        e.preventDefault();
+        act();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
