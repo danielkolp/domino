@@ -18,12 +18,15 @@
  *   POST /api/start   { mode?, seed?, dateKey?, difficulty?, topic? }
  *   POST /api/submit  { run: Run, input: string, ms: number }
  *   POST /api/timeout { run: Run, typed?: string }
+ *   POST /api/next    { run: Run }                      Classic: next clue or Safe/Risky fork
+ *   POST /api/route   { run: Run, choice: 'safe'|'risky' }
+ *   POST /api/ricochet { run: Run }
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { isDifficulty } from '../src/config/difficulty';
 import { isTopic } from '../src/config/topics';
 import { dailySeed, todayKey } from '../src/engine/daily';
-import { startRun, submit, timeout, type Run } from '../src/engine/game';
+import { chooseRoute, prepareNext, ricochet, startRun, submit, timeout, type Run } from '../src/engine/game';
 import { questionsFor } from '../src/engine/questions';
 import { randomSeed } from '../src/engine/rng';
 import { getGraph } from '../src/graph/index';
@@ -149,6 +152,7 @@ const server = createServer(async (req, res) => {
       const run = startRun(g, {
         mode, seed, dateKey: mode === 'daily' ? dateKey : undefined,
         difficulty: body.difficulty, topic: body.topic, multi: body.multi === true, crowd: body.crowd === true,
+        roguelike: body.roguelike === true,
       });
       return send(res, 200, { run: await withPhrasing(run) });
     }
@@ -170,6 +174,28 @@ const server = createServer(async (req, res) => {
       const run = canonical(body.run);
       if (!run) return send(res, 400, { error: 'unknown question' });
       return send(res, 200, { run: timeout(g, run, typeof body.typed === 'string' ? body.typed : '') });
+    }
+
+    if (req.method === 'POST' && (url.pathname === '/api/next' || url.pathname === '/api/route')) {
+      const body = await readJson(req);
+      if (!isRun(body.run) || !body.run.classic) return send(res, 400, { error: 'expected { run } of a Classic run' });
+      const choice = body.choice === 'risky' ? 'risky' : 'safe';
+      if (url.pathname === '/api/route' && body.choice !== 'safe' && body.choice !== 'risky') return send(res, 400, { error: 'choice must be safe or risky' });
+      // Never trust a fork or proof from the client: the fork is recomputed from the chain.
+      const { fork, proof: _proof, ...classic } = body.run.classic;
+      if (body.run.active || body.run.over || (!classic.pending && !fork)) return send(res, 400, { error: 'nothing to prepare' });
+      const prepared = prepareNext(g, { ...body.run, classic: { ...classic, pending: true } });
+      const run = url.pathname === '/api/route' ? chooseRoute(g, prepared, choice) : prepared;
+      return send(res, 200, { run: await withPhrasing(run) });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ricochet') {
+      const body = await readJson(req);
+      if (!isRun(body.run)) return send(res, 400, { error: 'expected { run }' });
+      const run = canonical(body.run);
+      if (!run) return send(res, 400, { error: 'unknown question' });
+      const result = ricochet(g, run);
+      return send(res, 200, { ok: result.ok, reason: result.reason, run: await withPhrasing(result.run) });
     }
 
     send(res, 404, { error: 'not found' });

@@ -5,8 +5,10 @@ import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
 import { explain, questionsFor, type Question } from './questions';
-import { rngFrom, shuffle } from './rng';
-import { pickQuestion, promptKey, type Picked } from './selector';
+import { hash, rngFrom, shuffle, type Rng } from './rng';
+import { riskyFor } from './routes';
+import { MAX_LEVEL, multAt } from './score';
+import { candidates, pickQuestion, promptKey, type PickContext, type Picked } from './selector';
 
 /**
  * Pure game state machine. No timers, no DOM — the UI owns the clock and
@@ -65,6 +67,8 @@ export interface ClassicState {
   ricochetUsed: boolean;
   /** The answer is in; the next clue or fork is still being chosen (engine prepareNext). */
   pending?: boolean;
+  /** While pending: the clue that proved a live-verified answer, so prepareNext can link from it. */
+  proof?: VerifiedContext;
   fork?: Fork;
 }
 
@@ -128,7 +132,16 @@ export interface StartOptions extends RunSettings {
   starters?: string[];
   /** Dev-only: begin at a later question number to inspect higher tiers. */
   startAt?: number;
+  /** Free play (not Crazy): Classic rules with routes, Ricochet and a multiplier. */
+  roguelike?: boolean;
+  /** Challenge: open on this exact clue (hash = engine/rng hash of the question id, hex). */
+  opening?: { subject: string; qhash: string; need?: number };
+  /** Challenge id this run answers (engine/challenge.ts). Recent-prompt history is ignored. */
+  challenge?: string;
 }
+
+/** Hex hash of a question id: identifies a clue without spelling out ids that contain the answer. */
+export const clueHash = (questionId: string) => hash(questionId).toString(16);
 
 function transitionRng(run: Pick<Run, 'seed' | 'chain'>, salt: string) {
   return rngFrom(`${run.seed}|${run.chain.map((l) => l.answer).join('>')}|${salt}`);
@@ -167,6 +180,11 @@ function hubsOf(g: Graph, id: string): string[] {
 }
 
 function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: string, allowDeadEnds = false, need?: number, from?: string): Picked | null {
+  return pickQuestion(g, node, pickContext(g, run, tier, transitionRng(run, salt), allowDeadEnds, need, from));
+}
+
+/** The selector's view of a run: what has been used and what the recent chain looked like. */
+export function pickContext(g: Graph, run: Run, tier: Tier, rng: Rng, allowDeadEnds = false, need?: number, from?: string): PickContext {
   const recentDomains = run.chain
     .slice(-2)
     .reverse()
@@ -182,7 +200,7 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
   }
   // Pivot subjects have been shown to the player even when they were not answers.
   const touched = new Set([...run.used, ...run.chain.map((link) => link.subject)]);
-  return pickQuestion(g, node, {
+  return {
     used: touched,
     usedQuestions: new Set(run.usedQuestions),
     usedPrompts: new Set(run.usedPrompts ?? []),
@@ -205,8 +223,8 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
     allowDeadEnds,
     need,
     offline: run.mode === 'daily',
-    rng: transitionRng(run, salt),
-  });
+    rng,
+  };
 }
 
 function activeFrom(g: Graph, p: Picked, base: Omit<Active, 'picked' | 'need' | 'prompt'>, need?: number): Active {
@@ -240,17 +258,24 @@ function relatedHubs(g: Graph, own: string[]): string[] {
   return [...related].filter((h) => !own.includes(h)).sort();
 }
 
-interface VerifiedContext {
+export interface VerifiedContext {
   question: Question;
   linked: readonly string[];
 }
 
-function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: VerifiedContext, need?: number, allowFresh = true): Active | null {
-  const tier = runTier(n, run.difficulty);
-  const base = (subject: string, extra: Partial<Active> = {}) => ({ n, subject, tier, ...extra });
+/** Unvisited subjects linked to an answer, closest first: sibling facts, fact neighbours, its own categories, their related topics. */
+interface Ladder {
+  visited: Set<string>;
+  directional: string[];
+  neighbors: string[];
+  own: string[];
+  related: string[];
+}
+
+function ladderOf(g: Graph, run: Run, from: string, verified?: VerifiedContext): Ladder {
   // Questions about the answer itself, plus "sibling" questions about what it belongs to:
   // Pelé → "Name a Brazilian footballer." They share the answer's own facts, so they link tightly.
-  const visitedSubjects = new Set([...run.used, ...run.chain.map((l) => l.subject)]);
+  const visited = new Set([...run.used, ...run.chain.map((l) => l.subject)]);
   // A verified answer may have no local edges. The clue that proved it still
   // places it in a category or connects it to a known subject.
   const proof = verified?.question;
@@ -258,16 +283,26 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
     : proof?.group ? g.hubs.find((id) => g.entities.get(id)?.noun === proof.group && !g.entities.get(id)?.tags.includes('merged'))
     : undefined;
   const proofNeighbors = proof && !proofHub ? factNeighbours(g, proof.subject) : [];
-  const neighbors = [...factNeighbours(g, from), ...proofNeighbors].filter((id) => !visitedSubjects.has(id));
+  const fresh = (id: string) => !visited.has(id);
+  const memberships = [...hubsOf(g, from), ...(proofHub ? [proofHub] : [])];
+  return {
+    visited,
+    directional: [...siblingSubjects(g, from), ...(verified?.linked ?? [])].filter(fresh),
+    neighbors: [...factNeighbours(g, from), ...proofNeighbors].filter(fresh),
+    own: memberships.filter(fresh),
+    related: relatedHubs(g, memberships).filter(fresh),
+  };
+}
+
+function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: VerifiedContext, need?: number, allowFresh = true): Active | null {
+  const tier = runTier(n, run.difficulty);
+  const base = (subject: string, extra: Partial<Active> = {}) => ({ n, subject, tier, ...extra });
+  const { visited: visitedSubjects, neighbors, own, related, ...ladder } = ladderOf(g, run, from, verified);
   const rng = transitionRng(run, 'pivot');
   const fromDomain = g.entities.get(from)?.domain ?? run.chain.at(-1)?.domain ?? 'pop';
   const isNear = (id: string) => nearDomain(fromDomain, g.entities.get(id)!.domain);
-  const directional = shuffle(transitionRng(run, 'sib'), [...siblingSubjects(g, from), ...(verified?.linked ?? [])]
-    .filter((id) => !visitedSubjects.has(id)));
+  const directional = shuffle(transitionRng(run, 'sib'), ladder.directional);
   const linked = [...new Set([...directional, ...shuffle(rng, neighbors)])];
-  const memberships = [...hubsOf(g, from), ...(proofHub ? [proofHub] : [])];
-  const own = memberships.filter((id) => !visitedSubjects.has(id));
-  const related = relatedHubs(g, memberships).filter((id) => !visitedSubjects.has(id));
 
   // An explicit fact or a category the answer belongs to makes a readable link.
   // A same-domain question chosen after that ladder is a fresh topic.
@@ -379,11 +414,15 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     used: [],
     usedQuestions: [],
     usedPrompts: [],
-    ...(opts.mode === 'free' && opts.recentPrompts?.length && { recentPrompts: opts.recentPrompts }),
+    ...(opts.mode === 'free' && opts.recentPrompts?.length && !opts.challenge && !opts.opening && { recentPrompts: opts.recentPrompts }),
     active: null,
+    ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false } }),
+    ...(opts.challenge && { challenge: opts.challenge }),
   };
   const n = opts.startAt ?? 1;
   const tier = runTier(n, difficulty);
+  const forced = opts.opening && forcedOpening(g, run, opts.opening, n, tier);
+  if (forced) return install(run, forced);
   const rng = rngFrom(`${opts.seed}|start`);
   const pool = starterPool(g);
   let order: string[];
@@ -471,6 +510,29 @@ export function startRun(g: Graph, opts: StartOptions): Run {
   throw new Error('No starter produced a question — check the dataset.');
 }
 
+/** The exact opening clue a challenge names, built as startRun would have built it; undefined if the archive no longer has it. */
+function forcedOpening(g: Graph, run: Run, opening: NonNullable<StartOptions['opening']>, n: number, tier: Tier): Active | undefined {
+  const q = questionsFor(g, opening.subject).find((x) => clueHash(x.id) === opening.qhash);
+  if (!q) return undefined;
+  for (const allowDeadEnds of [!!run.topic, true]) {
+    const ctx = { ...pickContext(g, run, tier, rngFrom('opening'), allowDeadEnds, opening.need), prefilter: (x: Question) => x.id === q.id };
+    const p = candidates(g, opening.subject, ctx)[0];
+    if (p) return activeFrom(g, p, { n, subject: opening.subject, tier }, opening.need);
+  }
+  return undefined;
+}
+
+/** Make `next` the active clue and record it as used. */
+function install(run: Run, next: Active): Run {
+  return {
+    ...run,
+    used: run.used.includes(next.subject) ? run.used : [...run.used, next.subject],
+    active: next,
+    usedQuestions: [...run.usedQuestions, next.picked.question.id],
+    usedPrompts: [...(run.usedPrompts ?? []), promptKey(next.picked.question)],
+  };
+}
+
 export interface SubmitResult {
   run: Run;
   verdict: Verdict;
@@ -493,6 +555,8 @@ export function accept(
 ): SubmitResult {
   const a = run.active!;
   const verdict: Verdict = { kind: 'accept', id, how };
+  const points = rarity(g, a.picked.question, id, external).points;
+  const mult = a.mult ?? 1;
   const link: Link = {
     n: a.n,
     questionId: a.picked.question.id,
@@ -505,9 +569,10 @@ export function accept(
     tier: a.tier.index,
     domain: (g.entities.get(id) ?? external)!.domain,
     difficulty: a.picked.difficulty,
-    points: rarity(g, a.picked.question, id, external).points,
+    points,
     ...(how === 'fuzzy' && { spellingCorrected: true }),
     ...(how === 'external' && { verified: 'external' as const }),
+    ...(run.classic && { ...(a.route && { route: a.route }), mult, scored: Math.round(points * mult) }),
   };
   const next: Run = { ...run, chain: [...run.chain, link], used: [...run.used, id] };
   const got = [...(a.got ?? []), id];
@@ -515,31 +580,132 @@ export function accept(
   if (got.length < need) {
     return { run: { ...next, active: { ...a, got } }, verdict, progress: { got: got.length, need } };
   }
-  const proof = how === 'external' && (!g.entities.has(id) || linked.length)
-    ? { question: a.picked.question, linked } : undefined;
-  const nextActive = advance(g, next, id, a.n + 1, proof);
-  if (!nextActive) {
-    return {
-      run: {
-        ...next,
-        active: null,
-        over: { reason: 'exhausted', examples: [], explanation: 'The archive ran out of connections.', tier: a.tier.index },
-      },
-      verdict,
-    };
+  // An answer with no edges of its own (live-verified, or an approved new answer) links through the clue that accepted it.
+  const edgeless = !g.out.get(id)?.length && !g.in.get(id)?.length;
+  const proof = edgeless || (how === 'external' && linked.length) ? { question: a.picked.question, linked } : undefined;
+  const done = need > 1 ? { progress: { got: need, need } } : {};
+  if (next.classic) {
+    // Classic stops here: prepareNext picks the next clue or fork once the reward has painted.
+    const { ricochetUsed } = next.classic;
+    const level = a.route === 'risky' ? Math.min(MAX_LEVEL, next.classic.level + 1) : next.classic.level;
+    return { run: { ...next, active: null, classic: { level, ricochetUsed, pending: true, ...(proof && { proof }) } }, verdict, ...done };
   }
-  const used = next.used.includes(nextActive.subject) ? next.used : [...next.used, nextActive.subject];
-  return {
-    run: {
-      ...next,
-      used,
-      active: nextActive,
-      usedQuestions: [...next.usedQuestions, nextActive.picked.question.id],
-      usedPrompts: [...(next.usedPrompts ?? []), promptKey(nextActive.picked.question)],
-    },
-    verdict,
-    ...(need > 1 && { progress: { got: need, need } }),
+  const nextActive = advance(g, next, id, a.n + 1, proof);
+  if (!nextActive) return { run: exhausted(next, a.tier.index), verdict };
+  return { run: install(next, nextActive), verdict, ...done };
+}
+
+function exhausted(run: Run, tier: number): Run {
+  return { ...run, active: null, over: { reason: 'exhausted', examples: [], explanation: 'The archive ran out of connections.', tier } };
+}
+
+/* ---------- Classic: routes and Ricochet ---------- */
+
+/** No clue on screen: the answer is in and the next clue or fork is not yet installed. */
+export const isPending = (run: Run) => !!run.classic?.pending && !run.active && !run.over;
+
+/**
+ * Classic, after an accepted round: compute the next clue (the same one Daily rules
+ * would pick) and, when a fair harder alternative exists, offer both as a fork.
+ * Without a fork the safe clue is installed directly. A no-op in any other state.
+ */
+export function prepareNext(g: Graph, run: Run): Run {
+  const last = run.chain.at(-1);
+  if (!run.classic || !isPending(run) || !last) return run;
+  const { pending: _pending, proof, fork: _fork, ...classic } = run.classic;
+  const settled: Run = { ...run, classic };
+  const safe = advance(g, run, last.answer, last.n + 1, proof);
+  if (!safe) return exhausted(settled, last.tier);
+  const risky = riskyAlternative(g, run, safe, last.answer, proof);
+  if (!risky) return install(settled, safe);
+  const fork: Fork = {
+    n: safe.n,
+    from: last.answer,
+    safe: { ...safe, route: 'safe', mult: 1 },
+    risky: { ...risky, route: 'risky', mult: multAt(classic.level + 1) },
   };
+  return { ...settled, classic: { ...classic, fork } };
+}
+
+/** Classic: install the chosen side of the fork. Safe scores ×1 and keeps the level; Risky plays at the next multiplier. */
+export function chooseRoute(_g: Graph, run: Run, choice: 'safe' | 'risky'): Run {
+  const fork = run.classic?.fork;
+  if (!fork || run.active || run.over) return run;
+  const { fork: _fork, ...classic } = run.classic!;
+  return install({ ...run, classic }, fork[choice]);
+}
+
+/** Server and scripts: settle a pending Classic round on the safe clue. */
+export function advanceNow(g: Graph, run: Run): Run {
+  return chooseRoute(g, prepareNext(g, run), 'safe');
+}
+
+/** How many linked subjects the Risky search inspects. */
+const RISKY_NODES = 10;
+
+/** The Risky side for a safe clue, or null (exported for scripts/audit/route-bench.ts). */
+export function riskyAlternative(g: Graph, run: Run, safe: Active, from: string, proof?: VerifiedContext): Active | null {
+  // Only a safe clue reached through an explicit link or the answer's own category gets a fork:
+  // after a topic pivot or a related-topic hop, a "harder linked" clue isn't a fair comparison.
+  if (safe.topicPivot) return null;
+  const ladder = ladderOf(g, run, from, proof);
+  const linked = new Set([from, ...ladder.directional, ...ladder.neighbors, ...ladder.own]);
+  if (!linked.has(safe.subject)) return null;
+  const rng = transitionRng(run, 'risky');
+  const near = [...new Set([...shuffle(rng, ladder.directional), ...shuffle(rng, ladder.neighbors)])];
+  const own = shuffle(rng, ladder.own);
+  // The answer itself, then linked facts and own categories in turn.
+  const nodes = [from];
+  for (let i = 0; nodes.length < RISKY_NODES && (i < near.length || i < own.length); i++) {
+    if (i < near.length) nodes.push(near[i]);
+    if (i < own.length && nodes.length < RISKY_NODES) nodes.push(own[i]);
+  }
+  const ctx = pickContext(g, run, safe.tier, rng, false, safe.need, from);
+  const picked = riskyFor(g, safe, nodes.filter((id) => id !== safe.subject), ctx);
+  if (!picked) return null;
+  const subject = picked.question.subject;
+  return activeFrom(g, picked, { n: safe.n, subject, tier: safe.tier, ...(subject !== from && { via: from }) }, safe.need);
+}
+
+/** Classic: can the player spend Ricochet now? Cheap enough for every render. */
+export function canRicochet(run: Run): boolean {
+  const a = run.active;
+  return !!run.classic && !run.classic.ricochetUsed && !run.over && run.chain.length > 0 && !!a && !a.got?.length;
+}
+
+export interface RicochetResult {
+  run: Run;
+  ok: boolean;
+  reason?: 'unavailable' | 'no-branch';
+}
+
+/**
+ * Classic, once per run: swap the clue on screen for a different branch from the last
+ * answer. Keeps the chain and score, resets the multiplier. Never a fresh topic: only
+ * subjects genuinely linked to the answer. Not consumed when there is no such branch.
+ */
+export function ricochet(g: Graph, run: Run): RicochetResult {
+  if (!canRicochet(run)) return { run, ok: false, reason: 'unavailable' };
+  const a = run.active!;
+  const last = run.chain.at(-1)!;
+  const from = last.answer;
+  const proofQuestion = g.entities.has(from) ? undefined : questionsFor(g, last.subject).find((q) => q.id === last.questionId);
+  const ladder = ladderOf(g, run, from, proofQuestion && { question: proofQuestion, linked: [] });
+  const rng = transitionRng(run, 'ricochet');
+  const linked = [...new Set([...shuffle(rng, ladder.directional), ...shuffle(rng, ladder.neighbors)])].slice(0, 12);
+  // Another subject first; the answer itself only when nothing else links.
+  const stages = [[...linked, ...shuffle(rng, ladder.own).slice(0, 6)], [from]];
+  for (const allowDeadEnds of [false, true]) {
+    for (const ids of stages) {
+      if (!ids.length) continue;
+      const picked = ask(g, run, ids, a.tier, `ricochet:${ids[0]}`, allowDeadEnds, a.need, from);
+      if (!picked) continue;
+      const subject = picked.question.subject;
+      const next = activeFrom(g, picked, { n: a.n, subject, tier: a.tier, ...(subject !== from && { via: from }), route: 'ricochet', mult: 1 }, a.need);
+      return { run: install({ ...run, classic: { ...run.classic!, level: 0, ricochetUsed: true } }, next), ok: true };
+    }
+  }
+  return { run, ok: false, reason: 'no-branch' };
 }
 
 export function timeout(g: Graph, run: Run, typed: string): Run {

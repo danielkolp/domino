@@ -41,6 +41,12 @@ export interface PickContext {
   rng: Rng;
   /** Daily: only clues the bundled data can judge, with no lookup. */
   offline?: boolean;
+  /** Skip questions before any work is spent on them (Classic route search, forced openings). */
+  prefilter?: (q: Question) => boolean;
+  /** Keep a question only if its open-answer count and difficulty pass; checked before lookahead. */
+  admit?: (q: Question, open: number, difficulty: number) => boolean;
+  /** One-step lookahead: an answer is viable if anything can be asked about it (Classic route search). */
+  shallow?: boolean;
 }
 
 export interface Picked {
@@ -153,6 +159,38 @@ function mentions(g: Graph, q: Question, id: string): boolean {
   return (primary.length >= 4 && text.compact.includes(primary)) || namedIn(g, id, text.words);
 }
 
+const unmentionedCache = new WeakMap<Question, string[]>();
+/** Answers best-known first, without those the clue's own text names (cached per question). */
+function unmentioned(g: Graph, q: Question): string[] {
+  let list = unmentionedCache.get(q);
+  if (!list) unmentionedCache.set(q, (list = byFame(g, q).filter((a) => !mentions(g, q, a))));
+  return list;
+}
+
+let echoes = { text: '', blocked: new WeakMap<Question, ReadonlySet<string>>() };
+/** Answers to `q` that the recent clues' text names, cached for the current recent text. */
+function echoed(g: Graph, q: Question, avoidText: string, avoid: string, recentText: string): ReadonlySet<string> {
+  if (echoes.text !== avoidText) echoes = { text: avoidText, blocked: new WeakMap() };
+  let blocked = echoes.blocked.get(q);
+  if (!blocked) {
+    blocked = new Set(unmentioned(g, q).filter((a) => {
+      const k = nameKey(g, a);
+      return (k.length >= 4 && avoid.includes(k)) || namedIn(g, a, recentText);
+    }));
+    echoes.blocked.set(q, blocked);
+  }
+  return blocked;
+}
+
+const nameKeys = new WeakMap<object, string>();
+/** key() of an entity's name, cached: hub questions filter thousands of answers by it. */
+function nameKey(g: Graph, id: string): string {
+  const e = g.entities.get(id)!;
+  let k = nameKeys.get(e);
+  if (k === undefined) nameKeys.set(e, (k = key(e.name)));
+  return k;
+}
+
 const sharedNames = new WeakMap<Question, Set<string>>();
 
 function ambiguousNames(g: Graph, q: Question): Set<string> {
@@ -161,7 +199,7 @@ function ambiguousNames(g: Graph, q: Question): Set<string> {
   const seen = new Set<string>();
   const shared = new Set<string>();
   for (const id of q.answers) {
-    const name = key(g.entities.get(id)!.name);
+    const name = nameKey(g, id);
     if (seen.has(name)) shared.add(name);
     seen.add(name);
   }
@@ -181,13 +219,13 @@ function availableAnswers(
   if (usedPrompts?.has(pk)) return [];
   const group = promptGroups(g).get(pk);
   if (group === null || group?.some((other) => other.subject === q.subject && usedQuestions?.has(other.id))) return [];
-  const open = byFame(g, q).filter((a) => a !== q.subject && !used.has(a) && !mentions(g, q, a));
+  const open = unmentioned(g, q).filter((a) => a !== q.subject && !used.has(a));
   // The generated "Name …" templates explicitly ask for an example. With a
   // direct clue such as "Who founded X?", don't demand a less obvious answer
   // after taking away one of the answers that the wording points to.
   if (open.length < q.answers.length && !q.text.startsWith('Name ')) return [];
   const shared = ambiguousNames(g, q);
-  return shared.size ? open.filter((id) => !shared.has(key(g.entities.get(id)!.name))) : open;
+  return shared.size ? open.filter((id) => !shared.has(nameKey(g, id))) : open;
 }
 
 /** Does `node` have at least one question with an answer outside `used`? */
@@ -244,7 +282,7 @@ export function difficultyOf(g: Graph, q: Question, available: string[], need = 
   // Name leakage ("Who founded Porsche?") makes a question easier.
   const sk = key(subj.name);
   const leaks = answers.length <= 40 && answers.some((id) => {
-    const ak = key(g.entities.get(id)!.name);
+    const ak = nameKey(g, id);
     return ak.length > 3 && sk.length > 3 && (sk.includes(ak) || ak.includes(sk));
   });
   if (leaks) d -= DIFFICULTY.leakDiscount;
@@ -329,12 +367,13 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;
   for (const q of askableFor(g, node, ctx.topic, ctx.offline)) {
+    if (ctx.prefilter && !ctx.prefilter(q)) continue;
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
-    if (avoid) open = open.filter((a) => {
-      const k = key(g.entities.get(a)!.name);
-      return (k.length < 4 || !avoid.includes(k)) && !namedIn(g, a, recentText);
-    });
+    if (avoid) {
+      const blocked = echoed(g, q, ctx.avoidText!, avoid, recentText);
+      if (blocked.size) open = open.filter((a) => !blocked.has(a));
+    }
     if (open.length === 0) continue;
     if (open.length === 1 && !q.closed && q.text.startsWith('Name ')) continue;
     if (ctx.need) {
@@ -349,10 +388,13 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
       // "Name a … born in X" with one possible answer is a riddle, not a brainstorm.
       if (open.length === 1 && q.dir === 'inv' && q.text.startsWith('Name ')) continue;
     }
+    const known = ctx.admit ? difficultyOf(g, q, open, ctx.need) : undefined;
+    if (known !== undefined && !ctx.admit!(q, open.length, known)) continue;
     // Lookahead: an answer is viable only if the next step can be asked *about it*
     // (so the chain doesn't have to pivot through a neighbour). Large sets are sampled.
     let viable: string[];
     if (ctx.allowDeadEnds || ctx.need) viable = open.slice(0, LOOKAHEAD);
+    else if (ctx.shallow) viable = open.slice(0, SCAN).filter((a) => askableFor(g, a, ctx.topic, ctx.offline).length > 0).slice(0, LOOKAHEAD);
     else {
       viable = [];
       for (const a of open.slice(0, SCAN)) {
@@ -365,7 +407,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
       question: q,
       viable,
       open: open.length,
-      difficulty: difficultyOf(g, q, open, ctx.need),
+      difficulty: known ?? difficultyOf(g, q, open, ctx.need),
       domain: dominantDomain(g, q, viable),
       nextCeiling: viable.reduce((acc, id) => acc + nodeCeiling(g, id, ctx.topic, ctx.offline), 0) / viable.length,
     });

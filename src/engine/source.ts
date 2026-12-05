@@ -4,8 +4,12 @@ import { warmNames, type Graph } from '../graph/graph';
 import { seedPromptGroups } from './selector';
 import type { Entity } from '../graph/schema';
 import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
-import { accept, giveUp, startRun, submit, timeout, type Run, type StartOptions, type SubmitResult } from './game';
+import {
+  accept, canRicochet, chooseRoute, giveUp, prepareNext, ricochet, startRun, submit, timeout,
+  type Active, type RicochetResult, type Run, type StartOptions, type SubmitResult,
+} from './game';
 import { judge, type Verdict } from './matcher';
+import { routePreview, type RoutePreview } from './routes';
 import { key } from './normalize';
 import { fameFromLinks } from './rarity';
 import { LIVE_BUDGET_MS, canVerify, verifyAnswer, type ExternalAnswer, type VerifyResult } from './verify';
@@ -43,8 +47,20 @@ export interface QuestionSource {
    * "unavailable" means a source timed out or failed, so the same answer may be tried again.
    */
   verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<VerifyResult>;
-  /** Credit an answer the live check confirmed. */
-  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult;
+  /**
+   * Credit an answer the live check confirmed. Pass the id of the clue that was checked:
+   * if another clue is on screen by then (Ricochet), the answer is refused as unverified.
+   */
+  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number, questionId?: string): SubmitResult;
+  /** Classic, after a round: install the next clue, or offer a Safe/Risky fork (run.classic.fork). */
+  prepareNext(run: Run): Run;
+  /** Classic: take one side of the fork. */
+  chooseRoute(run: Run, choice: 'safe' | 'risky'): Run;
+  /** Classic, once per run: a different branch from the last answer. */
+  ricochet(run: Run): RicochetResult;
+  canRicochet(run: Run): boolean;
+  /** What the route chooser may show for one side of a fork: the topic, never the clue. */
+  preview(side: Active): RoutePreview;
   /** Warm caches for upcoming questions. A no-op locally. */
   prefetch?(run: Run): Promise<void>;
 }
@@ -75,6 +91,21 @@ export class LocalGraphSource implements QuestionSource {
   }
   giveUp(run: Run, typed: string): Run {
     return giveUp(this.g, run, typed);
+  }
+  prepareNext(run: Run): Run {
+    return prepareNext(this.g, run);
+  }
+  chooseRoute(run: Run, choice: 'safe' | 'risky'): Run {
+    return chooseRoute(this.g, run, choice);
+  }
+  ricochet(run: Run): RicochetResult {
+    return ricochet(this.g, run);
+  }
+  canRicochet(run: Run): boolean {
+    return canRicochet(run);
+  }
+  preview(side: Active): RoutePreview {
+    return routePreview(this.g, side);
   }
   entity(id: string): Entity | undefined {
     return this.g.entities.get(id) ?? this.external.get(id);
@@ -119,8 +150,9 @@ export class LocalGraphSource implements QuestionSource {
     return result;
   }
 
-  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
-    if (!run.active || !this.canVerify(run)) return { run, verdict: { kind: 'unverified' } };
+  acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number, questionId?: string): SubmitResult {
+    if (!run.active || run.over || !this.canVerify(run)) return { run, verdict: { kind: 'unverified' } };
+    if (questionId !== undefined && run.active.picked.question.id !== questionId) return { run, verdict: { kind: 'unverified' } };
     const q = run.active.picked.question;
     const id = this.byQid(ext.qid) ?? `ext_${ext.qid}`;
     if (run.used.includes(id)) return { run, verdict: { kind: 'duplicate', id } };
