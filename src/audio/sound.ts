@@ -121,13 +121,28 @@ class SoundEngine {
     this.tone(t + 0.08, 'sine', 180, 130, 0.08, 0.25);
   }
 
-  /** A short chord every fifth answer. */
-  milestone() {
+  /** A small, quiet tick as points land: softer and higher than the clock's. */
+  pip() {
     if (!this.ok) return;
-    const t = this.ctx!.currentTime + 0.08;
-    [523.25, 659.25, 783.99].forEach((pitch, i) => {
-      this.tone(t + i * 0.047, 'sine', pitch, pitch, 0.23, 0.075);
-    });
+    const t = this.ctx!.currentTime + 0.12;
+    this.tone(t, 'sine', 1760, 1740, 0.045, 0.05);
+  }
+
+  /** The bigger moments, each with its own shape. */
+  fanfare(kind: 'best' | 'risky' | 'milestone' | 'rare') {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime + 0.1;
+    const notes = (pitches: number[], gap: number, type: OscillatorType, dur: number, gain: number) =>
+      pitches.forEach((pitch, i) => this.tone(t + i * gap, type, pitch, pitch, dur, gain));
+    // A short chord every fifth answer.
+    if (kind === 'milestone') notes([523.25, 659.25, 783.99], 0.047, 'sine', 0.23, 0.075);
+    // Two bright bells.
+    else if (kind === 'rare') notes([1318.5, 1975.5], 0.09, 'sine', 0.34, 0.085);
+    // A low fifth with a hard clack: the stake paid.
+    else if (kind === 'risky') {
+      this.noiseBurst(t, 0.03, 3000, 3, 0.3);
+      notes([392, 587.33, 784], 0.07, 'triangle', 0.24, 0.1);
+    } else notes([523.25, 659.25, 783.99, 1046.5], 0.085, 'triangle', 0.3, 0.1);
   }
 
   /** One impact, then uneven clacks as the scattered tiles land. */

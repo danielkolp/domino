@@ -164,7 +164,7 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
 
   const acceptRun = (next: Run, tierIndex: number) => {
     sound.place(tierIndex);
-    if (next.chain.length % 5 === 0) sound.milestone();
+    if (next.chain.length % 5 === 0) sound.fanfare('milestone');
     setRun(next);
     setValue('');
     setFeedback(null);
