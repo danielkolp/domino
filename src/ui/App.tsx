@@ -11,6 +11,8 @@ import { bestFor, bestKey, load, update, type Saved } from '../state/storage';
 import { useViewportHeight } from './hooks/useMedia';
 import { Game } from './screens/Game';
 import { HowTo } from './screens/HowTo';
+import { LeaderboardDialog } from './components/Leaderboard';
+import { reportConfig } from '../engine/report';
 import { Menu } from './screens/Menu';
 import { Results } from './screens/Results';
 import { applyStage, MENU_STAGE, PAPER_STAGE } from './theme';
@@ -45,6 +47,7 @@ export function App() {
   const [saved, setSaved] = useState<Saved>(() => load());
   const [screen, setScreen] = useState<Screen>({ name: 'menu' });
   const [howTo, setHowTo] = useState(false);
+  const [board, setBoard] = useState(false);
   useViewportHeight();
 
   useEffect(() => {
@@ -140,6 +143,7 @@ export function App() {
           onStart={() => startFree(saved.settings)}
           onDaily={startDaily}
           onHowTo={openHowTo}
+          onLeaderboard={reportConfig() ? () => setBoard(true) : undefined}
           onToggleSound={toggleSound}
         />
       )}
@@ -168,6 +172,7 @@ export function App() {
         />
       )}
       {howTo && <HowTo onClose={() => setHowTo(false)} />}
+      {board && screen.name === 'menu' && <LeaderboardDialog today={today} settings={saved.settings} onClose={() => setBoard(false)} />}
     </MotionConfig>
   );
 }

@@ -20,6 +20,8 @@ interface Props {
   onStart(): void;
   onDaily(): void;
   onHowTo(): void;
+  /** Absent when the leaderboard isn't set up. */
+  onLeaderboard?(): void;
   onToggleSound(): void;
 }
 
@@ -36,7 +38,7 @@ function savedLook(): Look {
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
 
-export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onToggleSound }: Props) {
+export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onLeaderboard, onToggleSound }: Props) {
   const [setup, setSetup] = useState(false);
   const [look, setLook] = useState<Look>(savedLook);
   const pickLook = (l: Look) => {
@@ -69,11 +71,12 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         setSetup(true);
       } else if (e.key === 'd' || e.key === 'D') onDaily();
       else if (e.key === '?' || e.key === 'h' || e.key === 'H') onHowTo();
+      else if ((e.key === 'l' || e.key === 'L') && onLeaderboard) onLeaderboard();
       else if (e.key === 'm' || e.key === 'M') onToggleSound();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setup, onDaily, onHowTo, onToggleSound]);
+  }, [setup, onDaily, onHowTo, onLeaderboard, onToggleSound]);
 
   const n = (x: number) => x.toLocaleString('en-US');
   const items: Array<{ label: string; key: string; onClick(): void; primary?: boolean; aria?: string }> = [
@@ -84,6 +87,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
       onClick: onDaily,
       aria: daily ? `Daily challenge ${dailyNumber}, played, chain ${daily.chain}. View result.` : undefined,
     },
+    ...(onLeaderboard ? [{ label: 'Leaderboard', key: 'L', onClick: onLeaderboard }] : []),
     { label: 'How to play', key: '?', onClick: onHowTo },
     { label: muted ? 'Sound off' : 'Sound on', key: 'M', onClick: onToggleSound, aria: muted ? 'Sound is off. Turn on.' : 'Sound is on. Turn off.' },
   ];

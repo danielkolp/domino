@@ -229,6 +229,9 @@ function directPattern(g: Graph, q: Question): string | null {
     const genre = `wdt:P136/wdt:P279* wd:${sq} . ${forward}`;
     return `{ ?x ${genre} } UNION { ?x wdt:P175/${genre} } ${scope ?? ''}`;
   }
+  // A group with its own rule ("sports team" takes clubs too) uses it over the bank's stored statements.
+  const own = q.group ? GROUP_RULES[q.group] : undefined;
+  if (own) return `?x wdt:${p} wd:${sq} . ${own}`;
   const scope = conditions(inverseScope(g, q));
   if (q.group && !scope.length) return null;
   return [`?x wdt:${p} wd:${sq}`, ...scope].join(' . ');

@@ -165,6 +165,8 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
 const industry = (...qids: string[]) => `?x wdt:P452/wdt:P279* ?industry . ${forward} VALUES ?industry { ${qids.map((q) => `wd:${q}`).join(' ')} }`;
 const anyOf = (...parts: string[]) => `{ ${parts.join(' } UNION { ')} }`;
 export const GROUP_RULES: Partial<Record<string, string>> = {
+  // Clubs are filed on Wikidata as sports clubs, not sports teams.
+  'sports team': anyOf(isA('Q12973014'), isA('Q847017')),
   concept: '',
   invention: '',
   law: anyOf(kindOf('Q408891'), kindOf('Q214070')),

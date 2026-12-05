@@ -135,7 +135,8 @@ export function stemKey(input: string): string {
 
 const CORPORATE = new Set(['inc', 'incorporated', 'ltd', 'limited', 'llc', 'llp', 'plc', 'corp', 'corporation', 'co', 'company', 'gmbh', 'ag', 'sa', 'nv', 'bv', 'se', 'ab', 'as', 'oy', 'spa', 'srl', 'pty', 'kk', 'lp', 'group', 'holdings', 'international', 'enterprises']);
 const CLUB_PREFIX = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'as', 'ss', 'bv', 'sv', 'tsv', 'vfb', 'vfl', 'rb', 'fk', 'sk', 'cd', 'ud', 'sd', 'rc', 'us', 'cs', 'ssc', 'rsc', 'kv']);
-const CLUB_SUFFIX = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'club', 'football', 'team']);
+// Nordic clubs end in FK, BK, IL, IF, FF, IK, TF or Fotball: "Molde FK", "Tromsø IL", "Stabæk Fotball".
+const CLUB_SUFFIX = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'club', 'football', 'team', 'fk', 'bk', 'sk', 'il', 'if', 'ff', 'ik', 'tf', 'fotball', 'fotboll']);
 
 /** Words that never identify an entity on their own. */
 export const GENERIC_WORDS = new Set([

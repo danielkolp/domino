@@ -17,7 +17,7 @@ export interface MissingAnswer {
   seed: string | null;
 }
 
-interface ReportConfig {
+export interface ReportConfig {
   url: string;
   key: string;
 }

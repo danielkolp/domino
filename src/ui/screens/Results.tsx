@@ -8,7 +8,10 @@ import { rarityLabel, rarityTotal } from '../../engine/rarity';
 import { scorecard } from '../../engine/share';
 import type { QuestionSource } from '../../engine/source';
 import type { Domain } from '../../graph/schema';
+import { boardLabel, RunLeaderboard } from '../components/Leaderboard';
 import { ReportMissing } from '../components/ReportMissing';
+import { boardFor } from '../../engine/leaderboard';
+import { reportConfig } from '../../engine/report';
 import { RichText } from '../components/RichText';
 import { RouteDiagram } from '../components/RouteDiagram';
 import '../../styles/screens.css';
@@ -292,6 +295,19 @@ export function Results({ run, best, prevBest, source, onRetry, onMenu }: Props)
               </>
             )}
           </Reveal>
+
+          {reportConfig() && (
+            <Reveal i={7} className="atlas-board">
+              <div className="atlas-head atlas-rule">
+                <span className="atlas-folio">04</span>
+                <span className="caps">Leaderboard</span>
+                <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
+                  {boardLabel(boardFor(run))}
+                </span>
+              </div>
+              <RunLeaderboard run={run} answerName={name} />
+            </Reveal>
+          )}
         </section>
       </div>
     </main>

@@ -127,8 +127,14 @@ export const TYPE_NOUNS: Partial<Record<EType, string>> = {
   instrument: 'instrument',
 };
 
+/** Kinds that also belong to a broader one: a football club is a sports team. */
+const BROADER: Record<string, string> = { 'football club': 'sports team' };
 /** Nouns an imported entity can be grouped under ("footballer", "stadium"). */
-const kindGroup = (x: Entity) => x.kinds ?? [];
+const kindGroup = (x: Entity) => {
+  const kinds = x.kinds ?? [];
+  const broader = kinds.flatMap((k) => (BROADER[k] && !kinds.includes(BROADER[k]) ? [BROADER[k]] : []));
+  return broader.length ? [...kinds, ...new Set(broader)] : kinds;
+};
 /** "Name a Brazilian footballer." / "Name a stadium in Chad." */
 const demNoun = (o: Entity, g?: string) =>
   o.dem ? (g && g.toLowerCase().startsWith(`${o.dem.toLowerCase()} `) ? a(g) : a(`${o.dem} ${g ?? 'person'}`)) : null;

@@ -265,6 +265,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       // Names that reduce to nothing typeable (symbols, other scripts) cannot be answers.
       if (!key(r[1])) continue;
       if (spec.id === 'sport' && / at the \d{4} (?:summer|winter) olympics\b/i.test(r[1])) continue;
+      // "Norway at the 2012 Summer Olympics" is a delegation, not a team anyone would name.
+      if (spec.id === 'sports_team' && / at the (?:\d{4} )?(?:summer |winter )?(?:olympics|paralympics|olympic games)\b/i.test(r[1])) continue;
       const qid = `Q${r[0]}`;
       const rankInPrimary = rank.get(r[0]);
       const fame = rankInPrimary === undefined ? refFame(r[2]) : fameBands(primary.length, rankInPrimary);
@@ -370,6 +372,41 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
   for (const e of [...oldEdges, ...edges]) {
     if (e.rel !== 'performed_by' || typeOf.get(e.s) !== 'song') continue;
     for (const genre of genresOf.get(e.o) ?? []) addEdge(e.s, 'has_genre', genre, 'music');
+  }
+
+  // "FC Bayern Munich" is also the club's basketball team. The best-known team
+  // keeps the name; a namesake in another sport is labelled with it, so
+  // "Which sport is FC Bayern Munich associated with?" isn't a trick question.
+  const SPORT_LABEL: Record<string, string> = {
+    soccer: 'football', associationfootball: 'football', football: 'football', basketball: 'basketball',
+    icehockey: 'ice hockey', baseball: 'baseball', americanfootball: 'American football', handball: 'handball',
+    volleyball: 'volleyball', rugbyunion: 'rugby union', rugbyleague: 'rugby league', cricket: 'cricket', futsal: 'futsal',
+  };
+  const everything = new Map([...ents, ...entities].map((e) => [e.id, e]));
+  const sportOf = new Map<string, string>();
+  for (const e of [...oldEdges, ...edges]) {
+    const label = e.rel === 'sport_of' && SPORT_LABEL[key(everything.get(e.o)?.name ?? '')];
+    if (label && !sportOf.has(e.s)) sportOf.set(e.s, label);
+  }
+  const sportLabel = (team: Entity) => sportOf.get(team.id) ?? (team.kinds?.includes('football club') ? 'football' : undefined);
+  const teamsByName = new Map<string, Entity[]>();
+  for (const e of everything.values()) {
+    if (e.type !== 'team') continue;
+    const k = key(e.name);
+    (teamsByName.get(k) ?? teamsByName.set(k, []).get(k)!).push(e);
+  }
+  for (const same of teamsByName.values()) {
+    if (same.length < 2) continue;
+    const [keeper, ...rest] = same.sort((a, b) => b.fame - a.fame || Number(!!b.kinds?.includes('football club')) - Number(!!a.kinds?.includes('football club')));
+    const keeperSport = sportLabel(keeper);
+    for (const team of rest) {
+      const sport = sportLabel(team);
+      if (!sport || !keeperSport || sport === keeperSport) continue;
+      const old = team.name;
+      team.name = `${old} (${sport})`;
+      if (!team.aliases.includes(old)) team.aliases.push(old);
+      indexEntity(team);
+    }
   }
 
   if (withRelationships) {
