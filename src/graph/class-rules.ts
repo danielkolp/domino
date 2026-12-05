@@ -96,6 +96,13 @@ export const CLASS_RULES: Partial<Record<string, ClassRule>> = {
   vegetable: { pattern: kindOf('Q11004'), type: 'concept' },
   'bread or pastry': { pattern: `{ ${kindOf('Q7802')} } UNION { ${kindOf('Q477248')} }`, type: 'concept' },
   'coffee drink': { pattern: kindOf('Q37756327'), type: 'concept' },
+  // Kinds count as answers: cheddar is filed as a type of cheese, a margarita as a type of cocktail.
+  cheese: { pattern: kindOf('Q10943'), type: 'concept' },
+  cocktail: { pattern: kindOf('Q134768'), type: 'concept' },
+  drink: { pattern: kindOf('Q40050'), type: 'concept' },
+  disease: { pattern: kindOf('Q12136'), type: 'concept' },
+  mineral: { pattern: kindOf('Q12089225'), type: 'concept' },
+  'political ideology': { pattern: kindOf('Q7257'), type: 'concept' },
   // A single, a song, or a performed musical work (how most famous songs are now filed).
   song: { pattern: `{ ${isA('Q134556')} } UNION { ${isA('Q7366')} } UNION { ?x wdt:P31 wd:Q105543609 ; wdt:P175 [] . }`, type: 'song', override: true },
   // animals

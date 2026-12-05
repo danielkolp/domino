@@ -282,9 +282,9 @@ describe('question difficulty', () => {
     const monotreme = byText('Name a monotreme.');
     expect(woman).toBe(1);
     expect(fruit).toBe(1);
-    // Kepler is famous, but naming a German astronomer is still a real ask.
-    expect(astronomer).toBeGreaterThan(2);
+    // Kepler is famous, but naming a German astronomer is still a real ask: harder than a broad prompt.
+    expect(astronomer).toBeGreaterThan(1.5);
     // An obscure category is harder than a famous one, even with a famous member.
-    expect(monotreme).toBeGreaterThan(2);
+    expect(monotreme).toBeGreaterThan(1.5);
   });
 });

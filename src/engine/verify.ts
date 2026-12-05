@@ -214,9 +214,13 @@ function directPattern(g: Graph, q: Question): string | null {
   if (!subject) return null;
   if (q.rel === 'member_of' && q.dir === 'inv') {
     // Some banks' stored statements are too broad; their hand-written rule says so.
-    if (classRule(subject.noun)?.override) return null;
+    const manual = classRule(subject.noun);
+    if (manual?.override) return null;
     const conds = conditions(subject.wd ?? []);
-    return conds.length ? conds.join(' . ') : null;
+    if (!conds.length) return null;
+    // A hand-written rule widens a bank stored as instances only: kinds of cheese count as cheeses.
+    const instancesOnly = subject.wd?.length === 1 && subject.wd[0].p === 'P31';
+    return manual && instancesOnly ? `{ ${conds.join(' . ')} } UNION { ${manual.pattern} }` : conds.join(' . ');
   }
   const p = WD_PROP[q.rel];
   const sq = qidOf(subject);
@@ -376,16 +380,43 @@ async function byClaims(
   throw new Error('No unique direct match');
 }
 
+/**
+ * What a live check found: the answer, proof that the name isn't an answer
+ * ("no-match": Wikidata was asked and said no), or no verdict at all because a
+ * source timed out or failed ("unavailable": worth trying again).
+ */
+export type VerifyResult =
+  | { status: 'match'; answer: ExternalAnswer }
+  | { status: 'no-match' }
+  | { status: 'unavailable' };
+const NO_MATCH = { status: 'no-match' } as const;
+const UNAVAILABLE = { status: 'unavailable' } as const;
+
+/** verifyAnswer, keeping only a match. */
 export async function verifyOnline(
   g: Graph,
   q: Question,
   input: string,
   opts: { fetchFn?: Fetcher; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<ExternalAnswer | null> {
+  const r = await verifyAnswer(g, q, input, opts);
+  return r.status === 'match' ? r.answer : null;
+}
+
+/** Ask Wikidata (and Wikipedia, to find the item) whether `input` answers `q`. */
+export async function verifyAnswer(
+  g: Graph,
+  q: Question,
+  input: string,
+  opts: { fetchFn?: Fetcher; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<VerifyResult> {
   const pattern = checkPattern(g, q);
   const listed = listQids(g, q);
   const text = input.trim();
-  if ((!pattern && !listed.size) || !canVerify(g, q) || text.length < 2 || text.length > 80) return null;
+  if ((!pattern && !listed.size) || !canVerify(g, q) || text.length < 2 || text.length > 80) return NO_MATCH;
+  // A source that failed or timed out: no verdict, rather than a wrong answer.
+  let failed = false;
+  let refuted = false;
   const f = opts.fetchFn ?? fetch;
   const deadline = AbortSignal.timeout(Math.max(1, Math.min(LIVE_BUDGET_MS, Math.ceil(opts.timeoutMs ?? LIVE_BUDGET_MS))));
   const signal = opts.signal ? AbortSignal.any([deadline, opts.signal]) : deadline;
@@ -396,7 +427,8 @@ export async function verifyOnline(
       action: 'wbsearchentities', search: text, language: 'en', uselang: 'en', type: 'item', limit: '10', format: 'json', origin: '*',
     })) search.searchParams.set(k, v);
     const response = await f(search, init).catch(() => null);
-    if (signal.aborted) return null;
+    if (signal.aborted) return UNAVAILABLE;
+    if (!response?.ok) failed = true;
     const result = response?.ok ? await response.json() as { search?: Candidate[] } : {};
     const typed = key(text);
     const asked = askedWords(q);
@@ -407,19 +439,27 @@ export async function verifyOnline(
     const reworded = (result.search ?? []).filter((h) => ITEM.test(h.id) && !!core && names(h).some((name) => coreWords(name, asked) === core));
     const hits = new Map((exact.length ? exact : reworded).map((h) => [h.id, h]));
     if (!hits.size && !signal.aborted && !text.includes('|')) {
-      const page = await wikipediaTitle(f, init, text);
+      const page = await wikipediaTitle(f, init, text).catch(() => {
+        failed = true;
+        return undefined;
+      });
       if (page) hits.set(page.id, page);
     }
     if (!hits.size && !signal.aborted && !text.includes('|')) {
-      for (const page of await wikipediaSearch(f, init, text, asked).catch(() => [])) hits.set(page.id, page);
+      const pages = await wikipediaSearch(f, init, text, asked).catch(() => {
+        failed = true;
+        return [];
+      });
+      for (const page of pages) hits.set(page.id, page);
     }
-    if (!hits.size || signal.aborted) return null;
+    if (signal.aborted) return UNAVAILABLE;
+    if (!hits.size) return failed ? UNAVAILABLE : NO_MATCH;
     if (!pattern) {
       // A closed list: another name for one of its answers, or nothing.
       const qid = [...hits.keys()].find((id) => listed.has(id));
-      if (!qid) return null;
+      if (!qid) return NO_MATCH;
       const hit = hits.get(qid)!;
-      return { qid, label: hit.label ?? text, description: hit.description };
+      return { status: 'match', answer: { qid, label: hit.label ?? text, description: hit.description } };
     }
     const query = `PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
@@ -456,7 +496,11 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
         .map((r) => ({ id: r.x.value.replace(/^.*\//, ''), links: Number(r.links?.value ?? 0) }))
         .filter((r) => hits.has(r.id))
         .sort((a, b) => Number(known.has(b.id)) - Number(known.has(a.id)) || b.links - a.links);
-      if (!ok.length) throw new Error('No match');
+      if (!ok.length) {
+        // The full check ran and none of the names passes: a real "no".
+        refuted = true;
+        throw new Error('No match');
+      }
       const reported = rows.find((r) => r.x.value.endsWith(`/${ok[0].id}`))?.links;
       if (reported) linksOf.set(ok[0].id, Number(reported.value));
       return ok[0].id;
@@ -471,13 +515,18 @@ SELECT DISTINCT ?x ?links WHERE { VALUES ?x { ${[...hits.keys()].map((id) => `wd
     let qid: string;
     try {
       qid = await Promise.any(paths);
+    } catch {
+      return refuted ? NO_MATCH : UNAVAILABLE;
     } finally {
       proofController.abort();
     }
-    if (signal.aborted) return null;
+    if (signal.aborted) return UNAVAILABLE;
     const hit = hits.get(qid)!;
-    return { qid, label: hit.label ?? text, description: hit.description, ...(linksOf.has(qid) && { links: linksOf.get(qid) }) };
+    return {
+      status: 'match',
+      answer: { qid, label: hit.label ?? text, description: hit.description, ...(linksOf.has(qid) && { links: linksOf.get(qid) }) },
+    };
   } catch {
-    return null;
+    return refuted ? NO_MATCH : UNAVAILABLE;
   }
 }

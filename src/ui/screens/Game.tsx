@@ -8,6 +8,9 @@ import { roundSeconds, type Run } from '../../engine/game';
 import { rarityLabel, rarityTotal } from '../../engine/rarity';
 import { key } from '../../engine/normalize';
 import { LIVE_BUDGET_MS } from '../../engine/verify';
+
+/** Longest the clock is held for lookups in one round, per answer it needs. */
+const HOLD_CAP_MS = 12_000;
 import { promptKey } from '../../engine/selector';
 import { rememberPrompt } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
@@ -171,31 +174,41 @@ export function Game({ initial, source, best, muted, onToggleSound, onEnd, onQui
 
   const checkOnline = async (typed: string, ms: number) => {
     if (!active) return;
-    // Each answer of a list round may need its own lookup.
-    const budget = LIVE_BUDGET_MS * (active.need ?? 1) - heldMs;
+    // The clock is held while a lookup runs, up to HOLD_CAP_MS per answer the round needs.
+    const allowance = HOLD_CAP_MS * (active.need ?? 1) - heldMs;
     if (attempts.current.qid !== qid) attempts.current = { qid, keys: new Set() };
     const normalized = key(typed);
-    if (budget < 1 || attempts.current.keys.has(normalized)) {
+    if (attempts.current.keys.has(normalized)) {
+      reject('Wikidata doesn’t list that for this clue. Try another.');
+      return;
+    }
+    if (allowance < 500) {
       reject('Couldn’t verify that answer. Try another.');
       return;
     }
+    const budget = Math.min(LIVE_BUDGET_MS, allowance);
     const controller = new AbortController();
     lookup.current = controller;
-    attempts.current.keys.add(normalized);
     setChecking(true);
     setFeedback(null);
     const started = performance.now();
-    const ext = await source.verify(run, typed, controller.signal, budget).catch(() => null);
+    const result = await source.verify(run, typed, controller.signal, budget).catch(() => ({ status: 'unavailable' }) as const);
     if (lookup.current !== controller || controller.signal.aborted) return;
     lookup.current = null;
     setHeld({ qid, ms: heldMs + Math.min(budget, performance.now() - started) });
     setChecking(false);
     if (breaking.current || ended.current) return;
-    if (!ext) {
-      reject('Couldn’t verify that answer. Try another.');
+    if (result.status === 'unavailable') {
+      // No verdict: not wrong, and the same answer can be tried again.
+      reject('Couldn’t verify: the lookup didn’t answer in time. Press Enter to try again.');
       return;
     }
-    const res = source.acceptExternal(run, ext, typed, ms);
+    if (result.status === 'no-match') {
+      attempts.current.keys.add(normalized);
+      reject('Wikidata doesn’t list that for this clue. Try another.');
+      return;
+    }
+    const res = source.acceptExternal(run, result.answer, typed, ms);
     if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
     else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
     else reject('Couldn’t verify that answer. Try another.');

@@ -8,8 +8,11 @@ import relationshipSupplement from '../../knowledge/relationship-supplement.json
 import speciesSnapshot from '../../knowledge/species.json';
 import genreParents from '../../knowledge/wd/genre-parents.json';
 import manualQids from './qids.manual.json';
+import { resolvedQid } from './qids';
+import clueAnswers from '../../knowledge/clue-answers.json';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
+import { EVERYDAY, MEMBERS, SUBSETS } from './everyday';
 import { vehicleTypes } from './vehicle-types';
 
 /**
@@ -31,6 +34,11 @@ const TAXON_BANKS: Record<string, string> = {
 };
 
 type SpeciesRow = [scientific: string, common: string, aliases: string[], group?: string];
+/** Answers served clues were missing: scripts/knowledge/fetch-clue-answers.ts. */
+interface ClueAnswers {
+  clues: { id: string; rel: string; dir: string; subject: string; group?: string; answers: string[]; complete: boolean }[];
+  entities: Record<string, [label: string, sitelinks: number, aliases: string[]]>;
+}
 const MANUAL_QIDS = manualQids as Record<string, string>;
 const GENRE_PARENTS = genreParents as unknown as Record<string, number[]>;
 const SPECIES = speciesSnapshot as unknown as Record<string, SpeciesRow[]>;
@@ -143,6 +151,19 @@ function parseChecks(where: string): Entity['wd'] {
 const cleanLabel = (s: string) => s.replace(/\s*(\.{2,}|…)$/, '').trim() || s;
 const slug = (s: string) => key(s).slice(0, 40) || 'x';
 const SAME_KIND: [EType, EType][] = [['city', 'place'], ['building', 'venue']];
+const WIKI_PAGE = /^(Wikipedia|Wikimedia|WP|Project|Template|Category|Portal|Help|Module|Draft|Commons):/i;
+
+/**
+ * Types no answer could be both of: a city is never a company, a person never a museum. A region may
+ * still be an island or a heritage site (Jamaica, Venice), and a band may be filed as a person.
+ */
+const REGIONS = new Set<EType>(['city', 'country', 'state', 'continent']);
+const NOT_PLACES = new Set<EType>(['company', 'org', 'software', 'film', 'show', 'game', 'song', 'album', 'novel', 'book', 'band', 'dish', 'vehicle', 'instrument', 'sport']);
+const clashes = (a: EType, b: EType) =>
+  !compatible(a, b) && ((REGIONS.has(a) && NOT_PLACES.has(b)) || (a === 'person') !== (b === 'person') && !(a === 'person' && b === 'band'));
+/** Kinds of entry that may stand for one another: a museum filed as a building, an island as a country. */
+const NEAR: EType[][] = [['building', 'venue', 'museum', 'sculpture', 'place'], ['country', 'state', 'city', 'place'], ['company', 'org'], ['person', 'band']];
+const near = (a: EType, b: EType) => compatible(a, b) || NEAR.some((g) => g.includes(a) && g.includes(b));
 const compatible = (a: EType, b: EType) => a === b || SAME_KIND.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 
 export function knowledgeModule(existing: DataModule[], withRelationships = true): DataModule {
@@ -151,6 +172,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
 
   const byKey = new Map<string, Entity[]>();
   const byQid = new Map<string, Entity>();
+  /** Hand-made entries matched to Wikidata only by the resolver: they keep the type they were given. */
+  const viaResolver = new Set<Entity>();
   const indexEntity = (e: Entity) => {
     for (const n of [e.name, ...e.aliases]) {
       const k = key(n);
@@ -158,8 +181,11 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       const arr = byKey.get(k) ?? byKey.set(k, []).get(k)!;
       if (!arr.includes(e)) arr.push(e);
     }
-    const q = e.qid ?? (/^wd_Q\d+$/.test(e.id) ? e.id.slice(3) : undefined);
-    if (q) byQid.set(q, e);
+    // A hand-made entry's id may be known only to the resolver's snapshot (London is Q84).
+    const own = e.qid ?? (/^wd_Q\d+$/.test(e.id) ? e.id.slice(3) : undefined);
+    const q = own ?? resolvedQid(e.id);
+    if (!own && q) viaResolver.add(e);
+    if (q && !byQid.has(q)) byQid.set(q, e);
   };
   for (const e of ents) indexEntity(e);
   const has = new Set(oldEdges.map((e) => `${e.s}|${e.rel}`));
@@ -271,18 +297,18 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       const rankInPrimary = rank.get(r[0]);
       const fame = rankInPrimary === undefined ? refFame(r[2]) : fameBands(primary.length, rankInPrimary);
       let e = byQid.get(qid);
-      if (e && e.type === 'concept' && spec.etype !== 'concept') {
+      if (e && e.type === 'concept' && spec.etype !== 'concept' && !viaResolver.has(e)) {
         e.type = spec.etype;
         typeOf.set(e.id, e.type);
       }
-      if (e && !compatible(e.type, spec.etype)) e = undefined;
+      if (e && !near(e.type, spec.etype)) e = undefined;
       if (!e) {
         // People also match on a full-name alias ("Henri Becquerel" for "Antoine Henri Becquerel").
         const names = spec.etype === 'person' ? [r[1], ...r[3].filter((a) => /\S\s+\S/.test(a))] : [r[1]];
         const cands = names
           .flatMap((n) => byKey.get(key(n)) ?? [])
           // A hand-checked id rules out a namesake (Henry Ford II is not Henry Ford).
-          .filter((c) => compatible(c.type, spec.etype) && [c.qid ?? MANUAL_QIDS[c.id]].every((q) => !q || q === qid))
+          .filter((c) => near(c.type, spec.etype) && [c.qid ?? MANUAL_QIDS[c.id] ?? resolvedQid(c.id)].every((q) => !q || q === qid))
           // One-word names ("Dante", "Pelé") are only the same person when the existing *name* is that word.
           .filter((c) => spec.etype !== 'person' || /\S\s+\S/.test(r[1]) || key(c.name) === key(r[1]))
           // Sócrates the footballer is not Socrates the philosopher.
@@ -291,8 +317,14 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         // curated entity has no Wikidata id of its own to contradict it.
         const exact = [...new Set(cands.filter((c) => key(c.name) === key(r[1])))];
         const unique = [...new Set(cands)];
+        // Of several namesakes, a far better-known one is meant (London, not London, Ontario).
+        const famous = (cs: Entity[]) => {
+          const s = [...cs].sort((a, b) => b.fame - a.fame);
+          return s.length > 1 && s[0].fame - s[1].fame >= 2 && fame >= s[0].fame - 1 ? s[0] : undefined;
+        };
         if (exact.length === 1) e = exact[0];
         else if (unique.length === 1) e = unique[0];
+        else e = famous(exact) ?? (exact.length ? undefined : famous(unique));
       }
       if (e) {
         e.qid ??= qid;
@@ -301,6 +333,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         if (spec.group && spec.noun) (e.kinds ??= []).includes(spec.noun) || e.kinds.push(spec.noun);
         const tag = spec.tag;
         if (tag && !e.tags.includes(tag)) e.tags.push(tag);
+        // Wikidata's own label is what most people call it ("Xavi" for the curated "Xavi Hernandez").
+        if (e.qid === qid && key(r[1]) !== key(e.name) && !e.aliases.includes(r[1])) e.aliases.push(r[1]);
         for (const a of r[3].slice(0, 6)) if (!e.aliases.includes(a) && a !== e.name) e.aliases.push(a);
         idOf.set(r[0], e.id);
         indexEntity(e);
@@ -462,13 +496,17 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     const short = parts.length > 2 && parts[0].length > 1 && parts[parts.length - 1].length > 1
       ? `${parts[0]} ${parts[parts.length - 1]}` : label;
     const keys = [...new Set([key(label), key(short)])];
-    const match = [...new Set(keys.flatMap((k) => byKey.get(k) ?? []))]
-      .filter((e) => e.type === 'person' && (e.domain === 'sports' || e.domain === 'soccer') && !e.id.startsWith('olympic_athlete_'));
+    const named = [...new Set(keys.flatMap((k) => byKey.get(k) ?? []))].filter((e) => e.type === 'person' && !e.id.startsWith('olympic_athlete_'));
+    const sporty = named.filter((e) => e.domain === 'sports' || e.domain === 'soccer');
+    // The only person of that exact name is this athlete even when filed elsewhere (Simone Biles).
+    const match = sporty.length || named.length !== 1 || key(named[0].name) !== key(short) ? sporty : named;
     const known = match.length === 1 ? match[0] : undefined;
     const e: Entity = known ?? addEntity({
       id: `olympic_athlete_${id}`, name: label, aliases: short === label ? [] : [short],
       type: 'person', domain: football ? 'soccer' : 'sports', fame: 2, tags: [],
     });
+    // Findable by the short name too ("Simone Biles" for Simone Arianne Biles), so later sources merge into it.
+    if (!known && short !== label) (byKey.get(key(short)) ?? byKey.set(key(short), []).get(key(short))!).push(e);
     if (known && e.name !== label && !e.aliases.includes(label)) e.aliases.push(label);
     addEdge(e.id, 'member_of', athleteHubId, 'sports');
     addEdge(e.id, 'member_of', medalistHubId, 'sports');
@@ -516,7 +554,13 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     if (!old) continue;
     if (!old.tags.includes('merged')) old.tags.push('merged');
     if (!newId || !hubs.has(newId)) continue;
-    for (const e of oldEdges) if (e.rel === 'member_of' && e.o === oldId) addEdge(e.s, 'member_of', newId, hubs.get(newId)!.domain);
+    for (const e of oldEdges) {
+      if (e.rel !== 'member_of' || e.o !== oldId) continue;
+      // "Pop music artists" folds into Bands, but Taylor Swift and Michael Jackson are not bands.
+      const member = byId(e.s);
+      if (newId === 'kg_band' && member && (member.type === 'person' || (byKey.get(key(member.name)) ?? []).some((c) => c.type === 'person'))) continue;
+      addEdge(e.s, 'member_of', newId, hubs.get(newId)!.domain);
+    }
   }
 
   // Keep the coffee-specific clue as well as supplying its drinks to the broad bank.
@@ -623,6 +667,136 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         id: `lx_animal_${slug(name)}`, name, type: 'thing', domain: 'nature', fame: 5, aliases: syn, tags: [],
       });
       join(e.id);
+    }
+  }
+
+  /* ---------- answers each served clue was missing (scripts/knowledge/fetch-clue-answers.ts) ---------- */
+  {
+    const everyone = new Map<string, Entity>([...ents, ...entities, ...hubs.values()].map((e) => [e.id, e]));
+    // A new answer takes the type most of the clue's answers already have.
+    const typesAt = new Map<string, Map<EType, number>>();
+    for (const e of [...oldEdges, ...edges]) {
+      const k = `${e.rel}|${e.o}`;
+      const t = typeOf.get(e.s);
+      if (!t) continue;
+      const m = typesAt.get(k) ?? typesAt.set(k, new Map()).get(k)!;
+      m.set(t, (m.get(t) ?? 0) + 1);
+    }
+    const { clues, entities: named } = clueAnswers as unknown as ClueAnswers;
+    for (const c of clues) {
+      const subject = everyone.get(c.subject);
+      if (!subject) continue;
+      const inv = c.dir === 'inv';
+      const def = REL[c.rel];
+      const counts = inv ? typesAt.get(`${c.rel}|${c.subject}`) : undefined;
+      const type = (counts && [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]) ?? (inv ? def?.subj[0] : def?.obj[0]);
+      if (!type) continue;
+      const domain = subject.domain;
+      // Something the archive already files as another kind of thing is not an answer here: Wikidata's
+      // class tree has a city as a kind of corporation. Too many of those and the check itself is loose.
+      const known = c.answers.map((qid) => byQid.get(qid)).filter((e) => !!e);
+      const foreign = new Set(known.filter((e) => clashes(e.type, type)).map((e) => e.qid));
+      if (known.length >= 5 && foreign.size > known.length * 0.25) continue;
+      for (const qid of c.answers) {
+        const info = named[qid];
+        // Wikipedia's own pages ("Wikipedia:Administrators' noticeboard") and projects are not answers.
+        if (!info || WIKI_PAGE.test(info[0]) || /^Wiki(media|source|data|quote|species|books|news|versity|voyage)/.test(info[0])) continue;
+        if (foreign.has(qid)) continue;
+        // The archive's own entry for it, filed under a neighbouring type (the Louvre as a building).
+        // In a "type of" bank one of a far type stays out: a car model is not a type of road vehicle.
+        let e = byQid.get(qid);
+        if (e && !near(e.type, type) && subject.noun?.startsWith('type of ')) continue;
+        if (!e) {
+          const same = (byKey.get(key(info[0])) ?? []).filter((x) => near(x.type, type) && (!x.qid || x.qid === qid) && !MANUAL_QIDS[x.id]);
+          e = same.length === 1 ? same[0] : undefined;
+        }
+        // The relation can't take the entry as filed (the iMac filed as a company is no product): a fresh one of the clue's type.
+        if (e && def && !(inv ? def.subj : def.obj).includes(e.type)) e = undefined;
+        if (!e) {
+          e = addEntity({
+            id: freshId(qid), name: cleanLabel(info[0]), type, domain, fame: refFame(info[1]),
+            aliases: info[2].filter((a) => a !== info[0] && !WIKI_PAGE.test(a)), tags: [], qid,
+          });
+          everyone.set(e.id, e);
+        } else {
+          e.qid ??= qid;
+        }
+        if (c.group && !(e.kinds ??= []).includes(c.group)) e.kinds.push(c.group);
+        if (inv) addEdge(e.id, c.rel, subject.id, domain);
+        else addEdge(subject.id, c.rel, e.id, domain);
+      }
+      // The bundled answers now cover every well-known answer: playable without a network call.
+      if (c.complete) {
+        const tag = `complete:${c.rel}|${c.dir}|${c.group ?? ''}`;
+        if (!subject.tags.includes(tag)) subject.tags.push(tag);
+      }
+    }
+  }
+
+  /* ---------- true subsets of broad banks, and the everyday words they lack (everyday.ts) ---------- */
+  {
+    const allEdges = [...oldEdges, ...edges];
+    const members = (hub: string) => new Set(allEdges.filter((e) => e.rel === 'member_of' && e.o === hub).map((e) => e.s));
+    for (const [child, parent] of SUBSETS) {
+      if (!hubs.has(parent)) continue;
+      const domain = hubs.get(parent)!.domain;
+      for (const id of members(child)) addEdge(id, 'member_of', parent, domain);
+    }
+    for (const [hubId, words] of Object.entries(EVERYDAY)) {
+      const hub = hubs.get(hubId);
+      if (!hub) continue;
+      const inHub = members(hubId);
+      for (const e of edges) if (e.rel === 'member_of' && e.o === hubId) inHub.add(e.s);
+      for (const [name, ...syn] of words) {
+        const known = [name, ...syn].flatMap((n) => byKey.get(key(n)) ?? []).find((c) => inHub.has(c.id));
+        if (known) {
+          // Already an answer: its other names ("H2O" for water) count too.
+          for (const s of syn) if (!known.aliases.includes(s) && s !== known.name) known.aliases.push(s);
+          continue;
+        }
+        // The same word elsewhere in the archive ("Coca-Cola" the company) is a different thing: a fresh entry.
+        const e = addEntity({
+          id: `lx_${hubId.replace(/^(kg|lex)_/, '')}_${slug(name)}`, name, type: 'thing', domain: hub.domain, fame: 5, aliases: syn, tags: [],
+        });
+        if (addEdge(e.id, 'member_of', hubId, hub.domain)) inHub.add(e.id);
+      }
+    }
+  }
+
+  /* ---------- well-known answers the banks' checks miss (everyday.ts MEMBERS) ---------- */
+  {
+    const allEdges = [...oldEdges, ...edges];
+    const everyone = new Map<string, Entity>([...ents, ...entities].map((e) => [e.id, e]));
+    for (const [hubId, rows] of Object.entries(MEMBERS)) {
+      const hub = hubs.get(hubId) ?? everyone.get(hubId);
+      if (!hub || hub.type !== 'hub') continue;
+      const inHub = new Set([...allEdges, ...edges].filter((e) => e.rel === 'member_of' && e.o === hubId).map((e) => e.s));
+      const counts = new Map<EType, number>();
+      for (const id of inHub) {
+        const t = typeOf.get(id);
+        if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+      }
+      const type = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'thing';
+      for (const [name, ...syn] of rows) {
+        const named = [...new Set([name, ...syn].flatMap((n) => byKey.get(key(n)) ?? []))].map((e) => everyone.get(e.id) ?? e);
+        const fits = named.filter((c) => near(c.type, type));
+        // The one already in the bank, else the best-known entry of a fitting type.
+        let e = fits.find((c) => inHub.has(c.id)) ??
+          fits.filter((c) => key(c.name) === key(name) || c.aliases.some((a) => key(a) === key(name)))
+            .sort((a, b) => Number(compatible(b.type, type)) - Number(compatible(a.type, type)) || b.fame - a.fame)[0];
+        if (!e) {
+          if (type === 'person') continue;
+          e = addEntity({ id: `lx_${hubId.replace(/^(kg|lex)_/, '')}_${slug(name)}`, name, type: 'thing', domain: hub.domain, fame: 5, aliases: [], tags: [] });
+          everyone.set(e.id, e);
+        }
+        // Hand-checked names: they win over a looser match ("Long Island" here is the cocktail).
+        for (const n of [name, ...syn]) {
+          if (key(n) === key(e.name)) continue;
+          if (!e.aliases.includes(n)) e.aliases.push(n);
+          if (!(e.preferredAliases ??= []).includes(n)) e.preferredAliases.push(n);
+        }
+        if (addEdge(e.id, 'member_of', hubId, hub.domain)) inHub.add(e.id);
+      }
     }
   }
 

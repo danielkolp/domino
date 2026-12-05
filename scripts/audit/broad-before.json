@@ -1,0 +1,628 @@
+{
+ "kg_drink": {
+  "text": "Name a drink.",
+  "pass": 6,
+  "total": 31,
+  "fails": [
+   "water:unverified",
+   "milk:unverified",
+   "tea:unverified",
+   "coffee:ambiguous",
+   "Coca-Cola:unverified",
+   "orange juice:unverified",
+   "lemonade:unverified",
+   "beer:unverified",
+   "wine:unverified",
+   "hot chocolate:unverified",
+   "apple juice:unverified",
+   "Pepsi:unverified",
+   "Sprite:unverified",
+   "smoothie:unverified",
+   "milkshake:unverified",
+   "whisky:unverified",
+   "vodka:unverified",
+   "champagne:unverified",
+   "cider:unverified",
+   "Coke:unverified",
+   "OJ:unverified",
+   "whiskey:unverified",
+   "cocoa:unverified",
+   "soda water:unverified",
+   "H2O:unverified"
+  ]
+ },
+ "kg_dish": {
+  "text": "Name a dish.",
+  "pass": 14,
+  "total": 23,
+  "fails": [
+   "pizza:ambiguous",
+   "paella:ambiguous",
+   "risotto:ambiguous",
+   "curry:unverified",
+   "tacos:unverified",
+   "fish and chips:unverified",
+   "spaghetti bolognese:unverified",
+   "spag bol:unverified",
+   "taco:unverified"
+  ]
+ },
+ "lex_fruit": {
+  "text": "Name a fruit.",
+  "pass": 28,
+  "total": 28,
+  "fails": []
+ },
+ "lex_vegetable": {
+  "text": "Name a vegetable.",
+  "pass": 28,
+  "total": 30,
+  "fails": [
+   "broccoli:unverified",
+   "garlic:unverified"
+  ]
+ },
+ "kg_sport": {
+  "text": "Name a sport.",
+  "pass": 20,
+  "total": 29,
+  "fails": [
+   "tennis:ambiguous",
+   "cricket:ambiguous",
+   "rugby:ambiguous",
+   "golf:ambiguous",
+   "boxing:ambiguous",
+   "volleyball:ambiguous",
+   "badminton:ambiguous",
+   "rugby union:ambiguous",
+   "!chess=chess"
+  ]
+ },
+ "kg_video_game": {
+  "text": "Name a video game.",
+  "pass": 21,
+  "total": 31,
+  "fails": [
+   "Super Mario Bros.:ambiguous",
+   "The Legend of Zelda:ambiguous",
+   "Halo:ambiguous",
+   "Doom:ambiguous",
+   "Overwatch:ambiguous",
+   "League of Legends:ambiguous",
+   "Zelda:ambiguous",
+   "Mario Kart:ambiguous",
+   "Super Mario Brothers:ambiguous",
+   "!chess=GNU Chess"
+  ]
+ },
+ "kg_company": {
+  "text": "Name a company.",
+  "pass": 27,
+  "total": 30,
+  "fails": [
+   "Walmart:unverified",
+   "Netflix:unverified",
+   "Alphabet:ambiguous"
+  ]
+ },
+ "language_male_names": {
+  "text": "Name a common male first name.",
+  "pass": 28,
+  "total": 28,
+  "fails": []
+ },
+ "language_female_names": {
+  "text": "Name a common female first name.",
+  "pass": 28,
+  "total": 29,
+  "fails": [
+   "Anne:unverified"
+  ]
+ },
+ "kg_cocktail": {
+  "text": "Name a cocktail.",
+  "pass": 20,
+  "total": 22,
+  "fails": [
+   "Aperol Spritz:unverified",
+   "Long Island:unverified"
+  ]
+ },
+ "kg_cheese": {
+  "text": "Name a cheese.",
+  "pass": 9,
+  "total": 22,
+  "fails": [
+   "Cheddar:unverified",
+   "Brie:ambiguous",
+   "Gouda:unverified",
+   "Feta:unverified",
+   "Stilton:unverified",
+   "Emmental:unverified",
+   "Gorgonzola:unverified",
+   "Halloumi:unverified",
+   "Edam:unverified",
+   "Manchego:unverified",
+   "Ricotta:unverified",
+   "Emmentaler:unverified",
+   "Swiss cheese:unverified"
+  ]
+ },
+ "lex_dessert": {
+  "text": "Name a dessert.",
+  "pass": 16,
+  "total": 22,
+  "fails": [
+   "crème brûlée:unverified",
+   "trifle:unverified",
+   "sundae:unverified",
+   "baklava:unverified",
+   "panna cotta:unverified",
+   "creme brulee:unverified"
+  ]
+ },
+ "lex_alcohol": {
+  "text": "Name an alcoholic drink.",
+  "pass": 19,
+  "total": 22,
+  "fails": [
+   "cider:unverified",
+   "absinthe:unverified",
+   "prosecco:unverified"
+  ]
+ },
+ "food_coffee_drinks": {
+  "text": "Name a coffee drink.",
+  "pass": 21,
+  "total": 21,
+  "fails": []
+ },
+ "kg_brand": {
+  "text": "Name a brand.",
+  "pass": 6,
+  "total": 15,
+  "fails": [
+   "Adidas:unverified",
+   "Coca-Cola:unverified",
+   "Gucci:unverified",
+   "Rolex:unverified",
+   "Chanel:unverified",
+   "Pepsi:unverified",
+   "Puma:unverified",
+   "Louis Vuitton:unverified",
+   "Coke:unverified"
+  ]
+ },
+ "kg_river": {
+  "text": "Name a river.",
+  "pass": 28,
+  "total": 29,
+  "fails": [
+   "Zambezi:unverified"
+  ]
+ },
+ "kg_philosopher": {
+  "text": "Name a philosopher.",
+  "pass": 24,
+  "total": 26,
+  "fails": [
+   "!Isaac Newton=Isaac Newton",
+   "!Albert Einstein=Albert Einstein"
+  ]
+ },
+ "kg_poet": {
+  "text": "Name a poet.",
+  "pass": 23,
+  "total": 25,
+  "fails": [
+   "Homer:unverified",
+   "!Pablo Picasso=Pablo Picasso"
+  ]
+ },
+ "kg_writer": {
+  "text": "Name a writer.",
+  "pass": 24,
+  "total": 25,
+  "fails": [
+   "!Pablo Picasso=Pablo Picasso"
+  ]
+ },
+ "kg_inventor": {
+  "text": "Name an inventor.",
+  "pass": 20,
+  "total": 25,
+  "fails": [
+   "Benjamin Franklin:unverified",
+   "Leonardo da Vinci:unverified",
+   "Wright brothers:unverified",
+   "Da Vinci:unverified",
+   "Orville Wright:unverified"
+  ]
+ },
+ "kg_island": {
+  "text": "Name an island.",
+  "pass": 20,
+  "total": 27,
+  "fails": [
+   "Hawaii:unverified",
+   "Jamaica:unverified",
+   "Tasmania:unverified",
+   "Sardinia:unverified",
+   "Corsica:unverified",
+   "Honshu:unverified",
+   "Hawaii Island:unverified"
+  ]
+ },
+ "kg_woman": {
+  "text": "Name a woman.",
+  "pass": 21,
+  "total": 23,
+  "fails": [
+   "Queen Elizabeth II:unverified",
+   "Joan of Arc:unverified"
+  ]
+ },
+ "kg_businessperson": {
+  "text": "Name a businessperson.",
+  "pass": 21,
+  "total": 24,
+  "fails": [
+   "Walt Disney:unverified",
+   "Rockefeller:ambiguous",
+   "Buffett:ambiguous"
+  ]
+ },
+ "kg_film": {
+  "text": "Name a film.",
+  "pass": 22,
+  "total": 28,
+  "fails": [
+   "The Lion King:ambiguous",
+   "Frozen:ambiguous",
+   "Psycho:ambiguous",
+   "Back to the Future:ambiguous",
+   "The Matrix (1999):unverified",
+   "!Breaking Bad=El Camino: A Breaking Bad Movie"
+  ]
+ },
+ "kg_mountain": {
+  "text": "Name a mountain.",
+  "pass": 20,
+  "total": 24,
+  "fails": [
+   "Kilimanjaro:unverified",
+   "Mount Olympus:ambiguous",
+   "Mount Kilimanjaro:unverified",
+   "!Himalayas=Mount Everest"
+  ]
+ },
+ "kg_composer": {
+  "text": "Name a composer.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_film_director": {
+  "text": "Name a film director.",
+  "pass": 22,
+  "total": 25,
+  "fails": [
+   "Christopher Nolan:unverified",
+   "Nolan:unverified",
+   "!Tom Hanks=Tom Hanks"
+  ]
+ },
+ "kg_novel": {
+  "text": "Name a novel.",
+  "pass": 21,
+  "total": 23,
+  "fails": [
+   "Gatsby:unverified",
+   "!The Odyssey=Odyssey"
+  ]
+ },
+ "kg_actor": {
+  "text": "Name an actor.",
+  "pass": 21,
+  "total": 23,
+  "fails": [
+   "Leo DiCaprio:unverified",
+   "!Steven Spielberg=Steven Spielberg"
+  ]
+ },
+ "kg_mathematician": {
+  "text": "Name a mathematician.",
+  "pass": 22,
+  "total": 26,
+  "fails": [
+   "Alan Turing:unverified",
+   "Gottfried Wilhelm Leibniz:unverified",
+   "Turing:unverified",
+   "Leibniz:unverified"
+  ]
+ },
+ "kg_monarch": {
+  "text": "Name a monarch.",
+  "pass": 17,
+  "total": 24,
+  "fails": [
+   "Charles III:ambiguous",
+   "Napoleon:unverified",
+   "Peter the Great:unverified",
+   "Philip II of Spain:unverified",
+   "King Arthur:unverified",
+   "Queen Elizabeth II:unverified",
+   "Napoleon Bonaparte:unverified"
+  ]
+ },
+ "kg_heritage_site": {
+  "text": "Name a World Heritage Site.",
+  "pass": 16,
+  "total": 24,
+  "fails": [
+   "Great Wall of China:unverified",
+   "Machu Picchu:unverified",
+   "Angkor:unverified",
+   "Colosseum:unverified",
+   "Pyramids of Giza:unverified",
+   "Grand Canyon:unverified",
+   "Great Wall:unverified",
+   "Angkor Wat:unverified"
+  ]
+ },
+ "kg_museum": {
+  "text": "Name a museum.",
+  "pass": 10,
+  "total": 25,
+  "fails": [
+   "Louvre:unverified",
+   "Metropolitan Museum of Art:unverified",
+   "Prado Museum:unverified",
+   "Uffizi:unverified",
+   "Rijksmuseum:unverified",
+   "Tate Modern:unverified",
+   "Vatican Museums:unverified",
+   "Natural History Museum:ambiguous",
+   "Musée d’Orsay:unverified",
+   "National Gallery:unverified",
+   "The Louvre:unverified",
+   "The Met:unverified",
+   "Musee d’Orsay:unverified",
+   "Musée du Louvre:unverified",
+   "Prado:unverified"
+  ]
+ },
+ "kg_astronaut": {
+  "text": "Name an astronaut.",
+  "pass": 20,
+  "total": 23,
+  "fails": [
+   "John Glenn:unverified",
+   "Chris Hadfield:unverified",
+   "Edwin Aldrin:unverified"
+  ]
+ },
+ "kg_tv_series": {
+  "text": "Name a television series.",
+  "pass": 17,
+  "total": 23,
+  "fails": [
+   "Friends:ambiguous",
+   "Breaking Bad:ambiguous",
+   "The Simpsons:ambiguous",
+   "The Office:ambiguous",
+   "Stranger Things:ambiguous",
+   "Simpsons:ambiguous"
+  ]
+ },
+ "kg_painter": {
+  "text": "Name a painter.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_singer": {
+  "text": "Name a singer.",
+  "pass": 19,
+  "total": 23,
+  "fails": [
+   "Beyoncé:unverified",
+   "Lady Gaga:unverified",
+   "Beyonce:unverified",
+   "MJ:unverified"
+  ]
+ },
+ "kg_politician": {
+  "text": "Name a politician.",
+  "pass": 17,
+  "total": 24,
+  "fails": [
+   "Donald Trump:unverified",
+   "Franklin D. Roosevelt:unverified",
+   "Mahatma Gandhi:unverified",
+   "Obama:ambiguous",
+   "JFK:unverified",
+   "FDR:unverified",
+   "Gandhi:ambiguous"
+  ]
+ },
+ "kg_star": {
+  "text": "Name a star.",
+  "pass": 22,
+  "total": 23,
+  "fails": [
+   "Dog Star:unverified"
+  ]
+ },
+ "kg_animal": {
+  "text": "Name an animal.",
+  "pass": 27,
+  "total": 28,
+  "fails": [
+   "!rose=Rosa"
+  ]
+ },
+ "kg_football_club": {
+  "text": "Name a football club.",
+  "pass": 16,
+  "total": 24,
+  "fails": [
+   "FC Barcelona:ambiguous",
+   "Liverpool:ambiguous",
+   "Chelsea:unverified",
+   "Celtic:ambiguous",
+   "Boca Juniors:unverified",
+   "Barca:unverified",
+   "PSG:unverified",
+   "Inter:ambiguous"
+  ]
+ },
+ "kg_board_game": {
+  "text": "Name a board game.",
+  "pass": 17,
+  "total": 23,
+  "fails": [
+   "Go:ambiguous",
+   "Checkers:ambiguous",
+   "Backgammon:ambiguous",
+   "Mahjong:ambiguous",
+   "Draughts:ambiguous",
+   "Connect 4:unverified"
+  ]
+ },
+ "kg_car_maker": {
+  "text": "Name a car manufacturer.",
+  "pass": 17,
+  "total": 23,
+  "fails": [
+   "Mercedes-Benz:ambiguous",
+   "Volkswagen:ambiguous",
+   "Tesla:unverified",
+   "Mercedes:ambiguous",
+   "Tesla Motors:unverified",
+   "!Harley-Davidson=Harley-Davidson"
+  ]
+ },
+ "kg_instrument": {
+  "text": "Name a musical instrument.",
+  "pass": 21,
+  "total": 23,
+  "fails": [
+   "sax:ambiguous",
+   "!microphone=microphone"
+  ]
+ },
+ "kg_constellation": {
+  "text": "Name a constellation.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_chess_player": {
+  "text": "Name a chess player.",
+  "pass": 18,
+  "total": 18,
+  "fails": []
+ },
+ "kg_band": {
+  "text": "Name a band.",
+  "pass": 19,
+  "total": 23,
+  "fails": [
+   "Pink Floyd:unverified",
+   "Oasis:unverified",
+   "BTS:ambiguous",
+   "!Michael Jackson=Michael Jackson"
+  ]
+ },
+ "kg_university": {
+  "text": "Name a university.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "kg_footballer": {
+  "text": "Name a footballer.",
+  "pass": 18,
+  "total": 25,
+  "fails": [
+   "Diego Maradona:ambiguous",
+   "Zinedine Zidane:ambiguous",
+   "Johan Cruyff:ambiguous",
+   "Ronaldinho:ambiguous",
+   "Neymar:ambiguous",
+   "Xavi:unverified",
+   "Zidane:ambiguous"
+  ]
+ },
+ "kg_basketball_player": {
+  "text": "Name a basketball player.",
+  "pass": 8,
+  "total": 19,
+  "fails": [
+   "Michael Jordan:unverified",
+   "Kobe Bryant:unverified",
+   "Larry Bird:unverified",
+   "Shaquille O’Neal:unverified",
+   "Stephen Curry:unverified",
+   "Kareem Abdul-Jabbar:unverified",
+   "Tim Duncan:unverified",
+   "Kevin Durant:unverified",
+   "Shaq:unverified",
+   "Kobe:unverified",
+   "Shaquille O'Neal:unverified"
+  ]
+ },
+ "kg_sea": {
+  "text": "Name a sea.",
+  "pass": 16,
+  "total": 23,
+  "fails": [
+   "Mediterranean Sea:unverified",
+   "Black Sea:unverified",
+   "Baltic Sea:unverified",
+   "Dead Sea:unverified",
+   "Sea of Japan:unverified",
+   "Mediterranean:unverified",
+   "Baltic:unverified"
+  ]
+ },
+ "kg_desert": {
+  "text": "Name a desert.",
+  "pass": 21,
+  "total": 21,
+  "fails": []
+ },
+ "kg_volcano": {
+  "text": "Name a volcano.",
+  "pass": 18,
+  "total": 22,
+  "fails": [
+   "Krakatoa:unverified",
+   "Eyjafjallajökull:unverified",
+   "Stromboli:unverified",
+   "Eyjafjallajokull:unverified"
+  ]
+ },
+ "kg_lake": {
+  "text": "Name a lake.",
+  "pass": 18,
+  "total": 23,
+  "fails": [
+   "Lake Geneva:unverified",
+   "Lake Como:unverified",
+   "Great Salt Lake:unverified",
+   "Lac Léman:unverified",
+   "!Caspian Sea=Caspian Sea"
+  ]
+ },
+ "kg_economist": {
+  "text": "Name an economist.",
+  "pass": 16,
+  "total": 18,
+  "fails": [
+   "Friedman:ambiguous",
+   "!Warren Buffett=Warren Buffett"
+  ]
+ }
+}

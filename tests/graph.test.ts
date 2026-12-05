@@ -25,7 +25,7 @@ describe('graph integrity', () => {
     for (const id of g.entities.keys()) {
       for (const q of questionsFor(g, id)) {
         expect(q.text, q.id).not.toMatch(/\.\.$|\?\.$|undefined|present-day the |what is now the the|\s{2}/);
-        expect(q.text.charAt(0), q.id).toMatch(/[A-Z0-9*"']/);
+        expect(q.text.charAt(0), q.id).toMatch(/[\p{Lu}0-9*"']/u);
       }
     }
   });

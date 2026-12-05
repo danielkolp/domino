@@ -85,21 +85,22 @@ function fixCase(label: string): string {
 async function labelsFor(ids: number[]): Promise<Map<number, { label: string; aliases: string[]; sl: number }>> {
   const out = new Map<number, { label: string; aliases: string[]; sl: number }>();
   for (const batch of chunk(ids, 400)) {
-    // Any English variant (en, en-gb, en-ca …): many items carry only a regional label.
+    // Any English variant (en, en-gb, en-ca …): many items carry only a regional label. And many
+    // well-known ones now carry only a language-neutral ("mul") name: Henry VIII, Kobe Bryant.
     const rows = await sparql(`SELECT ?item ?label (LANG(?label) AS ?lg) ?sl (GROUP_CONCAT(DISTINCT ?alt; separator="|") AS ?alts) WHERE {
       VALUES ?item { ${values(batch)} }
-      ?item rdfs:label ?label . FILTER(LANGMATCHES(LANG(?label), "en"))
+      ?item rdfs:label ?label . FILTER(LANGMATCHES(LANG(?label), "en") || LANG(?label) = "mul")
       OPTIONAL { ?item wikibase:sitelinks ?sl }
-      OPTIONAL { ?item skos:altLabel ?alt . FILTER(LANGMATCHES(LANG(?alt), "en")) }
+      OPTIONAL { ?item skos:altLabel ?alt . FILTER(LANGMATCHES(LANG(?alt), "en") || LANG(?alt) = "mul") }
     } GROUP BY ?item ?label ?lg ?sl`);
+    // Plain "en" first, then a regional English label, then "mul".
+    const rank = (lg: string) => (lg === 'en' ? 0 : lg === 'mul' ? 2 : 1);
+    const best = new Map<number, number>();
     for (const r of rows) {
       const id = num(v(r, 'item'));
-      const plain = v(r, 'lg') === 'en';
-      const have = out.get(id);
-      if (have && (!plain || have.label)) {
-        // keep the plain "en" label when both exist
-        if (!plain) continue;
-      }
+      const at = rank(v(r, 'lg'));
+      if ((best.get(id) ?? 9) <= at) continue;
+      best.set(id, at);
       out.set(id, {
         label: fixCase(v(r, 'label')),
         sl: Number(v(r, 'sl')) || 0,

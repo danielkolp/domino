@@ -200,7 +200,7 @@ export const SPEC: CatSpec[] = [
   /* ---------- organisations ---------- */
   {
     id: 'company', noun: 'company', plural: 'companies', domain: 'technology', etype: 'company', group: true,
-    where: 'VALUES ?c { wd:Q4830453 wd:Q891723 wd:Q6881511 wd:Q18388277 wd:Q1058914 wd:Q167037 wd:Q161726 wd:Q210167 wd:Q1137109 } ?item wdt:P31 ?c.', minSl: 20, limit: 4500,
+    where: 'VALUES ?c { wd:Q4830453 wd:Q891723 wd:Q6881511 wd:Q18388277 wd:Q1058914 wd:Q161726 wd:Q210167 wd:Q1137109 } ?item wdt:P31 ?c.', minSl: 20, limit: 4500,
     facets: [{ p: 'P17', rel: 'hq_country', kind: 'country', max: 1 }],
   },
   {
@@ -280,7 +280,8 @@ export const SPEC: CatSpec[] = [
   { id: 'horse_breed', noun: 'horse breed', plural: 'horse breeds', domain: 'nature', etype: 'animal', where: '?item wdt:P31 wd:Q1160573.', minSl: 6, limit: 120 },
   {
     id: 'animal', noun: 'animal', plural: 'animals', domain: 'nature', etype: 'animal', group: true,
-    where: '?item wdt:P31 wd:Q16521; wdt:P1843 [].', minSl: 30, limit: 2500,
+    // Taxa with a common name whose parent taxa reach Animalia (not roses or oaks).
+    where: '?item wdt:P31 wd:Q16521; wdt:P1843 []; wdt:P171+ wd:Q729.', minSl: 30, limit: 2500,
   },
   { id: 'holiday', noun: 'holiday or festival', plural: 'holidays and festivals', domain: 'history', etype: 'event', where: '?item wdt:P31/wdt:P279* wd:Q1197685.', minSl: 18, limit: 300 },
   { id: 'award', noun: 'award', plural: 'awards', domain: 'pop', etype: 'concept', where: '?item wdt:P31 wd:Q618779.', minSl: 12, limit: 2000 },

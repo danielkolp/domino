@@ -53,14 +53,17 @@ export function questionsFor(g: Graph, node: string, topic?: Domain): Question[]
   return qs;
 }
 
-/** The questions about `node` the game may ask: those it can judge for every answer (see answerable). */
-export function askableFor(g: Graph, node: string, topic?: Domain): Question[] {
+/**
+ * The questions about `node` the game may ask: those it can judge for every answer (see answerable).
+ * `offline` (Daily) keeps only those the bundled data can judge with no lookup.
+ */
+export function askableFor(g: Graph, node: string, topic?: Domain, offline = false): Question[] {
   let m = askCache.get(g);
   if (!m) askCache.set(g, (m = new Map()));
-  const k = `${topic ?? ''}|${node}`;
+  const k = `${offline ? 'off|' : ''}${topic ?? ''}|${node}`;
   const hit = m.get(k);
   if (hit) return hit;
-  const qs = questionsFor(g, node, topic).filter((q) => answerable(g, q));
+  const qs = questionsFor(g, node, topic).filter((q) => answerable(g, q, offline));
   m.set(k, qs);
   return qs;
 }
@@ -192,8 +195,17 @@ const COMPLETE_RECORDS = new Set(['started_at', 'scored_at']);
  * Wikidata can settle for any answer typed. Anything else would mark a true
  * answer wrong just because the archive never heard of it.
  */
-export function answerable(g: Graph, q: Question): boolean {
-  return q.closed || COMPLETE_RECORDS.has(q.rel) || checkable(g, q) || hasFootballRoster(g, q);
+export function answerable(g: Graph, q: Question, offline = false): boolean {
+  if (q.closed || COMPLETE_RECORDS.has(q.rel) || hasFootballRoster(g, q) || bundledComplete(g, q)) return true;
+  return !offline && checkable(g, q);
+}
+
+/**
+ * The clue's answers were checked against Wikidata (scripts/knowledge/fetch-clue-answers.ts)
+ * and the archive holds every well-known one: no lookup is needed to judge it.
+ */
+export function bundledComplete(g: Graph, q: Question): boolean {
+  return !!g.entities.get(q.subject)?.tags.includes(`complete:${q.rel}|${q.dir}|${q.group ?? ''}`);
 }
 
 /** Human explanation for why `answer` satisfies `q`. */

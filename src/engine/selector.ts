@@ -39,6 +39,8 @@ export interface PickContext {
   /** Multiple-answer rounds: how many answers the player must give. */
   need?: number;
   rng: Rng;
+  /** Daily: only clues the bundled data can judge, with no lookup. */
+  offline?: boolean;
 }
 
 export interface Picked {
@@ -195,11 +197,12 @@ export function hasContinuation(
   used: ReadonlySet<string>,
   usedQuestions?: ReadonlySet<string>,
   topic?: Domain,
+  offline = false,
 ): boolean {
-  for (const q of askableFor(g, node, topic)) {
+  for (const q of askableFor(g, node, topic, offline)) {
     // The answer must itself be askable, or the chain would have to pivot.
     for (const a of availableAnswers(g, q, used, usedQuestions).slice(0, SCAN)) {
-      if (askableFor(g, a, topic).length > 0) return true;
+      if (askableFor(g, a, topic, offline).length > 0) return true;
     }
   }
   return false;
@@ -276,10 +279,11 @@ export function canAsk(
   used: ReadonlySet<string>,
   usedQuestions: ReadonlySet<string>,
   topic?: Domain,
+  offline = false,
 ): boolean {
-  for (const q of askableFor(g, node, topic)) {
+  for (const q of askableFor(g, node, topic, offline)) {
     for (const b of availableAnswers(g, q, used, usedQuestions).slice(0, LOOKAHEAD)) {
-      if (hasContinuation(g, b, plus(used, b), usedQuestions, topic)) return true;
+      if (hasContinuation(g, b, plus(used, b), usedQuestions, topic, offline)) return true;
     }
   }
   return false;
@@ -287,15 +291,15 @@ export function canAsk(
 
 const ceilings = new WeakMap<Graph, Map<string, number>>();
 /** Hardest question the archive can ask about `node` (static; ignores what is used). */
-export function nodeCeiling(g: Graph, node: string, topic?: Domain): number {
+export function nodeCeiling(g: Graph, node: string, topic?: Domain, offline = false): number {
   let m = ceilings.get(g);
   if (!m) ceilings.set(g, (m = new Map()));
-  const cacheKey = topic ? `${topic}|${node}` : node;
+  const cacheKey = `${offline ? 'off|' : ''}${topic ? `${topic}|${node}` : node}`;
   let c = m.get(cacheKey);
   if (c === undefined) {
     c = 1;
     const prompts = promptGroups(g);
-    for (const q of askableFor(g, node, topic)) {
+    for (const q of askableFor(g, node, topic, offline)) {
       if (prompts.get(promptKey(q)) !== null) c = Math.max(c, difficultyOf(g, q, q.answers.slice(0, 50)));
     }
     m.set(cacheKey, c);
@@ -324,7 +328,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   // An obscure subject is only acceptable when the question asks for something familiar.
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;
-  for (const q of askableFor(g, node, ctx.topic)) {
+  for (const q of askableFor(g, node, ctx.topic, ctx.offline)) {
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
     if (avoid) open = open.filter((a) => {
@@ -352,7 +356,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
     else {
       viable = [];
       for (const a of open.slice(0, SCAN)) {
-        if (canAsk(g, a, plus(usedPlus, a), ctx.usedQuestions, ctx.topic)) viable.push(a);
+        if (canAsk(g, a, plus(usedPlus, a), ctx.usedQuestions, ctx.topic, ctx.offline)) viable.push(a);
         if (viable.length >= LOOKAHEAD) break;
       }
     }
@@ -363,7 +367,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
       open: open.length,
       difficulty: difficultyOf(g, q, open, ctx.need),
       domain: dominantDomain(g, q, viable),
-      nextCeiling: viable.reduce((acc, id) => acc + nodeCeiling(g, id, ctx.topic), 0) / viable.length,
+      nextCeiling: viable.reduce((acc, id) => acc + nodeCeiling(g, id, ctx.topic, ctx.offline), 0) / viable.length,
     });
   }
   return res;

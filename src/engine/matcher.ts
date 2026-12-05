@@ -25,7 +25,8 @@ interface AnswerIndex {
   /** plural-folded key → answer ids. */
   stem: Map<string, string[]>;
   /** Every name variant as words, for partial-name matching. */
-  seqs: { id: string; words: string[] }[];
+  /** Every name's words; `primary` marks the entity's own name, not an alias. */
+  seqs: { id: string; words: string[]; primary?: boolean }[];
   /** Roots of the words the question itself uses. */
   asked: Set<string>;
 }
@@ -46,17 +47,17 @@ function answerIndex(g: Graph, q: Question): AnswerIndex {
   const preferred = new Map<string, string[]>();
   const stem = new Map<string, string[]>();
   const seqs: AnswerIndex['seqs'] = [];
-  const add = (id: string, name: string) => {
+  const add = (id: string, name: string, primary = false) => {
     const w = words(name);
     if (!w.length) return;
     push(exact, w.join(''), id);
     push(stem, w.map(singular).join(''), id);
-    if (w.length > 1 || w[0].length >= 4) seqs.push({ id, words: w });
+    if (w.length > 1 || w[0].length >= 4) seqs.push({ id, words: w, primary });
   };
   for (const id of q.answers) {
     const e = g.entities.get(id);
     if (!e) continue;
-    add(id, e.name);
+    add(id, e.name, true);
     push(canonical, key(e.name), id);
     for (const a of e.aliases) add(id, a);
     for (const a of e.preferredAliases ?? []) {
@@ -90,6 +91,9 @@ function containsRun(name: string[], typed: string[]): number {
  * it returns `unverified` and the clock keeps running (the UI may then ask
  * Wikidata, see engine/verify.ts).
  */
+/** Answers whose next question depends on which one is meant, so a shared name is asked about. */
+const PLACE_LIKE = new Set(['team', 'city', 'place', 'country', 'venue', 'state', 'region', 'university', 'building']);
+
 export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<string>): Verdict {
   const k = key(input);
   if (!k) return { kind: 'empty' };
@@ -97,20 +101,23 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   const idx = answerIndex(g, q);
   const resolve = (ids: string[], how: AcceptHow): Verdict | undefined => {
     if (ids.length > 1) {
-      // A shared checklist name is a valid example when every referent is in
-      // this category ("rabbit" is both a word and a species). Count the name
-      // once and let scientific names distinguish its species. Two rock songs
-      // called "One" are both rock songs. A partial name, or two people with
-      // one name, or two clubs called Manchester, still needs clarification.
-      const plain = (id: string) => {
-        const e = g.entities.get(id);
-        return !!e && (!!e.taxon || e.type === 'animal' || e.type === 'thing' || e.type === 'song');
-      };
-      if (how !== 'exact' || q.dir !== 'inv' || !ids.every(plain)) {
-        return { kind: 'ambiguous' };
-      }
+      // Every id here answers the clue, so a name they share is a right answer:
+      // "rabbit" is both a word and a species, two rock songs are called "One",
+      // both Luis Suárezes played for Barcelona, "tennis" is in the sports bank
+      // twice. Count the name once, as the best-known of them; the full name of
+      // another still counts. Ask which one only when it matters and can't be
+      // told: places and teams of similar fame ("Manchester" in a league), or
+      // a loose spelling that fits several about equally well.
+      const fame = (id: string) => g.entities.get(id)?.fame ?? 0;
+      const sorted = [...ids].sort((a, b) => fame(b) - fame(a));
+      const loose = how !== 'exact' && how !== 'surname';
+      const clear = fame(sorted[0]) - fame(sorted[1]) >= 2;
+      const placeLike = ids.some((id) => PLACE_LIKE.has(g.entities.get(id)?.type ?? ''));
+      const anyWill = q.dir === 'inv' && !loose && !placeLike;
+      if (!anyWill && !clear) return { kind: 'ambiguous' };
       const seen = ids.find((id) => used.has(id));
       if (seen) return { kind: 'duplicate', id: seen };
+      ids = sorted;
     }
     const [id] = ids;
     if (!id) return undefined;
@@ -119,10 +126,18 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
 
   const exact = g.alias.get(k) ?? [];
   const canonical = idx.canonical.get(k) ?? [];
+  // An alias doesn't stand for an answer when it is the actual name of something better known that
+  // isn't one: "chess" is a Wikidata alias of GNU Chess, but typed for a video game it means chess.
+  const answers = new Set(q.answers);
+  const fameOf = (id: string) => g.entities.get(id)?.fame ?? 0;
+  // Only in broad banks, whose thousands of answers carry Wikidata's looser aliases.
+  const owner = q.rel !== 'member_of' ? [] : exact.filter((id) => !answers.has(id) && key(g.entities.get(id)?.name ?? '') === k);
+  const unowned = (ids: string[]) => ids.filter((id) =>
+    key(g.entities.get(id)?.name ?? '') === k || !owner.some((o) => fameOf(o) > fameOf(id)));
   const local = resolve(idx.preferred.get(k) ?? [], 'exact') ??
     resolve(canonical, 'exact') ??
-    resolve(idx.exact.get(k) ?? [], 'exact') ??
-    resolve(idx.stem.get(stemKey(input)) ?? [], 'variant');
+    resolve(unowned(idx.exact.get(k) ?? []), 'exact') ??
+    resolve(unowned(idx.stem.get(stemKey(input)) ?? []), 'variant');
   if (local) return local;
 
   if (k.length >= 4) {
@@ -135,7 +150,9 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
 
   // The words of an answer the question already gives away needn't be typed:
   // "Air cooling" asked as "what type of engine cooling…" is answered by "air".
-  if (!generic && k.length >= 3) {
+  // Not when the typed words are the full name of something else the archive knows:
+  // "Breaking Bad" is the series, not "El Camino: A Breaking Bad Movie".
+  if (!generic && k.length >= 3 && !exact.length) {
     const matches = new Set<string>();
     for (const variant of idx.seqs) {
       const core = variant.words.map(singular).filter((w) => !idx.asked.has(root(w)));
@@ -150,10 +167,13 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
       const name = variant.words.map(singular);
       const at = containsRun(name, typed);
       if (at < 0 || typed.length >= name.length) continue;
-      if (typed.length === 1 && (at !== 0 || g.entities.get(variant.id)?.type === 'person')) continue;
+      // One word only stands for the start of the entity's own name: "Himalaya" is not "Himalaya Peak XV" (Everest).
+      if (typed.length === 1 && (at !== 0 || !variant.primary || g.entities.get(variant.id)?.type === 'person')) continue;
       matches.add(variant.id);
     }
-    if (!exact.length || matches.size > 1) {
+    // A word that is itself the name of something else ("tree", "rock") never stands for a longer name
+    // ("Tree Pipit", "Rock pigeon"); a longer phrase may stand for the best known of several ("Harry Potter").
+    if (!exact.length || (matches.size > 1 && typed.length > 1)) {
       const partial = resolve([...matches], 'partial');
       if (partial) return partial;
     }
@@ -191,6 +211,15 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
         bestIds.clear();
       }
       for (const id of ids) bestIds.add(id);
+    }
+    // Several within reach ("pawn" is also the last word of Pawn promotion's alias "Promoting a pawn"):
+    // the one whose own name is that close is meant.
+    if (bestIds.size > 1) {
+      const own = [...bestIds].filter((id) => distance(k, key(g.entities.get(id)?.name ?? ''), bestDistance) <= bestDistance);
+      if (own.length === 1) {
+        bestIds.clear();
+        bestIds.add(own[0]);
+      }
     }
     if (bestIds.size === 1) {
       for (const [id, ks] of g.keys) {

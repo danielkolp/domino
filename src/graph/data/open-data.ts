@@ -151,6 +151,13 @@ export function openDataModule(existing: DataModule[]): DataModule {
     }
   }
 
+  // The Nobel Foundation's list is every laureate: these clues are judged from it alone.
+  // Not closed, though: a prize announced after the snapshot must not end a run.
+  for (const id of Object.values(awards)) {
+    const hub = all.find((entity) => entity.id === id) ?? imported.find((entity) => entity.id === id);
+    if (hub && !hub.tags.includes('complete:won|inv|')) hub.tags.push('complete:won|inv|');
+  }
+
   const allPlayers = new Map<string, Entity>();
   for (const [year, goals, starters] of football as unknown as WorldCupRow[]) {
     if (!goals.length && !starters.length) continue;

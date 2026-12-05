@@ -173,6 +173,7 @@ function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: stri
     topic: run.topic,
     allowDeadEnds,
     need,
+    offline: run.mode === 'daily',
     rng: transitionRng(run, salt),
   });
 }

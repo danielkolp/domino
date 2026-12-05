@@ -1,0 +1,332 @@
+{
+ "kg_drink": {
+  "text": "Name a drink.",
+  "pass": 31,
+  "total": 31,
+  "fails": []
+ },
+ "kg_dish": {
+  "text": "Name a dish.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "lex_fruit": {
+  "text": "Name a fruit.",
+  "pass": 28,
+  "total": 28,
+  "fails": []
+ },
+ "lex_vegetable": {
+  "text": "Name a vegetable.",
+  "pass": 30,
+  "total": 30,
+  "fails": []
+ },
+ "kg_sport": {
+  "text": "Name a sport.",
+  "pass": 29,
+  "total": 29,
+  "fails": []
+ },
+ "kg_video_game": {
+  "text": "Name a video game.",
+  "pass": 31,
+  "total": 31,
+  "fails": []
+ },
+ "kg_company": {
+  "text": "Name a company.",
+  "pass": 30,
+  "total": 30,
+  "fails": []
+ },
+ "language_male_names": {
+  "text": "Name a common male first name.",
+  "pass": 28,
+  "total": 28,
+  "fails": []
+ },
+ "language_female_names": {
+  "text": "Name a common female first name.",
+  "pass": 29,
+  "total": 29,
+  "fails": []
+ },
+ "kg_cocktail": {
+  "text": "Name a cocktail.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "kg_cheese": {
+  "text": "Name a cheese.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "lex_dessert": {
+  "text": "Name a dessert.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "lex_alcohol": {
+  "text": "Name an alcoholic drink.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "food_coffee_drinks": {
+  "text": "Name a coffee drink.",
+  "pass": 21,
+  "total": 21,
+  "fails": []
+ },
+ "kg_brand": {
+  "text": "Name a brand.",
+  "pass": 15,
+  "total": 15,
+  "fails": []
+ },
+ "kg_river": {
+  "text": "Name a river.",
+  "pass": 29,
+  "total": 29,
+  "fails": []
+ },
+ "kg_philosopher": {
+  "text": "Name a philosopher.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_poet": {
+  "text": "Name a poet.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_writer": {
+  "text": "Name a writer.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_inventor": {
+  "text": "Name an inventor.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_island": {
+  "text": "Name an island.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_woman": {
+  "text": "Name a woman.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "kg_businessperson": {
+  "text": "Name a businessperson.",
+  "pass": 24,
+  "total": 24,
+  "fails": []
+ },
+ "kg_film": {
+  "text": "Name a film.",
+  "pass": 27,
+  "total": 27,
+  "fails": []
+ },
+ "kg_mountain": {
+  "text": "Name a mountain.",
+  "pass": 24,
+  "total": 24,
+  "fails": []
+ },
+ "kg_composer": {
+  "text": "Name a composer.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_film_director": {
+  "text": "Name a film director.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_novel": {
+  "text": "Name a novel.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_actor": {
+  "text": "Name an actor.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_mathematician": {
+  "text": "Name a mathematician.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_monarch": {
+  "text": "Name a monarch.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_heritage_site": {
+  "text": "Name a World Heritage Site.",
+  "pass": 24,
+  "total": 24,
+  "fails": []
+ },
+ "kg_museum": {
+  "text": "Name a museum.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_astronaut": {
+  "text": "Name an astronaut.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_tv_series": {
+  "text": "Name a television series.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_painter": {
+  "text": "Name a painter.",
+  "pass": 26,
+  "total": 26,
+  "fails": []
+ },
+ "kg_singer": {
+  "text": "Name a singer.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_politician": {
+  "text": "Name a politician.",
+  "pass": 24,
+  "total": 24,
+  "fails": []
+ },
+ "kg_star": {
+  "text": "Name a star.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_animal": {
+  "text": "Name an animal.",
+  "pass": 28,
+  "total": 28,
+  "fails": []
+ },
+ "kg_football_club": {
+  "text": "Name a football club.",
+  "pass": 24,
+  "total": 24,
+  "fails": []
+ },
+ "kg_board_game": {
+  "text": "Name a board game.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_car_maker": {
+  "text": "Name a car manufacturer.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_instrument": {
+  "text": "Name a musical instrument.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_constellation": {
+  "text": "Name a constellation.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_chess_player": {
+  "text": "Name a chess player.",
+  "pass": 18,
+  "total": 18,
+  "fails": []
+ },
+ "kg_band": {
+  "text": "Name a band.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_university": {
+  "text": "Name a university.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "kg_footballer": {
+  "text": "Name a footballer.",
+  "pass": 25,
+  "total": 25,
+  "fails": []
+ },
+ "kg_basketball_player": {
+  "text": "Name a basketball player.",
+  "pass": 19,
+  "total": 19,
+  "fails": []
+ },
+ "kg_sea": {
+  "text": "Name a sea.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_desert": {
+  "text": "Name a desert.",
+  "pass": 21,
+  "total": 21,
+  "fails": []
+ },
+ "kg_volcano": {
+  "text": "Name a volcano.",
+  "pass": 22,
+  "total": 22,
+  "fails": []
+ },
+ "kg_lake": {
+  "text": "Name a lake.",
+  "pass": 23,
+  "total": 23,
+  "fails": []
+ },
+ "kg_economist": {
+  "text": "Name an economist.",
+  "pass": 18,
+  "total": 18,
+  "fails": []
+ }
+}

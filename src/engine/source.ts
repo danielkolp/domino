@@ -8,7 +8,7 @@ import { accept, giveUp, startRun, submit, timeout, type Run, type StartOptions,
 import { judge, type Verdict } from './matcher';
 import { key } from './normalize';
 import { fameFromLinks } from './rarity';
-import { LIVE_BUDGET_MS, canVerify, verifyOnline, type ExternalAnswer } from './verify';
+import { LIVE_BUDGET_MS, canVerify, verifyAnswer, type ExternalAnswer, type VerifyResult } from './verify';
 
 type SourceStart = StartOptions;
 
@@ -34,12 +34,15 @@ export interface QuestionSource {
   timeout(run: Run, typed: string): Run;
   giveUp(run: Run, typed: string): Run;
   entity(id: string): Entity | undefined;
-  /** Can the active question be checked live against Wikidata? */
+  /** Can the active question be checked beyond the archive (Wikidata in free play; the bundled football roster in either mode)? */
   canVerify(run: Run): boolean;
   /** What the archive alone says about `input`, without changing the run. */
   peek(run: Run, input: string): Verdict['kind'];
-  /** Ask Wikidata whether `input` answers the active question. Cached; resolves null on no match or no network. */
-  verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null>;
+  /**
+   * Check `input` against the active question beyond the archive. A match is cached;
+   * "unavailable" means a source timed out or failed, so the same answer may be tried again.
+   */
+  verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<VerifyResult>;
   /** Credit an answer the live check confirmed. */
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult;
   /** Warm caches for upcoming questions. A no-op locally. */
@@ -77,9 +80,10 @@ export class LocalGraphSource implements QuestionSource {
     return this.g.entities.get(id) ?? this.external.get(id);
   }
   canVerify(run: Run): boolean {
-    if (run.mode !== 'free' || !run.active) return false;
+    if (!run.active) return false;
     const q = run.active.picked.question;
-    return hasFootballRoster(this.g, q) || canVerify(this.g, q);
+    // Daily stays on bundled data: the football roster ships with the game; Wikidata is free play only.
+    return hasFootballRoster(this.g, q) || (run.mode === 'free' && canVerify(this.g, q));
   }
   peek(run: Run, input: string): Verdict['kind'] {
     return run.active ? judge(this.g, run.active.picked.question, input, new Set(run.used)).kind : 'empty';
@@ -87,24 +91,32 @@ export class LocalGraphSource implements QuestionSource {
   private checks = new Map<string, ExternalAnswer>();
   private footballPages = new Map<string, FootballPage>();
 
-  async verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<ExternalAnswer | null> {
-    if (!run.active || !this.canVerify(run) || signal?.aborted) return null;
+  async verify(run: Run, input: string, signal?: AbortSignal, budget?: number): Promise<VerifyResult> {
+    if (!run.active || !this.canVerify(run)) return { status: 'no-match' };
+    if (signal?.aborted) return { status: 'unavailable' };
     const q = run.active.picked.question;
     const k = `${q.id}|${key(input)}`;
     const cached = this.checks.get(k);
-    if (cached) return cached;
+    if (cached) return { status: 'match', answer: cached };
     const time = Math.min(LIVE_BUDGET_MS, budget ?? LIVE_BUDGET_MS);
-    if (time < 1) return null;
+    if (time < 1) return { status: 'unavailable' };
     const started = performance.now();
-    const rosterTimeout = AbortSignal.timeout(Math.floor(Math.min(650, time)));
+    const rosterTimeout = AbortSignal.timeout(Math.floor(Math.min(run.mode === 'daily' ? time : 650, time)));
     const rosterSignal = signal ? AbortSignal.any([signal, rosterTimeout]) : rosterTimeout;
     const roster = await lookupFootballRoster(this.g, q, input, this.footballPages, rosterSignal);
-    const remaining = time - (performance.now() - started);
-    const verified = roster ?? (remaining >= 1 ? await verifyOnline(this.g, q, input, { signal, timeoutMs: remaining }) : null);
-    if (!verified || signal?.aborted) return null;
-    this.checks.set(k, verified);
-    if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
-    return verified;
+    let result: VerifyResult;
+    if (roster) result = { status: 'match', answer: roster };
+    else if (run.mode === 'daily') result = rosterTimeout.aborted ? { status: 'unavailable' } : { status: 'no-match' };
+    else {
+      const remaining = time - (performance.now() - started);
+      result = remaining >= 1 ? await verifyAnswer(this.g, q, input, { signal, timeoutMs: remaining }) : { status: 'unavailable' };
+    }
+    if (signal?.aborted) return { status: 'unavailable' };
+    if (result.status === 'match') {
+      this.checks.set(k, result.answer);
+      if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
+    }
+    return result;
   }
 
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number): SubmitResult {
