@@ -4,7 +4,7 @@
  * The oracle answers with a viable answer and takes Risky with probability `risky-share`.
  */
 import { DIFFICULTIES, type Difficulty } from '../../src/config/difficulty';
-import { chooseRoute, prepareNext, ricochet, riskyAlternative, startRun, submit, type Run } from '../../src/engine/game';
+import { chooseRoute, prepareNext, ricochet, forkFor, startRun, submit, type Run } from '../../src/engine/game';
 import { mulberry32 } from '../../src/engine/rng';
 import { getGraph } from '../../src/graph/index';
 
@@ -32,11 +32,11 @@ for (let i = 0; i < runs; i++) {
       const t = performance.now();
       run = prepareNext(g, run);
       times.push(performance.now() - t);
-      // The Risky search again on its own: the cost Classic adds to the step every mode already pays.
-      const safe = run.classic?.fork?.safe ?? run.active;
-      if (safe) {
+      // The fork search again on its own (warm caches): the cost Classic adds to the step every mode already pays.
+      const next = run.active ?? run.classic?.fork?.safe;
+      if (next) {
         const r = performance.now();
-        riskyAlternative(g, before, safe, before.chain.at(-1)!.answer, before.classic?.proof);
+        forkFor(g, before, next, before.chain.at(-1)!.answer, before.classic?.proof);
         riskyTimes.push(performance.now() - r);
       }
       prepared++;
@@ -69,5 +69,5 @@ const pct = (xs: number[], p: number) => {
 };
 console.log(`runs ${runs}, depth ${depth}: prepareNext ${prepared}x, fork rate ${(forks / Math.max(1, prepared) * 100).toFixed(1)}%`);
 console.log(`prepareNext ms  p50 ${pct(times, 0.5).toFixed(1)}  p95 ${pct(times, 0.95).toFixed(1)}  max ${pct(times, 1).toFixed(1)}`);
-console.log(`risky search ms  p50 ${pct(riskyTimes, 0.5).toFixed(1)}  p95 ${pct(riskyTimes, 0.95).toFixed(1)}  max ${pct(riskyTimes, 1).toFixed(1)}`);
+console.log(`fork search ms  p50 ${pct(riskyTimes, 0.5).toFixed(1)}  p95 ${pct(riskyTimes, 0.95).toFixed(1)}  max ${pct(riskyTimes, 1).toFixed(1)}`);
 console.log(`ricochet ${ricochets}/${ricochetTries} ok, ms p50 ${pct(ricochetTimes, 0.5).toFixed(1)}  p95 ${pct(ricochetTimes, 0.95).toFixed(1)}`);

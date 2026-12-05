@@ -6,7 +6,7 @@ import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
 import { explain, questionsFor, type Question } from './questions';
 import { hash, rngFrom, shuffle, type Rng } from './rng';
-import { riskyFor } from './routes';
+import { partnerFor, riskyPool, RISKY } from './routes';
 import { MAX_LEVEL, multAt } from './score';
 import { candidates, pickQuestion, promptKey, type PickContext, type Picked } from './selector';
 
@@ -605,24 +605,24 @@ function exhausted(run: Run, tier: number): Run {
 export const isPending = (run: Run) => !!run.classic?.pending && !run.active && !run.over;
 
 /**
- * Classic, after an accepted round: compute the next clue (the same one Daily rules
- * would pick) and, when a fair harder alternative exists, offer both as a fork.
- * Without a fork the safe clue is installed directly. A no-op in any other state.
+ * Classic, after an accepted round: compute the next clue and, when the graph has two
+ * genuinely linked follow-ups that make a fair pair, offer both as a fork. Without a
+ * fork the normal next clue is installed directly. A no-op in any other state.
  */
 export function prepareNext(g: Graph, run: Run): Run {
   const last = run.chain.at(-1);
   if (!run.classic || !isPending(run) || !last) return run;
   const { pending: _pending, proof, fork: _fork, ...classic } = run.classic;
   const settled: Run = { ...run, classic };
-  const safe = advance(g, run, last.answer, last.n + 1, proof);
-  if (!safe) return exhausted(settled, last.tier);
-  const risky = riskyAlternative(g, run, safe, last.answer, proof);
-  if (!risky) return install(settled, safe);
+  const next = advance(g, run, last.answer, last.n + 1, proof);
+  if (!next) return exhausted(settled, last.tier);
+  const pair = forkFor(g, run, next, last.answer, proof);
+  if (!pair) return install(settled, next);
   const fork: Fork = {
-    n: safe.n,
+    n: next.n,
     from: last.answer,
-    safe: { ...safe, route: 'safe', mult: 1 },
-    risky: { ...risky, route: 'risky', mult: multAt(classic.level + 1) },
+    safe: { ...pair.safe, route: 'safe', mult: 1 },
+    risky: { ...pair.risky, route: 'risky', mult: multAt(classic.level + 1) },
   };
   return { ...settled, classic: { ...classic, fork } };
 }
@@ -640,31 +640,57 @@ export function advanceNow(g: Graph, run: Run): Run {
   return chooseRoute(g, prepareNext(g, run), 'safe');
 }
 
-/** How many linked subjects the Risky search inspects. */
-const RISKY_NODES = 10;
+/** How many linked subjects the fork search inspects, and how many other Safe clues it verifies. */
+const FORK_NODES = 12;
+const SAFE_TRIES = 6;
 
-/** The Risky side for a safe clue, or null (exported for scripts/audit/route-bench.ts). */
-export function riskyAlternative(g: Graph, run: Run, safe: Active, from: string, proof?: VerifiedContext): Active | null {
-  // Only a safe clue reached through an explicit link or the answer's own category gets a fork:
-  // after a topic pivot or a related-topic hop, a "harder linked" clue isn't a fair comparison.
-  if (safe.topicPivot) return null;
+/**
+ * Safe and Risky sides for the round after `from`, or null. The normal pick `next` is
+ * Safe when it is linked and has a partner; otherwise another linked clue near the
+ * tier's target may be Safe. Candidates are enumerated once, with a one-step
+ * lookahead, and serve both sides (exported for scripts/audit/route-bench.ts).
+ */
+export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: VerifiedContext): { safe: Active; risky: Active } | null {
   const ladder = ladderOf(g, run, from, proof);
-  const linked = new Set([from, ...ladder.directional, ...ladder.neighbors, ...ladder.own]);
-  if (!linked.has(safe.subject)) return null;
   const rng = transitionRng(run, 'risky');
   const near = [...new Set([...shuffle(rng, ladder.directional), ...shuffle(rng, ladder.neighbors)])];
   const own = shuffle(rng, ladder.own);
-  // The answer itself, then linked facts and own categories in turn.
+  // The answer itself, then linked facts and own categories in turn. Never related topics or fresh ones.
   const nodes = [from];
-  for (let i = 0; nodes.length < RISKY_NODES && (i < near.length || i < own.length); i++) {
+  for (let i = 0; nodes.length < FORK_NODES && (i < near.length || i < own.length); i++) {
     if (i < near.length) nodes.push(near[i]);
-    if (i < own.length && nodes.length < RISKY_NODES) nodes.push(own[i]);
+    if (i < own.length && nodes.length < FORK_NODES) nodes.push(own[i]);
   }
-  const ctx = pickContext(g, run, safe.tier, rng, false, safe.need, from);
-  const picked = riskyFor(g, safe, nodes.filter((id) => id !== safe.subject), ctx);
-  if (!picked) return null;
-  const subject = picked.question.subject;
-  return activeFrom(g, picked, { n: safe.n, subject, tier: safe.tier, ...(subject !== from && { via: from }) }, safe.need);
+  const { tier, need, n } = next;
+  const ctx = pickContext(g, run, tier, rng, false, need, from);
+  const pool = nodes.flatMap((id) => candidates(g, id, { ...ctx, shallow: true }));
+  const risky = riskyPool(g, pool);
+  const side = (p: Picked) => {
+    const subject = p.question.subject;
+    return activeFrom(g, p, { n, subject, tier, ...(subject !== from && { via: from }) }, need);
+  };
+  const linked = !next.topicPivot && (next.subject === from || nodes.includes(next.subject)
+    || [...ladder.directional, ...ladder.neighbors, ...ladder.own].includes(next.subject));
+  if (linked) {
+    const partner = partnerFor(next.picked, risky, ctx.used, tier.target, rng);
+    if (partner) return { safe: next, risky: side(partner) };
+  }
+  // Another ordinary linked clue near the target, closest first, with a full lookahead before it is used.
+  const recent = new Set(run.recentPrompts);
+  const band = (p: Picked) => Math.round(Math.abs(p.difficulty - tier.target) * 5);
+  const options = shuffle(rng, pool.filter((p) => Math.abs(p.difficulty - tier.target) <= RISKY.safeWindow
+    && !recent.has(promptKey(p.question)) && p.question.id !== next.picked.question.id))
+    .sort((a, b) => band(a) - band(b));
+  let tries = 0;
+  for (const option of options) {
+    const partner = partnerFor(option, risky, ctx.used, tier.target, rng);
+    if (!partner) continue;
+    if (++tries > SAFE_TRIES) break;
+    const id = option.question.id;
+    const full = candidates(g, option.question.subject, { ...ctx, prefilter: (q) => q.id === id })[0];
+    if (full) return { safe: side(full), risky: side(partner) };
+  }
+  return null;
 }
 
 /** Classic: can the player spend Ricochet now? Cheap enough for every render. */

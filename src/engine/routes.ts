@@ -4,12 +4,14 @@ import type { Domain } from '../graph/schema';
 import type { Active } from './game';
 import { key } from './normalize';
 import { answerable, type Question } from './questions';
-import { candidates, difficultyOf, promptKey, type PickContext, type Picked } from './selector';
+import type { Rng } from './rng';
+import { promptKey, type Picked } from './selector';
 
 /**
- * The fair pair behind a Classic fork. Safe is the clue the normal rules pick;
- * Risky is a different linked clue that is clearly harder but never thinner,
- * and judgeable from bundled data so a slow lookup can't cost the bonus.
+ * The fair pair behind a Classic fork. Safe is an ordinary linked clue near the
+ * tier's target (the normal pick when it has a partner); Risky is a different
+ * linked clue that is clearly harder but never thinner than that Safe, and
+ * judgeable from bundled data so a slow lookup can't cost the bonus.
  * Every limit is a count, so the same run always gets the same fork.
  */
 export const RISKY = {
@@ -21,42 +23,42 @@ export const RISKY = {
   above: 1.5,
   /** Fewest open answers, whatever Safe has. */
   minOpen: 5,
+  /** A Safe other than the normal pick must sit this close to the tier's target. */
+  safeWindow: 1.2,
 } as const;
 
-/** The best Risky clue among questions about `nodes`, or null. `ctx.rng` breaks ties. */
-export function riskyFor(g: Graph, safe: Active, nodes: readonly string[], ctx: PickContext): Picked | null {
-  const sq = safe.picked.question;
+/** Clues that could be a Risky side at all: enough open answers, judgeable offline. */
+export function riskyPool(g: Graph, pool: readonly Picked[]): Picked[] {
+  return pool.filter((p) => p.open >= RISKY.minOpen && answerable(g, p.question, true));
+}
+
+/**
+ * The Risky partner for `safe` among `pool` (from riskyPool), or null. `used` holds
+ * answers already given, `target` the tier's difficulty target; `rng` breaks ties.
+ */
+export function partnerFor(safe: Picked, pool: readonly Picked[], used: ReadonlySet<string>, target: number, rng: Rng): Picked | null {
+  const sq = safe.question;
   const safeKey = promptKey(sq);
-  const safeAnswers = new Set(sq.answers);
-  const minDifficulty = safe.picked.difficulty + RISKY.gap;
-  const maxDifficulty = ctx.tier.target + RISKY.above;
-  const minOpen = Math.max(RISKY.minOpen, safe.picked.open);
-  const aim = safe.picked.difficulty + RISKY.aim;
+  const minDifficulty = safe.difficulty + RISKY.gap;
+  const maxDifficulty = target + RISKY.above;
+  const minOpen = Math.max(RISKY.minOpen, safe.open);
+  const aim = safe.difficulty + RISKY.aim;
   if (minDifficulty > maxDifficulty) return null;
-  const inRange = (d: number) => d >= minDifficulty && d <= maxDifficulty;
-  const search: PickContext = {
-    ...ctx,
-    need: safe.need,
-    shallow: true,
-    // A single-answer clue's difficulty depends on the question alone, so it is checked before scanning answers.
-    prefilter: (q) => q.answers.length >= minOpen && q.subject !== sq.subject && q.id !== sq.id && promptKey(q) !== safeKey
-      && !q.answers.includes(sq.subject) && answerable(g, q, true) && (!!safe.need || inRange(difficultyOf(g, q, q.answers))),
-    admit: (_q, open, d) => open >= minOpen && inRange(d),
-  };
   let best: Picked[] = [];
   let bestDistance = Infinity;
-  for (const node of nodes) {
-    // A subject the Safe clue would accept as an answer would give Safe away on the chooser.
-    if (node === sq.subject || safeAnswers.has(node)) continue;
-    for (const p of candidates(g, node, search)) {
-      const distance = Math.round(Math.abs(p.difficulty - aim) * 1000);
-      if (distance < bestDistance) [best, bestDistance] = [[p], distance];
-      else if (distance === bestDistance) best.push(p);
-    }
+  for (const p of pool) {
+    const q = p.question;
+    if (p.open < minOpen || p.difficulty < minDifficulty || p.difficulty > maxDifficulty) continue;
+    if (q.subject === sq.subject || q.id === sq.id || promptKey(q) === safeKey) continue;
+    // Neither topic shown on the chooser may be an open answer of the other side.
+    if (q.answers.includes(sq.subject) || (sq.answers.includes(q.subject) && !used.has(q.subject))) continue;
+    const distance = Math.round(Math.abs(p.difficulty - aim) * 1000);
+    if (distance < bestDistance) [best, bestDistance] = [[p], distance];
+    else if (distance === bestDistance) best.push(p);
   }
   if (!best.length) return null;
   best.sort((x, y) => (x.question.id < y.question.id ? -1 : 1));
-  return best[Math.floor(ctx.rng() * best.length)];
+  return best[Math.floor(rng() * best.length)];
 }
 
 /** Does `text` name one of the clue's answers? */
