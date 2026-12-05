@@ -661,7 +661,7 @@ export class MenuStage {
   /** Change how the tiles look. */
   /** Scale gravity (1 is the usual pull). Tiles in the air feel it at once; the cascade from its next round. */
   setGravity(scale: number) {
-    const g = Math.min(3, Math.max(0.1, scale));
+    const g = Math.min(3, Math.max(0.01, scale));
     if (g === this.gravity) return;
     this.gravity = g;
     this.shards.gravity = SHARD_GRAVITY * g;

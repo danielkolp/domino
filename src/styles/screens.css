@@ -1410,7 +1410,7 @@
 .gravity-slider:hover,
 .gravity-slider:focus-within { color: var(--ink); border-color: var(--muted); }
 .gravity-slider label { cursor: pointer; }
-.gravity-value { min-width: 3ch; color: var(--accent); font-variant-numeric: tabular-nums; }
+.gravity-value { min-width: 4ch; color: var(--accent); font-variant-numeric: tabular-nums; }
 .gravity-slider input[type='range'] {
   width: 76px;
   height: 14px;
