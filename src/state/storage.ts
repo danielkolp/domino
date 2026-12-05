@@ -69,6 +69,8 @@ export function scoreKey(run: Pick<Run, 'mode' | 'classic' | 'topic' | 'difficul
   return `${run.classic ? 'classic:' : ''}${bestKey(run) ?? 'mixed:classic'}`;
 }
 
+export const scoreBestFor = (saved: Saved, run: Parameters<typeof scoreKey>[0]) => saved.scoreBests?.[scoreKey(run)] ?? 0;
+
 const MAX_CHALLENGES = 50;
 
 export function rememberChallenge(id: string, reply: string): Saved {

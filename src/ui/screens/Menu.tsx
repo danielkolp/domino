@@ -134,7 +134,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
           <span className="micro" style={{ color: 'var(--muted)' }}>
             Runs <span style={{ color: 'var(--ink)' }}>{pad3(runs)}</span>
           </span>
-          <span className="micro" title="Personal best">
+          <span className="micro" title="Best score for the run you have set up">
             <span style={{ color: 'var(--muted)' }}>PB/</span>
             <span style={{ color: 'var(--accent)' }}>{pad3(best)}</span>
           </span>
@@ -157,6 +157,9 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
           <div>
             <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
               Answer “Japan” and the next question is about Japan.
+            </div>
+            <div className="mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
+              Rare answers score more. Pick Risky clues to multiply them.
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 /**
  * Dev-only harness for Menu / Results / HowTo, outside App.
- * Open http://localhost:5173/src/ui/dev/harness.html?s=menu|results|daily|timeout|zero|howto
+ * Open http://localhost:5173/src/ui/dev/harness.html?s=menu|results|classic|challenge|daily|timeout|zero|howto
  * Results screens use a real run simulated against the local archive.
  */
 import '@fontsource-variable/inter-tight';
@@ -12,7 +12,9 @@ import '../../styles/index.css';
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { todayKey, dailyNumber } from '../../engine/daily';
+import { challengeFor, replyFor, rowsOf } from '../../engine/challenge';
 import type { Run } from '../../engine/game';
+import { scoreOf } from '../../engine/score';
 import { LocalGraphSource } from '../../engine/source';
 import { getGraph } from '../../graph/index';
 import { HowTo } from '../screens/HowTo';
@@ -21,13 +23,19 @@ import { Results } from '../screens/Results';
 
 const source = new LocalGraphSource(getGraph());
 
-function simulate(answers: number, ending: 'wrong' | 'timeout', mode: 'free' | 'daily' = 'free'): Run {
+function simulate(answers: number, ending: 'wrong' | 'timeout', mode: 'free' | 'daily' = 'free', roguelike = false): Run {
   const dateKey = todayKey();
-  let run = source.start({ mode, seed: mode === 'daily' ? `DAILY-${dateKey}` : 'HARNESS-7', dateKey });
-  for (let i = 0; i < answers && run.active; i++) {
+  let run = source.start({ mode, seed: mode === 'daily' ? `DAILY-${dateKey}` : 'HARNESS-7', dateKey, roguelike });
+  for (let i = 0; i < answers && !run.over; i++) {
+    // Classic: settle the round, taking Risky on every other fork.
+    if (!run.active) run = source.prepareNext(run);
+    if (run.classic?.fork) run = source.chooseRoute(run, i % 2 ? 'risky' : 'safe');
+    if (!run.active) break;
     const id = run.active.picked.viable[0];
     run = source.submit(run, source.entity(id)!.name, 2400 + ((i * 977) % 5200)).run;
   }
+  if (!run.over && !run.active) run = source.prepareNext(run);
+  if (run.classic?.fork) run = source.chooseRoute(run, 'safe');
   if (!run.active) return run;
   if (ending === 'timeout') return source.timeout(run, '');
   // A confident wrong answer: any entity of the right kind that isn't accepted.
@@ -49,7 +57,9 @@ function Harness() {
           ? simulate(4, 'timeout')
           : s === 'zero'
             ? simulate(0, 'timeout')
-            : simulate(13, 'wrong'),
+            : s === 'classic' || s === 'challenge'
+              ? simulate(11, 'wrong', 'free', true)
+              : simulate(13, 'wrong'),
     [s],
   );
   const log = (m: string) => () => console.info('[harness]', m);
@@ -75,7 +85,25 @@ function Harness() {
       </>
     );
   }
-  return <Results run={run} best={Math.max(13, run.chain.length)} prevBest={s === 'results' ? 9 : 21} source={source} onRetry={log('retry')} onMenu={log('menu')} />;
+  const score = scoreOf(run.chain);
+  // A made-up friend's run of the same challenge, to show the comparison.
+  const payload = s === 'challenge' ? challengeFor(run) : null;
+  const challenge = payload
+    ? { payload, against: { ...replyFor(run, payload, (id) => source.entity(id)?.name, 'Sam'), sc: Math.max(0, score - 40), a: rowsOf(run, (id) => source.entity(id)?.name).slice(0, 4) } }
+    : undefined;
+  return (
+    <Results
+      run={run}
+      best={Math.max(13, run.chain.length)}
+      prevBest={s === 'results' ? 9 : 21}
+      scoreBest={Math.max(score, 600)}
+      prevScoreBest={s === 'classic' ? Math.max(0, score - 50) : 600}
+      challenge={challenge}
+      source={source}
+      onRetry={log('retry')}
+      onMenu={log('menu')}
+    />
+  );
 }
 
 // Reuse the root across HMR re-executions of this entry module.

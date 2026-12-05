@@ -7,16 +7,35 @@ import '../../styles/screens.css';
 const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Answer', body: <>Type your answer and press <strong>Enter</strong>.</> },
   { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
-  { head: 'Time', body: <>The run ends when you give a wrong answer or run out of time.</> },
+  { head: 'Time', body: <>Each clue’s clock starts when it appears. The run ends when you give a wrong answer or run out of time.</> },
   {
     head: 'Spelling',
-    body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game checks Wikidata for it while the clock runs.</>,
+    body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game checks Wikidata for it, and the clock waits.</>,
   },
   {
     head: 'Several',
     body: <>In <strong>Several</strong> mode a question asks for more than one answer: “Name 3 footballers.” Every correct answer counts, in any order, and you get extra time for each one.</>,
   },
-  { head: 'Rarity', body: <>A less obvious answer scores more: 10 points for the one everyone says, up to 100 for a deep cut. The chain is still the record.</> },
+  {
+    head: 'Score',
+    body: <>Every correct answer scores its <strong>rarity</strong>: how little-known it is in the archive, from 10 for the answer everyone thinks of to 100 for a deep cut. It says nothing about what other players type. Score is the headline; the chain is how long you lasted.</>,
+  },
+  {
+    head: 'Routes',
+    body: <>In Classic (Free Play that isn’t Crazy) you often pick the next clue: <strong>Safe</strong> scores ×1, <strong>Risky</strong> is a harder clue that multiplies its points (×1.5, ×2, ×2.5, up to ×3, rising with each Risky you get right). You see the topic, never the clue, and the clock starts once you pick. Keys: 1 or ← Safe, 2 or → Risky.</>,
+  },
+  {
+    head: 'Ricochet',
+    body: <>Once per Classic run, swap the clue on screen for another branch linked to your last answer (<strong>Alt+R</strong>). Your chain stays; the multiplier resets. If there is no other branch, you keep it.</>,
+  },
+  {
+    head: 'Challenge',
+    body: <>After a Classic run, <strong>Challenge a friend</strong> sends a link with the same first clue and rules, and none of your answers. Their result link shows both chains side by side and where they split.</>,
+  },
+  {
+    head: 'Should count',
+    body: <>If the game can’t verify an answer, it isn’t marked wrong and costs nothing. Tap <strong>This should count</strong> to send the clue, your answer, the mode and the game version for review. No name or email.</>,
+  },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];
 

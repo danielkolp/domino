@@ -3,6 +3,7 @@ import { topicLabel } from '../config/topics';
 import { dailyNumber, pad3 } from './daily';
 import { averageMs, highestTier, type Run } from './game';
 import { rarityTotal } from './rarity';
+import { scoreOf } from './score';
 
 /** Wordle-style scorecard. Never reveals answers. */
 export function scorecard(run: Run): string {
@@ -20,5 +21,13 @@ export function scorecard(run: Run): string {
   const avg = (averageMs(run) / 1000).toFixed(1);
   // Runs saved before rarity scoring have no points.
   const rarity = run.chain.some((l) => l.points !== undefined) ? ` · RARITY ${rarityTotal(run.chain)}` : '';
+  // Classic leads with the multiplied score; ▲ marks a Risky answer. Daily and Crazy keep their card.
+  if (run.classic) {
+    const marks = run.chain.map((l) => (l.route === 'risky' ? '▲' : l.tier >= 3 ? '■' : '□'));
+    const rows: string[] = [];
+    for (let i = 0; i < marks.length; i += 5) rows.push(marks.slice(i, i + 5).join(''));
+    const line = (rows.join(' ') + (rows.length && marks.length % 5 === 0 ? ' ' : '') + tail).trim();
+    return [`${head} · CLASSIC`, `SCORE ${scoreOf(run.chain)} · CHAIN ${n} · TIER ${tier.roman} · ${avg}s avg`, line].join('\n');
+  }
   return [head, `CHAIN ${n}${rarity} · TIER ${tier.roman} · ${avg}s avg`, chain].join('\n');
 }
