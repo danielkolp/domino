@@ -10,6 +10,7 @@ import genreParents from '../../knowledge/wd/genre-parents.json';
 import manualQids from './qids.manual.json';
 import { resolvedQid } from './qids';
 import clueAnswers from '../../knowledge/clue-answers.json';
+import { MAX_NEW_ANSWER_FAME, NEW_ANSWER_FAME, newAnswers } from '../../knowledge/approved';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { EVERYDAY, MEMBERS, SUBSETS } from './everyday';
@@ -811,6 +812,20 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
   addEdge('lex_reptile', 'related_topic', 'amphibians', 'nature');
   for (const bank of ['marsupials', 'monotremes', 'great_apes', 'big_cats']) {
     addEdge('lex_mammal', 'related_topic', bank, 'nature');
+  }
+
+  /* ---------- owner-approved new answers (src/knowledge/approved-answers.json) ---------- */
+  // No edges: they answer only the clue that approved them (engine/matcher.ts), never join its
+  // answer list, and add nothing for other clues beyond being a thing the archive knows by name.
+  {
+    const taken = new Set([...ents, ...entities, ...hubs.values()].map((e) => e.id));
+    for (const a of newAnswers()) {
+      if (taken.has(a.id)) throw new Error(`Approved answer ${a.id} clashes with an archive id`);
+      const subject = a.clueId.split('|')[0];
+      const domain = (hubs.get(subject) ?? byId(subject))?.domain ?? 'pop';
+      entities.push({ id: a.id, name: a.name, type: 'thing', domain, fame: Math.min(MAX_NEW_ANSWER_FAME, a.fame ?? NEW_ANSWER_FAME), aliases: [...(a.aliases ?? [])], tags: ['approved'] });
+      taken.add(a.id);
+    }
   }
 
   for (const h of hubs.values()) entities.push(h);

@@ -1,0 +1,10 @@
+[
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_coca_cola_zero_sugar","name":"Coca-Cola Zero Sugar","aliases":["Coke Zero","Coca-Cola Zero","Coke Zero Sugar"],"fame":3},"guess":"Coke Zero","approvedAt":"2026-12-05","note":"Owner spot-check: everyday drinks the archive lacked."},
+  {"clueId":"kg_drink|member_of|inv","answer":"ap_coca_cola_zero_sugar","guess":"Coca-Cola Zero","approvedAt":"2026-12-05"},
+  {"clueId":"kg_drink|member_of|inv","answer":"ap_coca_cola_zero_sugar","guess":"Coca-Cola Zero Sugar","approvedAt":"2026-12-05"},
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_diet_coke","name":"Diet Coke","aliases":["Coca-Cola Light","Coke Light"],"fame":3},"guess":"Diet Coke","approvedAt":"2026-12-05"},
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_kool_aid","name":"Kool-Aid","fame":3},"guess":"Kool-Aid","alias":"Kool Aid","approvedAt":"2026-12-05"},
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_arnold_palmer_drink","name":"Arnold Palmer (drink)"},"guess":"Arnold Palmer","approvedAt":"2026-12-05","note":"The iced tea and lemonade drink. Named apart so the golfer keeps the plain name everywhere else."},
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sweet_tea","name":"sweet tea","fame":3},"guess":"sweet tea","approvedAt":"2026-12-05"},
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sunny_d","name":"Sunny D","aliases":["Sunny Delight","SunnyD"]},"guess":"Sunny D","approvedAt":"2026-12-05"}
+]

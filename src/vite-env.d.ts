@@ -19,4 +19,9 @@ interface ImportMetaEnv {
   /** The project's public key (anon or publishable): it can only add reports. */
   readonly VITE_SUPABASE_ANON_KEY?: string;
   readonly VITE_LIVE_LOOKUP?: string;
+  /**
+   * "1" turns on the Classic score boards (supabase/migrations/…_classic_scores.sql). Leave unset
+   * until that migration is applied: until then Classic runs can't be added to any board.
+   */
+  readonly VITE_CLASSIC_BOARDS?: string;
 }

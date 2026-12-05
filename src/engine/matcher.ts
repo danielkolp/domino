@@ -1,4 +1,5 @@
 import { surnamesOf, type Graph } from '../graph/graph';
+import { APPROVED, approvedMatch, compileApproved, newAnswers } from '../knowledge/approved';
 import { REL } from '../graph/relations';
 import { GENERIC_WORDS, autoAliases, distance, key, root, singular, stemKey, tolerance, words } from './normalize';
 import type { Question } from './questions';
@@ -32,6 +33,18 @@ interface AnswerIndex {
 }
 
 const indexes = new WeakMap<Question, AnswerIndex>();
+
+/** Owner-approved answers per clue (src/knowledge/approved-answers.json), compiled once per graph. */
+const approvedIndexes = new WeakMap<Graph, ReturnType<typeof compileApproved>>();
+function approvedIndex(g: Graph) {
+  let hit = approvedIndexes.get(g);
+  if (!hit) approvedIndexes.set(g, (hit = compileApproved(APPROVED, (id) => g.entities.get(id)?.name)));
+  return hit;
+}
+
+/** An answer added only by an approval (src/knowledge/approved-answers.json): it means nothing to other clues. */
+const APPROVED_ONLY = new Set(newAnswers(APPROVED).map((a) => a.id));
+const isApprovedOnly = (id: string) => APPROVED_ONLY.has(id);
 
 function push(m: Map<string, string[]>, k: string, id: string) {
   const arr = m.get(k);
@@ -98,6 +111,10 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   const k = key(input);
   if (!k) return { kind: 'empty' };
 
+  // An answer the owner approved for this very clue comes first. It never joins q.answers.
+  const approved = approvedMatch(approvedIndex(g), q.id, input);
+  if (approved && g.entities.has(approved)) return used.has(approved) ? { kind: 'duplicate', id: approved } : { kind: 'accept', id: approved, how: 'variant' };
+
   const idx = answerIndex(g, q);
   const resolve = (ids: string[], how: AcceptHow): Verdict | undefined => {
     if (ids.length > 1) {
@@ -124,7 +141,8 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     return used.has(id) ? { kind: 'duplicate', id } : { kind: 'accept', id, how };
   };
 
-  const exact = g.alias.get(k) ?? [];
+  // Owner-approved answers are invisible outside the clue that approved them (checked above).
+  const exact = (g.alias.get(k) ?? []).filter((id) => !isApprovedOnly(id));
   const canonical = idx.canonical.get(k) ?? [];
   // An alias doesn't stand for an answer when it is the actual name of something better known that
   // isn't one: "chess" is a Wikidata alias of GNU Chess, but typed for a video game it means chess.
@@ -223,7 +241,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     }
     if (bestIds.size === 1) {
       for (const [id, ks] of g.keys) {
-        if (answers.has(id)) continue;
+        if (answers.has(id) || isApprovedOnly(id)) continue;
         for (const cand of [...ks, ...surnamesOf(g, id)]) {
           // A name shared by multiple places can still be clear in the clue's context.
           if (answerKeys.has(cand)) continue;
@@ -250,6 +268,9 @@ function isAdjacentSwap(input: string, candidate: string): boolean {
 export function definitelyWrong(g: Graph, q: Question, x: string): boolean {
   const e = g.entities.get(x);
   if (!e) return false;
+  // An owner-approved answer (src/knowledge/approved-answers.json) knows only the clue that approved it:
+  // it proves nothing about other clues, so typing its name elsewhere stays unverified, as before.
+  if (isApprovedOnly(x)) return false;
   // x's own list for this relation is known to be partial: it can't be ruled out.
   if (q.dir === 'inv' && e.tags.includes(`open:${q.rel}`)) return false;
   if (q.closed) return true;
