@@ -1,0 +1,64 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-1 1`] = `
+[
+  "kg_film_director|member_of|inv x10",
+  "usa|citizen_of|inv|model x12",
+  "los_angeles|born_city|inv|actor x15",
+  "wd_Q42930|starring|inv x20",
+]
+`;
+
+exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-2 1`] = `
+[
+  "kg_band|member_of|inv x10",
+  "uk|citizen_of|inv|actor x12",
+  "kg_woman|member_of|inv x15",
+  "london|born_city|inv|writer x20",
+]
+`;
+
+exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-07 1`] = `
+[
+  "soccer_la_liga_2026|member_of|inv",
+  "spain|citizen_of|inv|footballer",
+  "wd_Q483020|plays_for|inv|footballer",
+  "wd_Q270995|plays_for|inv|footballer",
+  "soccer_2014_world_cup|scored_at|inv",
+  "wd_Q372599|plays_for|inv|footballer",
+  "wd_Q104761|plays_for|inv|footballer",
+  "soccer_2022_world_cup|archive_fact|edge|argentina",
+  "geo_country_uy|river_country|inv",
+  "brazil|borders|fwd",
+]
+`;
+
+exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-08 1`] = `
+[
+  "kg_newspaper|member_of|inv",
+  "germany|hq_country|inv|automaker",
+  "audi|owned_by|fwd",
+  "volkswagen|owned_by|inv",
+  "ferdinand_porsche|born_country|fwd",
+  "eu|member_state|inv",
+  "austria|in_country|inv|sports venue",
+  "wd_Q163534|plays_for|inv|footballer",
+  "soccer_world_cup_2026|world_cup_winner|fwd",
+  "france|citizen_of|inv|scientist",
+]
+`;
+
+exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-09 1`] = `
+[
+  "solar_system|member_of|inv",
+  "mars_planet|orbits|inv",
+  "wd_Q7547|discovered_by|fwd",
+  "usa|hq_country|inv|studio",
+  "walt_disney|starring|inv",
+  "wd_Q93204|has_genre|inv|television series",
+  "wd_Q16756|starring|fwd",
+  "wd_Q217112|starring|fwd",
+  "wd_Q204299|starring|inv",
+  "wd_Q232774|director|fwd",
+]
+`;
