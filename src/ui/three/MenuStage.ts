@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { cascadeAngles, disposeObject, ivoryFace, ivoryGrain, glossyFloor, makeRenderer, tileGeometry, TILE, topple } from './core';
 import * as CANNON from 'cannon-es';
-import { allAsleep, dominoWorld, grip, handBody, letGo, LIFT, moveHand, nudge, stepWorld, tileBody } from './menu-world';
+import { allAsleep, dominoWorld, grip, GRAVITY, handBody, letGo, LIFT, moveHand, nudge, stepWorld, tileBody } from './menu-world';
 import { jelloColor, jelloGlow, skin, type FaceMaps, type Look } from './menu-looks';
-import { bindSkin, JellyWorld, skin as skinJelly, type Pose } from './jelly';
-import { Shards } from './shatter';
+import { bindSkin, JELLY, JellyWorld, skin as skinJelly, type Pose } from './jelly';
+import { SHARD_GRAVITY, Shards } from './shatter';
 
 // Blanks and low numbers up front, like a set fresh out of the box.
 const FACES: Array<[number, number]> = [
@@ -61,6 +61,10 @@ export class MenuStage {
   private ro: ResizeObserver;
   private n = FACES.length;
   private cycle: number;
+  /** Gravity as a multiple of the usual pull (the menu's slider). */
+  private gravity = 1;
+  /** Seconds between one tile of the cascade falling and the next: shorter under heavier gravity. */
+  private step = T;
   private fall: { first: number; rest: number[] };
   private bounds: THREE.Vector3[];
   private floor: ReturnType<typeof glossyFloor>;
@@ -106,7 +110,7 @@ export class MenuStage {
     this.renderer = renderer;
     host.appendChild(renderer.domElement);
     this.fall = topple(this.n, SPACING, TILE.d, TILE.h);
-    this.cycle = STAND + this.n * T + T * 1.5 + HOLD + REWIND + 0.4;
+    this.cycle = this.cycleLength();
 
     // Light from almost overhead: faces read flat, shadows stay short and soft.
     const key = new THREE.DirectionalLight('#ffffff', 1.5);
@@ -346,6 +350,7 @@ export class MenuStage {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     const world = dominoWorld(this.area);
+    world.gravity.y = -GRAVITY * this.gravity;
     world.addBody(this.hand);
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -571,6 +576,7 @@ export class MenuStage {
       return { p: [p.x, Math.max(p.y, 0.15), p.z], q: [q.x, q.y, q.z, q.w] };
     });
     this.jelly = new JellyWorld(poses, this.area);
+    this.jelly.gravity = JELLY.gravity * this.gravity;
     if (!this.jellyBind) {
       // Rounder than a lacquered tile, and its vertices pinned to the soft body's lattice.
       const base = tileGeometry(TILE.d, TILE.h, TILE.w, 4, 0.13);
@@ -653,6 +659,27 @@ export class MenuStage {
   }
 
   /** Change how the tiles look. */
+  /** Scale gravity (1 is the usual pull). Tiles in the air feel it at once; the cascade from its next round. */
+  setGravity(scale: number) {
+    const g = Math.min(3, Math.max(0.1, scale));
+    if (g === this.gravity) return;
+    this.gravity = g;
+    this.shards.gravity = SHARD_GRAVITY * g;
+    if (this.jelly) this.jelly.gravity = JELLY.gravity * g;
+    if (this.world) {
+      this.world.gravity.y = -GRAVITY * g;
+      // Resting tiles wake to feel the new pull (they settle again straight away).
+      for (const b of this.bodies) b.wakeUp();
+      this.run();
+    } else if (this.jelly) {
+      this.run();
+    }
+  }
+
+  private cycleLength() {
+    return STAND + this.n * this.step + this.step * 1.5 + HOLD + REWIND + 0.4;
+  }
+
   setLook(look: Look) {
     if (look === this.look) return;
     this.dress(look);
@@ -789,13 +816,19 @@ export class MenuStage {
     if (this.slow && ms - this.lastDraw < 30) return;
     this.lastDraw = ms;
     if (!this.t0) this.t0 = ms;
-    const t = ((ms - this.t0) / 1000) % this.cycle;
+    if (ms - this.t0 >= this.cycle * 1000) {
+      // A new round: it falls at the pace the gravity slider now asks for.
+      this.t0 += Math.floor((ms - this.t0) / (this.cycle * 1000)) * this.cycle * 1000;
+      this.step = T / Math.sqrt(this.gravity);
+      this.cycle = this.cycleLength();
+    }
+    const t = (ms - this.t0) / 1000;
     const { first, rest } = this.fall;
-    const end = STAND + this.n * T + T * 1.5;
+    const end = STAND + this.n * this.step + this.step * 1.5;
     if (t < STAND) {
       this.angles.fill(0, 0, this.n);
     } else if (t < end + HOLD) {
-      cascadeAngles(t - STAND, this.n, T, first, rest, this.angles);
+      cascadeAngles(t - STAND, this.n, this.step, first, rest, this.angles);
     } else {
       const u = Math.min(1, (t - end - HOLD) / REWIND);
       const k = 1 - u * u * (3 - 2 * u);
@@ -818,11 +851,11 @@ export class MenuStage {
       this.cascadeBroke = false;
       return;
     }
-    const landed = STAND + (this.n - 1) * T + T * 1.5;
+    const landed = STAND + (this.n - 1) * this.step + this.step * 1.5;
     if (this.look === 'glass' && !this.cascadeBroke && t >= landed && t < end + HOLD) {
       this.cascadeBroke = true;
       // It turns about its hinge (the pivot) at the speed it had when it hit.
-      const spin = new THREE.Vector3(0, 0, -(2 * this.fall.rest[last]) / (T * 1.5));
+      const spin = new THREE.Vector3(0, 0, -(2 * this.fall.rest[last]) / (this.step * 1.5));
       const hinge = this.pivots[last].getWorldPosition(new THREE.Vector3());
       const centre = mesh.getWorldPosition(new THREE.Vector3());
       this.shards.break(last, mesh, (p) => spin.clone().cross(p.clone().sub(hinge)), spin.clone().multiplyScalar(0.3), centre.setY(0), 6);

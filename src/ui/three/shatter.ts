@@ -16,7 +16,7 @@ import { TILE } from './core';
 const PATTERNS = 3;
 /** Shards per tile. */
 const PIECES = 13;
-const GRAVITY = 70;
+export const SHARD_GRAVITY = 70;
 
 interface Shape {
   geo: THREE.BufferGeometry;
@@ -163,6 +163,8 @@ const _s = new THREE.Vector3();
 const _tq = new THREE.Quaternion();
 
 export class Shards {
+  /** Pull on flying shards; the menu's gravity slider scales it. */
+  gravity = SHARD_GRAVITY;
   private broken = new Map<number, { group: THREE.Group; shards: Shard[]; settled: number }>();
 
   constructor(
@@ -235,7 +237,7 @@ export class Shards {
         still = false;
         const { mesh, shape, vel, spin } = s;
         for (let k = 0; k < sub; k++) {
-          vel.y -= GRAVITY * h;
+          vel.y -= this.gravity * h;
           mesh.position.addScaledVector(vel, h);
           const w = spin.length();
           if (w > 1e-6) mesh.quaternion.premultiply(_q.setFromAxisAngle(_w.copy(spin).divideScalar(w), w * h)).normalize();

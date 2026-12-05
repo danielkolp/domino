@@ -3,6 +3,7 @@ import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import type { DailyRecord } from '../../state/storage';
 import { FallingDominoes } from '../components/FallingDominoes';
+import { GRAVITY_MAX, GRAVITY_MIN, GravitySlider } from '../components/GravitySlider';
 import { LookPicker } from '../components/LookPicker';
 import { isLook, type Look } from '../three/menu-looks';
 import { RunSetup } from './RunSetup';
@@ -35,6 +36,16 @@ function savedLook(): Look {
   }
 }
 
+const GRAVITY_KEY = 'domino.gravity';
+function savedGravity(): number {
+  try {
+    const v = Number(localStorage.getItem(GRAVITY_KEY));
+    return v >= GRAVITY_MIN && v <= GRAVITY_MAX ? v : 1;
+  } catch {
+    return 1;
+  }
+}
+
 const isTyping = (el: Element | null) =>
   !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
 
@@ -45,6 +56,15 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
     setLook(l);
     try {
       localStorage.setItem(LOOK_KEY, l);
+    } catch {
+      /* private mode: it just won't be remembered */
+    }
+  };
+  const [gravity, setGravity] = useState(savedGravity);
+  const pickGravity = (g: number) => {
+    setGravity(g);
+    try {
+      localStorage.setItem(GRAVITY_KEY, String(g));
     } catch {
       /* private mode: it just won't be remembered */
     }
@@ -103,6 +123,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
             Chain trivia against the clock
           </span>
           <LookPicker value={look} onChange={pickLook} />
+          <GravitySlider value={gravity} onChange={pickGravity} />
         </div>
         <div className="flex items-baseline gap-5">
           <span className="micro" style={{ color: 'var(--muted)' }}>
@@ -115,7 +136,7 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         </div>
       </header>
 
-      <FallingDominoes className="menu-dominoes" paused={setup} look={look} />
+      <FallingDominoes className="menu-dominoes" paused={setup} look={look} gravity={gravity} />
 
       <h1 className="sr-only">Domino</h1>
 

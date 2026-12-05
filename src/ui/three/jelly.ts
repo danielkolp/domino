@@ -173,6 +173,8 @@ export class JellyWorld {
   private vel: Float64Array;
   private w: Float64Array;
   private acc = 0;
+  /** Pull downwards, in tile units per second squared: the menu's gravity slider scales it. */
+  gravity = JELLY.gravity;
   private boxes: Box[];
   private grabbed: { tile: number; parts: number[]; offs: Float64Array; target: Vec } | null = null;
 
@@ -270,7 +272,7 @@ export class JellyWorld {
     const n = w.length;
     for (let i = 0; i < n; i++) {
       const k = i * 3;
-      vel[k + 1] -= JELLY.gravity * h;
+      vel[k + 1] -= this.gravity * h;
       prev[k] = pos[k];
       prev[k + 1] = pos[k + 1];
       prev[k + 2] = pos[k + 2];
