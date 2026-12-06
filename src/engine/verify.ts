@@ -38,7 +38,7 @@ export const WD_PROP: Record<string, string> = {
   performed_by: 'P175', born_city: 'P19', hq_city: 'P159', appears_in: 'P1441', mountain_in: 'P17',
   river_country: 'P17', capital: 'P36', band_member: 'P463', studied_at: 'P69', worked_at: 'P108', founded_by: 'P112',
   painted_by: 'P170', composer: 'P86', borders: 'P47', official_language: 'P37', in_continent: 'P30', owned_by: 'P127',
-  discovered_by: 'P61', native_to: 'P183', event_place: 'P276', designed_by: 'P84', city_in: 'P17',
+  discovered_by: 'P61', native_to: 'P183|P9714', event_place: 'P276', designed_by: 'P84', city_in: 'P17',
 };
 
 export const LIVE_BUDGET_MS = 3000;
@@ -208,6 +208,9 @@ export function checkPattern(g: Graph, q: Question): string | null {
   return directPattern(g, q) ?? broadPattern(g, q);
 }
 
+/** A property, or several ("P183|P9714": endemic to, or in the taxon's range) as a path. */
+const wdt = (p: string) => (p.includes('|') ? `(${p.split('|').map((x) => `wdt:${x}`).join('|')})` : `wdt:${p}`);
+
 /** Checks from the archive's own Wikidata statements (`wd`) and WD_PROP; also provable from claims. */
 function directPattern(g: Graph, q: Question): string | null {
   const subject = g.entities.get(q.rel === 'member_of' ? q.subject : q.subject);
@@ -225,7 +228,7 @@ function directPattern(g: Graph, q: Question): string | null {
   const p = WD_PROP[q.rel];
   const sq = qidOf(subject);
   if (!p || !sq || !ITEM.test(sq)) return null;
-  if (q.dir === 'fwd') return `wd:${sq} wdt:${p} ?x`;
+  if (q.dir === 'fwd') return `wd:${sq} ${wdt(p)} ?x`;
   if (q.dir === 'inv' && q.rel === 'has_genre') {
     // A subgenre counts (grunge is rock), and a rock band's songs count as rock songs.
     const scope = q.group ? groupPattern(g, q.group) : conditions(inverseScope(g, q)).join(' . ');
@@ -235,10 +238,10 @@ function directPattern(g: Graph, q: Question): string | null {
   }
   // A group with its own rule ("sports team" takes clubs too) uses it over the bank's stored statements.
   const own = q.group ? GROUP_RULES[q.group] : undefined;
-  if (own) return `?x wdt:${p} wd:${sq} . ${own}`;
+  if (own) return `?x ${wdt(p)} wd:${sq} . ${own}`;
   const scope = conditions(inverseScope(g, q));
   if (q.group && !scope.length) return null;
-  return [`?x wdt:${p} wd:${sq}`, ...scope].join(' . ');
+  return [`?x ${wdt(p)} wd:${sq}`, ...scope].join(' . ');
 }
 
 /** Can this question be checked live at all? */
@@ -364,7 +367,7 @@ async function byClaims(
   const sq = qidOf(subject);
   if (q.dir === 'fwd' && sq && property) {
     const claims = await fetchClaims(f, init, sq);
-    const values = claimValues(claims, property, includeNormal);
+    const values = property.split('|').flatMap((p) => claimValues(claims, p, includeNormal));
     const matches = candidates.filter((id) => values.includes(id));
     if (matches.length === 1) return matches[0];
   }
@@ -374,7 +377,7 @@ async function byClaims(
     const scope = q.rel === 'member_of' ? subject.wd ?? [] : inverseScope(g, q);
     const claims = await fetchClaims(f, init, id);
     const matches = (checks: Checks, normal = false) =>
-      checks.every(({ p, v }) => claimValues(claims, p, normal).some((value) => v.includes(value)));
+      checks.every(({ p, v }) => p.split('|').flatMap((one) => claimValues(claims, one, normal)).some((value) => v.includes(value)));
     if (matches(relation, includeNormal) && matches(scope)) return id;
   }
   throw new Error('No unique direct match');

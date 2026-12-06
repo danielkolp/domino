@@ -9,5 +9,8 @@
   {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sunny_d","name":"Sunny D","aliases":["Sunny Delight","SunnyD"]},"guess":"Sunny D","approvedAt":"2026-12-05"},
   {"clueId":"the_scream|held_in|fwd","guess":"The National Museum","approvedAt":"2026-12-06","alias":"National Museum","answer":"national_museum_oslo"},
   {"clueId":"the_scream|held_in|fwd","guess":"Munch Museum","approvedAt":"2026-12-06","alias":"Munch Museum Oslo","newAnswer":{"id":"ap_munch_museum","name":"Munch Museum"}},
-  {"clueId":"wd_Q464169|starring|inv","guess":"succession","approvedAt":"2026-12-06","answer":"wd_Q30599007"}
+  {"clueId":"wd_Q464169|starring|inv","guess":"succession","approvedAt":"2026-12-06","answer":"wd_Q30599007"},
+  {"clueId":"russia|native_to|inv","guess":"Baikal seal","approvedAt":"2026-12-06","alias":"Siberian seal","answer":"wd_Q4535"},
+  {"clueId":"russia|native_to|inv","guess":"Eurasian brown bear","approvedAt":"2026-12-06","alias":"brown bear","answer":"brown_bear"},
+  {"clueId":"russia|native_to|inv","guess":"Amur leopard","approvedAt":"2026-12-06","answer":"wd_Q192967"}
 ]

@@ -103,6 +103,17 @@ function generate(g: Graph, node: string): Question[] {
     // A war happened in many places: the few the archive pieced together are no answer to "Where did … take place?".
     if (rel === 'event_place' && me.tags.includes(`partial:${rel}`)) continue;
     const answerAliases = es.flatMap((e) => e.objectAliases?.map((name) => ({ name, id: e.o })) ?? []);
+    // "Which country is Igor Tamm from?": a citizen of the Soviet Union or the Russian Empire who was born in
+    // Russia is from Russia too. The country they were born in stands for the state they were a citizen of.
+    if (rel === 'citizen_of') {
+      const answered = new Set(es.map((e) => e.o));
+      const historic = es.filter((e) => g.entities.get(e.o)?.type === 'state');
+      for (const born of outBy.get('born_country') ?? []) {
+        const country = g.entities.get(born.o);
+        if (!country || country.type !== 'country' || answered.has(born.o) || !historic.length) continue;
+        for (const name of [country.name, ...country.aliases]) answerAliases.push({ name, id: historic[0].o });
+      }
+    }
     qs.push({
       id: `${node}|${rel}|fwd`,
       subject: node,

@@ -2,63 +2,63 @@
 
 exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-1 1`] = `
 [
-  "kg_island|member_of|inv x10",
-  "uk|in_country|inv|museum x12",
-  "kg_ship|member_of|inv x15",
-  "lex_watercraft|member_of|inv x20",
+  "kg_screenwriter|member_of|inv x10",
+  "usa|citizen_of|inv|model x12",
+  "los_angeles|born_city|inv|musician x15",
+  "wd_Q19570|starring|fwd x20",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-2 1`] = `
 [
-  "kg_inventor|member_of|inv x10",
-  "usa|origin_country|inv|video game x12",
-  "wd_Q178824|game_developer|inv x15",
-  "wd_Q185029|has_genre|inv|sport x20",
+  "lex_landform|member_of|inv x10",
+  "lex_water_body|member_of|inv x12",
+  "france|citizen_of|inv|politician x15",
+  "germany|origin_country|inv|band x20",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-07 1`] = `
 [
-  "soccer_la_liga_2026|member_of|inv",
-  "soccer_bank_athleticclub|plays_for|inv|footballer",
-  "france|world_cup_host|inv",
-  "soccer_1998_world_cup|started_at|inv",
-  "soccer_world_cup_2002|scored_at|inv",
-  "italy|born_country|inv|explorer",
-  "north_america|native_to|inv",
-  "canada|citizen_of|inv|cyclist",
-  "wd_Q161913|plays_for|fwd",
-  "wd_Q3609|sport_of|inv|sports team",
+  "architecture_building_materials|member_of|inv",
+  "wd_Q44412|born_country|fwd",
+  "canada|citizen_of|inv|guitarist",
+  "france|origin_country|inv|band",
+  "wd_Q58339|has_genre|inv|band",
+  "abba|band_member|inv",
+  "sweden|in_country|inv|football club",
+  "worldcup_player_bjornnordqvist|started_at|fwd",
+  "brazil|citizen_of|inv|track and field athlete",
+  "soccer_1930_world_cup|scored_at|inv",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-08 1`] = `
 [
-  "olympians|member_of|inv",
-  "apollo|child_of|fwd",
-  "zeus|child_of|fwd",
-  "cronus|child_of|inv",
-  "rhea|child_of|inv",
-  "poseidon|god_of|fwd",
-  "lex_footwear|member_of|inv",
-  "pop_animated_oscar_winners|member_of|inv",
-  "usa|in_country|inv|football club",
-  "worldcup_player_gonzalohiguain|scored_at|fwd",
+  "kg_footballer|member_of|inv",
+  "cambridge_uni|studied_at|inv|physicist",
+  "uk|citizen_of|inv|scientist",
+  "usa|hq_country|inv|studio",
+  "walt_disney|starring|inv",
+  "wd_Q842256|has_genre|inv|album",
+  "wd_Q58339|has_genre|inv|band",
+  "abba|band_member|inv",
+  "sweden|citizen_of|inv|woman",
+  "russia|born_country|inv|inventor",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-09 1`] = `
 [
-  "language_male_names|member_of|inv",
-  "wd_Q37073|has_genre|inv|television series",
-  "wd_Q308700|starring|fwd",
-  "usa|world_cup_host|inv",
-  "germany|citizen_of|inv|basketball player",
-  "soccer_world_cup_1934|world_cup_host|fwd",
-  "austria|city_in|inv",
-  "vienna|capital_hist|inv",
-  "austria_hungary|succeeded_by|fwd",
-  "eu|member_state|inv",
+  "transport_rail_travel|member_of|inv",
+  "japan|citizen_of|inv|footballer",
+  "wd_Q32494|plays_for|inv|footballer",
+  "germany|world_cup_host|inv",
+  "soccer_world_cup_1974|scored_at|inv",
+  "wd_Q314851|plays_for|inv|footballer",
+  "soccer_world_cup_1994|started_at|inv",
+  "argentina|borders|fwd",
+  "brazil|river_country|inv",
+  "peru|official_language|fwd",
 ]
 `;

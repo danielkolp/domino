@@ -62,7 +62,7 @@ export const REL_PATHS: Partial<Record<string, string>> = {
   child_of: '(wdt:P22|wdt:P25)',
   in_country: 'wdt:P17',
   sport_of: 'wdt:P641',
-  native_to: 'wdt:P183',
+  native_to: '(wdt:P183|wdt:P9714)',
   citizen_of: 'wdt:P27',
   // A World Cup edition's winner is a national team; its country is the subject.
   world_cup_winner: 'wdt:P1346/(wdt:P1532|wdt:P17)',
