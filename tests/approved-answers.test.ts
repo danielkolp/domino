@@ -148,7 +148,8 @@ describe('review CLI (scripts/review)', () => {
     try {
       const file = join(dir, 'approved.json');
       writeApproved(file, APPROVED);
-      expect(readFileSync(file, 'utf8')).toBe(readFileSync('src/knowledge/approved-answers.json', 'utf8'));
+      // Line endings aside: a Windows checkout may hold the file with CRLF.
+      expect(readFileSync(file, 'utf8')).toBe(readFileSync('src/knowledge/approved-answers.json', 'utf8').replaceAll(String.fromCharCode(13), ''));
       const { list, entry } = addApproval(g, readApproved(file), { clueId: DRINK, guess: 'Diet Pepsi', newName: 'Diet Pepsi', fame: 3, date: '2026-12-06' });
       writeApproved(file, list);
       const saved = readApproved(file);

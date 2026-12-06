@@ -100,6 +100,8 @@ function generate(g: Graph, node: string): Question[] {
       }
     }
     if (!def.fwd) continue;
+    // A war happened in many places: the few the archive pieced together are no answer to "Where did … take place?".
+    if (rel === 'event_place' && me.tags.includes(`partial:${rel}`)) continue;
     const answerAliases = es.flatMap((e) => e.objectAliases?.map((name) => ({ name, id: e.o })) ?? []);
     qs.push({
       id: `${node}|${rel}|fwd`,

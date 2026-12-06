@@ -20,31 +20,31 @@ exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-2 1`] = `
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-07 1`] = `
 [
-  "soccer_la_liga_2026|member_of|inv",
-  "spain|citizen_of|inv|footballer",
-  "wd_Q483020|plays_for|inv|footballer",
-  "wd_Q270995|plays_for|inv|footballer",
-  "soccer_2014_world_cup|scored_at|inv",
-  "wd_Q372599|plays_for|inv|footballer",
-  "wd_Q104761|plays_for|inv|footballer",
-  "soccer_2022_world_cup|archive_fact|edge|argentina",
-  "geo_country_uy|river_country|inv",
-  "brazil|borders|fwd",
+  "kg_youtuber|member_of|inv",
+  "uk|in_country|inv|cathedral",
+  "st_pauls|located_in|fwd",
+  "thames|on_river|inv",
+  "ireland|citizen_of|inv|screenwriter",
+  "dublin|born_city|inv|poet",
+  "france|citizen_of|inv|scientist",
+  "usa|hq_country|inv|studio",
+  "disney|owned_by|inv",
+  "pixar|founded_by|fwd",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-08 1`] = `
 [
   "kg_newspaper|member_of|inv",
-  "germany|hq_country|inv|automaker",
-  "audi|owned_by|fwd",
-  "volkswagen|owned_by|inv",
-  "ferdinand_porsche|born_country|fwd",
-  "eu|member_state|inv",
-  "austria|in_country|inv|sports venue",
-  "wd_Q163534|plays_for|inv|footballer",
-  "soccer_world_cup_2026|world_cup_winner|fwd",
-  "france|citizen_of|inv|scientist",
+  "germany|in_country|inv|university",
+  "nobel_laureate_910|born_country|fwd",
+  "ukraine|citizen_of|inv|television presenter",
+  "russia|native_to|inv",
+  "polar_bear|native_to|fwd",
+  "ww2|participant|inv",
+  "australia|citizen_of|inv|poet",
+  "nobel_literature|won|inv",
+  "ireland|born_country|inv|poet",
 ]
 `;
 
@@ -59,6 +59,6 @@ exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-09 1`] = `
   "wd_Q16756|starring|fwd",
   "wd_Q217112|starring|fwd",
   "wd_Q204299|starring|inv",
-  "wd_Q232774|director|fwd",
+  "wd_Q24053277|starring|fwd",
 ]
 `;

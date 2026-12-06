@@ -684,6 +684,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       m.set(t, (m.get(t) ?? 0) + 1);
     }
     const { clues, entities: named } = clueAnswers as unknown as ClueAnswers;
+    // Which relations each thing had of its own, before any bundled clue answer.
+    const own = new Set([...oldEdges, ...edges].map((e) => `${e.s}|${e.rel}`));
     for (const c of clues) {
       const subject = everyone.get(c.subject);
       if (!subject) continue;
@@ -723,8 +725,13 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
           e.qid ??= qid;
         }
         if (c.group && !(e.kinds ??= []).includes(c.group)) e.kinds.push(c.group);
-        if (inv) addEdge(e.id, c.rel, subject.id, domain);
-        else addEdge(subject.id, c.rel, e.id, domain);
+        if (inv) {
+          // "Name an event that took place in China" answers with World War I: that doesn't make China the
+          // only place it happened. A list pieced together from such answers is never complete.
+          if (addEdge(e.id, c.rel, subject.id, domain) && def?.fwdClosed && !own.has(`${e.id}|${c.rel}`)) {
+            for (const tag of [`open:${c.rel}`, `partial:${c.rel}`]) if (!e.tags.includes(tag)) e.tags.push(tag);
+          }
+        } else addEdge(subject.id, c.rel, e.id, domain);
       }
       // The bundled answers now cover every well-known answer: playable without a network call.
       if (c.complete) {
