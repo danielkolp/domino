@@ -34,7 +34,7 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
   },
   {
     head: 'Should count',
-    body: <>If the game can’t verify an answer, it isn’t marked wrong and costs nothing. Tap <strong>This should count</strong> to send the clue, your answer, the mode and the game version for review. No name or email.</>,
+    body: <>If an answer is turned away without ending your run, it costs nothing. Think the game is wrong? Tap <strong>This should count</strong> to send the clue, your answer, the mode and the game version for review. No name or email.</>,
   },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];

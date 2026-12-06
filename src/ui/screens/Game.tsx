@@ -236,8 +236,11 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     input.current?.select();
   };
 
-  /** A rejection the game couldn't settle: not wrong, and the player may say it should count. */
-  const unverified = (msg: string, clueKey: string, clueId: string, guess: string) => {
+  /**
+   * Any answer turned away without ending the run (unverified, a lookup that timed out, "already
+   * used", "fits more than one"): the game may be the one that's wrong, so the player may say so.
+   */
+  const refuse = (msg: string, clueKey: string, clueId: string, guess: string) => {
     reject(msg);
     if (reportConfig() && !reportsOff && guess.trim()) setOffer({ clue: clueKey, clueId, guess: guess.trim(), state: 'idle' });
   };
@@ -266,14 +269,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         breakChain(next);
         break;
       case 'duplicate':
-        reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
+        refuse(`You already used ${source.entity(verdict.id)?.name ?? value}.`, clue, clueId, value);
         break;
       case 'unverified':
         if (source.canVerify(run)) void checkOnline(value, ms, clock, clue, clueId);
-        else unverified('Couldn’t verify that answer. Try another.', clue, clueId, value);
+        else refuse('Couldn’t verify that answer. Try another.', clue, clueId, value);
         break;
       case 'ambiguous':
-        reject('That name fits more than one answer. Be more specific.');
+        refuse('That name fits more than one answer. Be more specific.', clue, clueId, value);
         break;
       case 'empty':
         reject('Type an answer first.');
@@ -302,11 +305,11 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     if (attempts.current.qid !== clueKey) attempts.current = { qid: clueKey, keys: new Set() };
     const normalized = key(typed);
     if (attempts.current.keys.has(normalized)) {
-      unverified('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
+      refuse('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
       return;
     }
     if (allowance < 500) {
-      unverified('Couldn’t verify that answer. Try another.', clueKey, clueId, typed);
+      refuse('Couldn’t verify that answer. Try another.', clueKey, clueId, typed);
       return;
     }
     const budget = Math.min(LIVE_BUDGET_MS, allowance);
@@ -322,19 +325,19 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     setChecking(false);
     if (breaking.current || ended.current) return;
     if (result.status === 'unavailable') {
-      // No verdict: not wrong, and the same answer can be tried again. Retrying is the action, not a report.
-      reject('Couldn’t verify: the lookup didn’t answer in time. Press Enter to try again.');
+      // No verdict: not wrong, and the same answer can be tried again, or reported.
+      refuse('Couldn’t verify: the lookup didn’t answer in time. Press Enter to try again.', clueKey, clueId, typed);
       return;
     }
     if (result.status === 'no-match') {
       attempts.current.keys.add(normalized);
-      unverified('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
+      refuse('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
       return;
     }
     const res = source.acceptExternal(runRef.current, result.answer, typed, ms, clueId);
     if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
-    else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
-    else reject('Couldn’t verify that answer. Try another.');
+    else if (res.verdict.kind === 'duplicate') refuse(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`, clueKey, clueId, typed);
+    else refuse('Couldn’t verify that answer. Try another.', clueKey, clueId, typed);
   };
 
   const choose = (side: 'safe' | 'risky') => {
