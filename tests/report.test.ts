@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { startRun, submit, type Run } from '../src/engine/game';
 import {
-  alreadyReported, canReport, missingAnswer, newInstallId, recordReport, reportAnswer, reportConfig, reporterId, reportKey, reportMode,
-  REPORTS_PER_HOUR, sendReport, type ReportLog,
+  alreadyReported, missingAnswer, newInstallId, recordReport, reportAnswer, reportConfig, reporterId, reportKey, reportMode,
+  sendReport, type ReportLog,
 } from '../src/engine/report';
 import { g } from './helpers';
 
@@ -114,21 +114,17 @@ describe('report an answer that should count', () => {
     expect(await reportAnswer({ ...report, guess: '   ' }, config, id, replying(200, 'ok'))).toBe('failed');
   });
 
-  it('limits itself on the device: once per clue and spelling, ten an hour', () => {
+  it('remembers what it sent, with no limit on how many', () => {
     const now = 1_800_000_000_000;
     const k = reportKey('kg_drink|member_of|inv', 'Kool-Aid');
     expect(reportKey('kg_drink|member_of|inv', ' kool aid ')).toBe(k);
     expect(reportKey('kg_dish|member_of|inv', 'Kool-Aid')).not.toBe(k);
     let log: ReportLog = [];
-    expect(canReport(log, now, k)).toBe(true);
+    expect(alreadyReported(log, k)).toBe(false);
     log = recordReport(log, now, k);
     expect(alreadyReported(log, k)).toBe(true);
-    expect(canReport(log, now + 1, k)).toBe(false);
-    expect(canReport(log, now + 86_400_000, k)).toBe(false);
-    for (let i = 1; i < REPORTS_PER_HOUR; i++) log = recordReport(log, now + i, reportKey(`clue${i}|member_of|inv`, 'x'));
-    expect(canReport(log, now + 60_000, reportKey('other|member_of|inv', 'x'))).toBe(false);
-    // An hour after the first ones, there is room again.
-    expect(canReport(log, now + 3_600_000 + REPORTS_PER_HOUR, reportKey('other|member_of|inv', 'x'))).toBe(true);
+    for (let i = 1; i < 200; i++) log = recordReport(log, now + i, reportKey(`clue${i}|member_of|inv`, 'x'));
+    expect(alreadyReported(log, reportKey('other|member_of|inv', 'x'))).toBe(false);
     // The log stays bounded.
     for (let i = 0; i < 1000; i++) log = recordReport(log, now + i, `k${i}`);
     expect(log.length).toBeLessThanOrEqual(300);

@@ -88,21 +88,14 @@ describe('answer reports (report_answer)', () => {
     expect((await db.query(`select 1 from public.answer_reports where sample_guess = 'Diet Coke'`)).rows).toHaveLength(0);
   });
 
-  it('limits each reporter to 20 calls an hour', async () => {
+  it('lets one player report as much as they like', async () => {
     const who = reporter(30);
-    for (let i = 0; i < 20; i++) expect(await report(`clue_${i}|member_of|inv`, 'guess', who)).toBe('ok');
-    expect(await report('clue_x|member_of|inv', 'guess', who)).toBe('rate_limited');
-    // Duplicates count too, and nothing was stored for the refused call.
-    expect((await db.query(`select 1 from public.answer_reports where clue_id = 'clue_x|member_of|inv'`)).rows).toHaveLength(0);
-    expect(await report('clue_x|member_of|inv', 'guess', reporter(31))).toBe('ok');
-    // An hour later the reporter may report again.
-    await db.exec(`update public.answer_report_rate set at = at - interval '61 minutes' where reporter = '${who}'`);
-    expect(await report('clue_y|member_of|inv', 'guess', who)).toBe('ok');
+    for (let i = 0; i < 60; i++) expect(await report(`clue_${i}|member_of|inv`, 'guess', who)).toBe('ok');
   });
 
-  it('caps everyone together at 500 calls in 10 minutes', async () => {
+  it('still stops a flood: 5000 calls in 10 minutes across everyone', async () => {
     await db.exec('delete from public.answer_report_rate');
-    for (let i = 0; i < 500; i++) expect(await report('kg_cap|member_of|inv', `guess ${i}`, reporter(1000 + i))).toBe('ok');
+    await db.exec(`insert into public.answer_report_rate (reporter) select '${reporter(1)}' from generate_series(1, 5000)`);
     expect(await report('kg_cap|member_of|inv', 'one more', reporter(5000))).toBe('rate_limited');
     await db.exec(`update public.answer_report_rate set at = at - interval '11 minutes'`);
     expect(await report('kg_cap|member_of|inv', 'one more', reporter(5000))).toBe('ok');

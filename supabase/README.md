@@ -68,14 +68,12 @@ drop table public.answer_report_rate, public.answer_report_hits, public.answer_r
 
 ## Limits on reports
 
-- **20 calls per reporter per hour** and **500 calls in any 10 minutes for everyone** (server).
-  A repeat of the same clue and guess by the same reporter is `duplicate` and still counts towards the limit.
-- **One report per clue and spelling, 10 an hour** on the device itself (`canReport` in
-  `src/engine/report.ts`), before anything is sent.
+- **No limit per player.** One flood guard on the server: 5000 calls in any 10 minutes across
+  everyone (`20261206020000_report_limits.sql`), because the public key is in the page.
+- The device only remembers what it sent, so the same clue and spelling isn't sent twice.
 - A reporter is the SHA-256 of a random id the device makes up and keeps in local storage. It is
-  pseudonymous and resettable (clear storage, private window, another device), so the per-reporter
-  limits and the "one reporter counts once" rule are best effort. The global cap is the real
-  ceiling. No IP address, name or email is stored.
+  pseudonymous and resettable (clear storage, private window, another device), so the
+  "one reporter counts once" rule is best effort. No IP address, name or email is stored.
 - Guesses are at most 120 characters, clue ids 300, builds 40 (`[0-9A-Za-z.+_-]`), and the mode is
   `classic`, `daily` or `crazy`.
 

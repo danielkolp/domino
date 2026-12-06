@@ -8,7 +8,7 @@ import { dailyNumber, pad3 } from '../../engine/daily';
 import { isPending, roundSeconds, type Fork, type Run } from '../../engine/game';
 import { key } from '../../engine/normalize';
 import {
-  alreadyReported, canReport, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
+  alreadyReported, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
 } from '../../engine/report';
 import { MAX_LEVEL, multAt, scoreOf } from '../../engine/score';
 import { LIVE_BUDGET_MS } from '../../engine/verify';
@@ -378,7 +378,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     const k = reportKey(o.clueId, o.guess);
     const log = load().reportLog;
     if (alreadyReported(log, k)) return set('already');
-    if (!canReport(log, Date.now(), k)) return set('limited');
     set('sending');
     const res = await reportAnswer({ clueId: o.clueId, guess: o.guess, mode: reportMode(run), build: BUILD }, config, installId());
     if (res === 'unavailable') {

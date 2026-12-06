@@ -144,19 +144,13 @@ export async function reportAnswer(
   }
 }
 
-/**
- * The device's own limit, before anything is sent: one report per clue and
- * spelling, and at most REPORTS_PER_HOUR an hour. Best effort; the server
- * enforces its own limits.
- */
+/** What this device already reported, so the same clue and spelling isn't sent twice. No hourly limit. */
 export interface ReportLogEntry {
   k: string;
   at: number;
 }
 export type ReportLog = readonly ReportLogEntry[];
 
-export const REPORTS_PER_HOUR = 10;
-const HOUR = 3_600_000;
 /** Entries kept: enough to remember recent clues without growing forever. */
 const LOG_SIZE = 300;
 
@@ -164,11 +158,6 @@ const LOG_SIZE = 300;
 export const reportKey = (clueId: string, guess: string) => `${clueId}|${key(guess)}`;
 
 export const alreadyReported = (log: ReportLog, k: string) => log.some((e) => e.k === k);
-
-export function canReport(log: ReportLog, now: number, k: string): boolean {
-  if (alreadyReported(log, k)) return false;
-  return log.filter((e) => e.at > now - HOUR && e.at <= now).length < REPORTS_PER_HOUR;
-}
 
 /** The log with this report added (a new array; the oldest entries drop off). */
 export function recordReport(log: ReportLog, now: number, k: string): ReportLogEntry[] {
