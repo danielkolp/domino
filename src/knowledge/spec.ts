@@ -63,35 +63,39 @@ const person = (
   ...(o.maxOcc && { maxOcc: o.maxOcc }), ...(o.evidence && { evidence: o.evidence }),
 });
 
-/** Athletes: an occupation list, but only people with few occupations and (for team sports) a team. */
+/**
+ * Athletes: an occupation list, but only people with few occupations and (for team sports) a team.
+ * Wikidata files people under the narrowest job ("professional golfer", "Formula One driver"), so
+ * the occupation is followed down through its subclasses: Tiger Woods is a golfer.
+ */
 const athlete = (
   id: string, noun: string, plural: string, occ: string, minSl: number, limit: number,
-  domain: Domain = 'sports', teams = true, viaSport?: string,
+  domain: Domain = 'sports', teams = true, viaSport?: string, closure = true,
 ): CatSpec => ({
   id, noun, plural, domain, etype: 'person', tag: id, group: true,
-  where: (viaSport ? `?item wdt:P31 wd:Q5; wdt:P641 wd:${viaSport}.` : `?item wdt:P31 wd:Q5; wdt:P106 wd:${occ}.`) + (teams ? ' FILTER EXISTS { ?item wdt:P54 [] }' : ''),
+  where: (viaSport ? `?item wdt:P31 wd:Q5; wdt:P641 wd:${viaSport}.` : `?item wdt:P31 wd:Q5; wdt:P106${closure ? '/wdt:P279*' : ''} wd:${occ}.`) + (teams ? ' FILTER EXISTS { ?item wdt:P54 [] }' : ''),
   minSl, limit, maxOcc: 9, facets: teams ? [CITIZEN, TEAMS] : [CITIZEN],
 });
 
 export const SPEC: CatSpec[] = [
   /* ---------- sports people ---------- */
-  athlete('footballer', 'footballer', 'footballers', 'Q937857', 26, 9000, 'soccer'),
-  athlete('basketball_player', 'basketball player', 'basketball players', 'Q3665646', 16, 3500),
+  athlete('footballer', 'footballer', 'footballers', 'Q937857', 26, 9000, 'soccer', true, undefined, false),
+  athlete('basketball_player', 'basketball player', 'basketball players', 'Q3665646', 16, 3500, 'sports', true, undefined, false),
   athlete('baseball_player', 'baseball player', 'baseball players', 'Q10871364', 16, 3500),
-  athlete('ice_hockey_player', 'ice hockey player', 'ice hockey players', 'Q11774891', 16, 3000),
-  athlete('american_football_player', 'American football player', 'American football players', 'Q19204627', 14, 3000),
+  athlete('ice_hockey_player', 'ice hockey player', 'ice hockey players', 'Q11774891', 16, 3000, 'sports', true, undefined, false),
+  athlete('american_football_player', 'American football player', 'American football players', 'Q19204627', 14, 3000, 'sports', true, undefined, false),
   athlete('rugby_player', 'rugby union player', 'rugby union players', '', 12, 1800, 'sports', true, 'Q5849'),
-  athlete('cricketer', 'cricketer', 'cricketers', 'Q12299841', 12, 2200, 'sports', false),
+  athlete('cricketer', 'cricketer', 'cricketers', 'Q12299841', 12, 2200, 'sports', false, undefined, false),
   athlete('tennis_player', 'tennis player', 'tennis players', 'Q10833314', 16, 2400, 'sports', false),
   athlete('golfer', 'golfer', 'golfers', 'Q11303721', 10, 1000, 'sports', false),
-  athlete('racing_driver', 'racing driver', 'racing drivers', 'Q378622', 14, 1400, 'sports', false),
+  athlete('racing_driver', 'racing driver', 'racing drivers', 'Q378622', 14, 2000, 'sports', false),
   athlete('boxer', 'boxer', 'boxers', 'Q11338576', 12, 1400, 'sports', false),
-  athlete('mma_fighter', 'mixed martial artist', 'mixed martial artists', 'Q11124885', 8, 700, 'sports', false),
+  athlete('mma_fighter', 'mixed martial artist', 'mixed martial artists', 'Q11607585', 8, 900, 'sports', false),
   athlete('cyclist', 'cyclist', 'cyclists', 'Q2309784', 12, 1400, 'sports', false),
   athlete('swimmer', 'swimmer', 'swimmers', 'Q10843402', 12, 1200, 'sports', false),
-  athlete('athlete', 'track and field athlete', 'track and field athletes', 'Q11513337', 16, 2200, 'sports', false),
+  athlete('athlete', 'track and field athlete', 'track and field athletes', 'Q11513337', 16, 3200, 'sports', false),
   athlete('wrestler', 'professional wrestler', 'professional wrestlers', 'Q13474373', 12, 1000, 'sports', false),
-  athlete('chess_player', 'chess player', 'chess players', 'Q10873124', 12, 700, 'games', false),
+  athlete('chess_player', 'chess player', 'chess players', 'Q10873124', 12, 700, 'games', false, undefined, false),
 
   /* ---------- entertainment people ---------- */
   person('actor', 'actor', 'actors', 'film', 'Q33999', 40, 9000, { evidence: { p: 'P161', min: 4 } }),

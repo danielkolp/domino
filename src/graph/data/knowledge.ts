@@ -298,7 +298,10 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       const rankInPrimary = rank.get(r[0]);
       const fame = rankInPrimary === undefined ? refFame(r[2]) : fameBands(primary.length, rankInPrimary);
       let e = byQid.get(qid);
-      if (e && e.type === 'concept' && spec.etype !== 'concept' && !viaResolver.has(e)) {
+      // A hand-made "concept" becomes what the bank says it is (a stadium is a venue). One matched only by the
+      // resolver keeps its type unless the new one still suits the curated connections it has (archive_fact).
+      const keepsFacts = REL.archive_fact.subj.includes(spec.etype) && REL.archive_fact.obj.includes(spec.etype);
+      if (e && e.type === 'concept' && spec.etype !== 'concept' && (!viaResolver.has(e) || keepsFacts)) {
         e.type = spec.etype;
         typeOf.set(e.id, e.type);
       }
@@ -470,7 +473,7 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     type: 'hub', fame: 5, aliases: [], tags: [],
     wd: [{ p: 'P31', v: ['Q5'] }, { p: 'P106', v: [
       'Q2066131', 'Q937857', 'Q3665646', 'Q10871364', 'Q11774891', 'Q19204627', 'Q12299841',
-      'Q10833314', 'Q11303721', 'Q378622', 'Q11338576', 'Q11124885', 'Q2309784', 'Q10843402', 'Q11513337', 'Q13474373',
+      'Q10833314', 'Q11303721', 'Q378622', 'Q11338576', 'Q11124885', 'Q11607585', 'Q2309784', 'Q10843402', 'Q11513337', 'Q13474373',
       'Q16947675', 'Q13381572', 'Q24037210', 'Q13219587', 'Q10866633', 'Q4144610', 'Q15709642', 'Q17502714',
       'Q17516936', 'Q15117302', 'Q12840545', 'Q13382519', 'Q13141064', 'Q13381863', 'Q6665249', 'Q13381376',
     ] }],

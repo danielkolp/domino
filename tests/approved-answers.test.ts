@@ -33,7 +33,8 @@ describe('approved answers (src/knowledge/approved-answers.json)', () => {
       const clue = q(entry.clueId);
       const id = approvedId(entry);
       // The answer list is untouched: selection, difficulty and the Daily sequence don't see approvals.
-      expect(clue.answers).not.toContain(id);
+      // (An approval that only adds a spelling for an answer the clue already has leaves it as it was.)
+      if (entry.newAnswer) expect(clue.answers).not.toContain(id);
       for (const typed of [entry.guess, entry.alias, entry.guess.toUpperCase(), ` ${entry.guess.toLowerCase()} `].filter(Boolean) as string[]) {
         expect(judge(g, clue, typed, none), typed).toEqual({ kind: 'accept', id, how: 'variant' });
       }
@@ -45,7 +46,7 @@ describe('approved answers (src/knowledge/approved-answers.json)', () => {
   }
 
   it('fresh clue objects give the same answer lists as before (approvals never join q.answers)', () => {
-    const ids = new Set(APPROVED.map(approvedId));
+    const ids = new Set(APPROVED.filter((e) => e.newAnswer).map(approvedId));
     for (const clueId of new Set(APPROVED.map((e) => e.clueId))) {
       for (const clue of questionsFor(g, clueId.split('|')[0])) for (const id of ids) expect(clue.answers).not.toContain(id);
     }

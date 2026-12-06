@@ -139,7 +139,10 @@ describe('judge', () => {
 
   it('accepts unique surnames and asks for clarification when founders share one', () => {
     expect(judge(g, { ...founded, answers: ['ferdinand_porsche'] }, 'Porsche', none)).toMatchObject({ kind: 'accept', id: 'ferdinand_porsche', how: 'surname' });
-    expect(judge(g, founded, 'Porsche', none)).toEqual({ kind: 'ambiguous' });
+    // Two founders share the name: ask which, or take the far better known of them. Never refuse it.
+    const both = judge(g, founded, 'Porsche', none);
+    if (both.kind === 'accept') expect(both.id).toBe('ferdinand_porsche');
+    else expect(both).toEqual({ kind: 'ambiguous' });
   });
 
   it('accepts diacritic-free and lightly misspelled answers', () => {

@@ -86,7 +86,8 @@ describe('challenge links', () => {
       const payload = decodeChallenge(token)!;
       const decoded = JSON.stringify(payload).toLowerCase();
       // The subject is the clue's own topic ("Name an emotion." about lex_emotion), so names are checked without it.
-      const rest = JSON.stringify({ ...payload, o: '' }).toLowerCase();
+      // Nor with the fixed words of the link itself ("single", "classic").
+      const rest = JSON.stringify({ ...payload, o: '', m: '', d: '' }).toLowerCase();
       for (const id of q.answers) {
         const e = g.entities.get(id)!;
         expect(decoded).not.toContain(id.toLowerCase());

@@ -6,5 +6,8 @@
   {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_kool_aid","name":"Kool-Aid","fame":3},"guess":"Kool-Aid","alias":"Kool Aid","approvedAt":"2026-12-05"},
   {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_arnold_palmer_drink","name":"Arnold Palmer (drink)"},"guess":"Arnold Palmer","approvedAt":"2026-12-05","note":"The iced tea and lemonade drink. Named apart so the golfer keeps the plain name everywhere else."},
   {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sweet_tea","name":"sweet tea","fame":3},"guess":"sweet tea","approvedAt":"2026-12-05"},
-  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sunny_d","name":"Sunny D","aliases":["Sunny Delight","SunnyD"]},"guess":"Sunny D","approvedAt":"2026-12-05"}
+  {"clueId":"kg_drink|member_of|inv","newAnswer":{"id":"ap_sunny_d","name":"Sunny D","aliases":["Sunny Delight","SunnyD"]},"guess":"Sunny D","approvedAt":"2026-12-05"},
+  {"clueId":"the_scream|held_in|fwd","guess":"The National Museum","approvedAt":"2026-12-06","alias":"National Museum","answer":"national_museum_oslo"},
+  {"clueId":"the_scream|held_in|fwd","guess":"Munch Museum","approvedAt":"2026-12-06","alias":"Munch Museum Oslo","newAnswer":{"id":"ap_munch_museum","name":"Munch Museum"}},
+  {"clueId":"wd_Q464169|starring|inv","guess":"succession","approvedAt":"2026-12-06","answer":"wd_Q30599007"}
 ]

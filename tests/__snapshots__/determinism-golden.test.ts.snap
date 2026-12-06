@@ -2,63 +2,63 @@
 
 exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-1 1`] = `
 [
-  "kg_film_director|member_of|inv x10",
-  "usa|citizen_of|inv|model x12",
-  "los_angeles|born_city|inv|actor x15",
-  "wd_Q42930|starring|inv x20",
+  "kg_island|member_of|inv x10",
+  "uk|in_country|inv|museum x12",
+  "kg_ship|member_of|inv x15",
+  "lex_watercraft|member_of|inv x20",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > crazy > GOLDEN-2 1`] = `
 [
-  "kg_band|member_of|inv x10",
-  "uk|citizen_of|inv|actor x12",
-  "kg_woman|member_of|inv x15",
-  "london|born_city|inv|writer x20",
+  "kg_inventor|member_of|inv x10",
+  "usa|origin_country|inv|video game x12",
+  "wd_Q178824|game_developer|inv x15",
+  "wd_Q185029|has_genre|inv|sport x20",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-07 1`] = `
 [
-  "kg_youtuber|member_of|inv",
-  "uk|in_country|inv|cathedral",
-  "st_pauls|located_in|fwd",
-  "thames|on_river|inv",
-  "ireland|citizen_of|inv|screenwriter",
-  "dublin|born_city|inv|poet",
-  "france|citizen_of|inv|scientist",
-  "usa|hq_country|inv|studio",
-  "disney|owned_by|inv",
-  "pixar|founded_by|fwd",
+  "soccer_la_liga_2026|member_of|inv",
+  "soccer_bank_athleticclub|plays_for|inv|footballer",
+  "france|world_cup_host|inv",
+  "soccer_1998_world_cup|started_at|inv",
+  "soccer_world_cup_2002|scored_at|inv",
+  "italy|born_country|inv|explorer",
+  "north_america|native_to|inv",
+  "canada|citizen_of|inv|cyclist",
+  "wd_Q161913|plays_for|fwd",
+  "wd_Q3609|sport_of|inv|sports team",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-08 1`] = `
 [
-  "kg_newspaper|member_of|inv",
-  "germany|in_country|inv|university",
-  "nobel_laureate_910|born_country|fwd",
-  "ukraine|citizen_of|inv|television presenter",
-  "russia|native_to|inv",
-  "polar_bear|native_to|fwd",
-  "ww2|participant|inv",
-  "australia|citizen_of|inv|poet",
-  "nobel_literature|won|inv",
-  "ireland|born_country|inv|poet",
+  "olympians|member_of|inv",
+  "apollo|child_of|fwd",
+  "zeus|child_of|fwd",
+  "cronus|child_of|inv",
+  "rhea|child_of|inv",
+  "poseidon|god_of|fwd",
+  "lex_footwear|member_of|inv",
+  "pop_animated_oscar_winners|member_of|inv",
+  "usa|in_country|inv|football club",
+  "worldcup_player_gonzalohiguain|scored_at|fwd",
 ]
 `;
 
 exports[`Daily and Crazy sequences are unchanged > daily > 2026-12-09 1`] = `
 [
-  "solar_system|member_of|inv",
-  "mars_planet|orbits|inv",
-  "wd_Q7547|discovered_by|fwd",
-  "usa|hq_country|inv|studio",
-  "walt_disney|starring|inv",
-  "wd_Q93204|has_genre|inv|television series",
-  "wd_Q16756|starring|fwd",
-  "wd_Q217112|starring|fwd",
-  "wd_Q204299|starring|inv",
-  "wd_Q24053277|starring|fwd",
+  "language_male_names|member_of|inv",
+  "wd_Q37073|has_genre|inv|television series",
+  "wd_Q308700|starring|fwd",
+  "usa|world_cup_host|inv",
+  "germany|citizen_of|inv|basketball player",
+  "soccer_world_cup_1934|world_cup_host|fwd",
+  "austria|city_in|inv",
+  "vienna|capital_hist|inv",
+  "austria_hungary|succeeded_by|fwd",
+  "eu|member_state|inv",
 ]
 `;
