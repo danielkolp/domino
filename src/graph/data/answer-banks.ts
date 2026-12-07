@@ -5,6 +5,20 @@ import type { DataModule, Domain, Edge, EType, Entity } from '../schema';
 
 type Entry = [name: string, aliases?: string, knownId?: string, qid?: string];
 
+const SMALL_NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+  'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+/** Only the two finite number banks have these aliases. Spelled and digit forms share an ID. */
+function numberEntry(n: number): Entry {
+  const rest = n % 100;
+  const tail = rest < 20 ? SMALL_NUMBERS[rest] :
+    [TENS[Math.floor(rest / 10)], rest % 10 ? SMALL_NUMBERS[rest % 10] : ''].filter(Boolean).join('-');
+  if (n < 100) return [String(n), tail];
+  const head = `${SMALL_NUMBERS[Math.floor(n / 100)]} hundred`;
+  return [String(n), rest ? `${head} ${tail}|${head} and ${tail}` : head];
+}
+
+
 const laLiga: Entry[] = [
   ['FC Barcelona', 'Barcelona|Barça|FCB', 'soccer_fc_barcelona', 'Q7156'],
   ['Real Madrid', 'Real Madrid CF|Madrid|RMA', 'soccer_real_madrid', 'Q8682'],
@@ -261,9 +275,9 @@ export function answerBanks(curated: DataModule[]): DataModule {
     (n) => !Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).some((factor) => n % factor === 0),
   );
   bank('math_primes_under_100', 'Primes below 100', 'prime number below 100', 'math', 'concept',
-    'https://oeis.org/A000040', primes.map((n) => [String(n)]), true, 'prime numbers below 100');
+    'https://oeis.org/A000040', primes.map(numberEntry), true, 'prime numbers below 100');
   bank('math_squares_under_200', 'Square numbers below 200', 'square number below 200', 'math', 'concept',
-    'https://oeis.org/A000290', Array.from({ length: 15 }, (_, n) => [String(n * n)]), true, 'square numbers below 200');
+    'https://oeis.org/A000290', Array.from({ length: 15 }, (_, n) => numberEntry(n * n)), true, 'square numbers below 200');
 
   bank('weather_cloud_families', 'Cloud genera', 'cloud genus', 'weather', 'concept', 'https://cloudatlas.wmo.int/en/cloud-genera.html',
     ['Cirrocumulus', 'Altocumulus', 'Altostratus', 'Stratocumulus'].map((name) => [name]), true, 'cloud genera');

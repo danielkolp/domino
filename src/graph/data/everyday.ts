@@ -13,6 +13,10 @@ export const SUBSETS: [child: string, parent: string][] = [
   ['lex_alcohol', 'kg_drink'],
   ['kg_cocktail', 'kg_drink'],
   ['food_coffee_drinks', 'kg_drink'],
+  ['kg_physicist', 'kg_scientist'],
+  ['kg_chemist', 'kg_scientist'],
+  ['kg_biologist', 'kg_scientist'],
+  ['kg_astronomer', 'kg_scientist'],
 ];
 
 export const EVERYDAY: Record<string, string[][]> = {
@@ -66,9 +70,9 @@ export const MEMBERS: Record<string, string[][]> = {
   kg_brand: [['Adidas'], ['Gucci'], ['Rolex'], ['Chanel'], ['Puma'], ['Louis Vuitton', 'LV'], ['Nike'], ['Coca-Cola', 'Coke']],
   kg_board_game: [['Connect Four', 'Connect 4']],
   kg_video_game: [['FIFA', 'EA Sports FC']],
-  kg_cheese: [['Halloumi'], ['Swiss cheese']],
+  kg_cheese: [['Halloumi'], ['Swiss cheese'], ['Oka cheese', 'Oka']],
   kg_cocktail: [['Aperol Spritz', 'Spritz'], ['Long Island Iced Tea', 'Long Island']],
   kg_dish: [['spaghetti bolognese', 'spag bol', 'spaghetti Bolognese']],
-  lex_dessert: [['brownie', 'brownies']],
+  lex_dessert: [['brownie', 'brownies'], ['Mämmi', 'Mammi']],
   language_female_names: [['Anne']],
 };

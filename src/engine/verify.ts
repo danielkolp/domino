@@ -1,4 +1,5 @@
 import type { Graph } from '../graph/build';
+import { rejectsBankItem } from '../graph/data/playtest-corrections';
 import { classRule, forward, GROUP_RULES, isA, kindOf, typeOf } from '../graph/class-rules';
 import { HUB_CLASSES, OCCUPATIONS, resolvedQid } from '../graph/data/qids';
 import { COMPANY_NOUNS, PERSON_NOUNS } from '../graph/relations';
@@ -456,6 +457,9 @@ export async function verifyAnswer(
       for (const page of pages) hits.set(page.id, page);
     }
     if (signal.aborted) return UNAVAILABLE;
+    if (q.rel === 'member_of' && q.dir === 'inv') {
+      for (const id of hits.keys()) if (rejectsBankItem(q.subject, id)) hits.delete(id);
+    }
     if (!hits.size) return failed ? UNAVAILABLE : NO_MATCH;
     if (!pattern) {
       // A closed list: another name for one of its answers, or nothing.
