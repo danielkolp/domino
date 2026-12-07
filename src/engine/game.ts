@@ -328,12 +328,14 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
       // Widen to other linked subjects if the direct clue misses the difficulty target.
       // Favor short pivots and answers that have another question behind them.
       const distance = Math.abs(picked.difficulty - tier.target);
-      const cost = distance + stage * 0.22 + (allowDeadEnds ? 0.35 : 0);
+      // Easy's pool is narrower, so a clue from a recent run is worth walking further to avoid.
+      const stale = run.difficulty === 'relaxed' && !!run.recentPrompts?.includes(promptKey(picked.question));
+      const cost = distance + stage * 0.22 + (allowDeadEnds ? 0.35 : 0) + (stale ? 2 : 0);
       if (cost < bestCost) {
         best = active;
         bestCost = cost;
       }
-      if (distance <= tolerance) return best;
+      if (distance <= tolerance && !stale) return best;
     }
   }
   if (best) return best;

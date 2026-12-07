@@ -7,7 +7,8 @@ import type { Question } from './questions';
  * tell (a stadium or a minor footballer can score high), so the shapes are narrow:
  *  - a broad category ("Name a river.", "Name a film directed by Steven Spielberg.")
  *    with plenty of household answers and no second condition stacked on it;
- *  - basic geography about countries nearly everyone has heard of.
+ *  - basic geography about countries nearly everyone has heard of;
+ *  - a few everyday kinds of thing from those countries ("Name a French film.").
  */
 const HOUSEHOLD = new Set([
   'United States', 'Canada', 'Mexico', 'Brazil', 'Argentina', 'United Kingdom', 'Ireland', 'France', 'Spain', 'Portugal',
@@ -24,21 +25,31 @@ const EVERYDAY = new Set([
   'kg_animal', 'kg_drink', 'kg_sport', 'kg_board_game', 'lex_road_vehicle',
 ]);
 
+/** Second conditions simple enough to ask about a household country. */
+const KINDS = new Set(['actor', 'singer', 'band', 'film', 'television series', 'footballer', 'football club', 'car manufacturer', 'technology company']);
+
 /** Household names an answer list needs before Easy asks it. */
-const ENOUGH = { category: 5, named: 8 };
+const ENOUGH = { category: 3, named: 5, country: 3 };
+
+function famousAnswers(g: Graph, q: Question, need: number): boolean {
+  let famous = 0;
+  for (const id of q.answers) if (g.entities.get(id)!.fame === 5 && ++famous >= need) return true;
+  return false;
+}
 
 export function easyEnough(g: Graph, q: Question): boolean {
   if (q.dir === 'edge' || q.dir === 'edgeInv') return false;
   const subject = g.entities.get(q.subject)!;
-  if (GEOGRAPHY.has(q.rel) && HOUSEHOLD.has(key(subject.name))) return true;
+  const household = HOUSEHOLD.has(key(subject.name));
+  if (household && GEOGRAPHY.has(q.rel)) return true;
+  if (household && q.text.startsWith('Name ') && (q.group ? KINDS.has(q.group) : q.rel === 'river_country' || q.rel === 'event_place')) {
+    return famousAnswers(g, q, ENOUGH.country);
+  }
   // Naming a country's continent is fair for any well-known country, and keeps the chain linked.
   if (q.rel === 'in_continent' && q.dir === 'fwd' && subject.type === 'country' && subject.fame >= 4) return true;
   if (q.group || !q.text.startsWith('Name ')) return false;
   if (EVERYDAY.has(q.subject)) return true;
   const category = subject.type === 'hub';
   if (!category && subject.fame < 5) return false;
-  const need = category ? ENOUGH.category : ENOUGH.named;
-  let famous = 0;
-  for (const id of q.answers) if (g.entities.get(id)!.fame === 5 && ++famous >= need) return true;
-  return false;
+  return famousAnswers(g, q, category ? ENOUGH.category : ENOUGH.named);
 }

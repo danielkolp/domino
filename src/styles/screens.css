@@ -1455,6 +1455,14 @@
   100% { opacity: 0; transform: translateY(-34px) rotate(4deg); }
 }
 .game-root[data-short='true'] .score-pop { font-size: 14px; top: -2px; }
+/* Stays beside the score from the moment the old best is passed. */
+.pb-badge {
+  position: absolute; left: calc(100% + 8px); bottom: 0; padding: 4px 7px; background: #f2c64b; color: #0d0d0c; border: 2px solid #0d0d0c;
+  font: 800 13px/0.95 var(--font-display); text-transform: uppercase; text-align: center; white-space: nowrap; rotate: -6deg;
+  animation: heat-pop 0.45s ease-out;
+}
+.game-root[data-compact='true'] .pb-badge { left: calc(100% + 4px); padding: 2px 4px; font-size: 10px; }
+@media (prefers-reduced-motion: reduce) { .pb-badge { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
   .score-pop { animation: none; }
   .score-wrap[data-counting='true'] .game-score-number { text-shadow: none; }

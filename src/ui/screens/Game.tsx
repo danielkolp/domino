@@ -591,6 +591,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 {shownScore}
               </motion.div>
               {award && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
+              {scoreBest > 0 && score > scoreBest && (
+                <span className="pb-badge" title={`Past your best of ${scoreBest}`}>New<br />best</span>
+              )}
               </div>
               <div className="game-hud-meta micro" style={{ color: 'var(--muted)' }}>
                 <span aria-label={`Chain length ${run.chain.length}`}>
