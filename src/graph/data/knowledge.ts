@@ -14,6 +14,7 @@ import { MAX_NEW_ANSWER_FAME, NEW_ANSWER_FAME, newAnswers } from '../../knowledg
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
 import { EVERYDAY, MEMBERS, SUBSETS } from './everyday';
+import { archiveCorrections, rejectsBankItem } from './playtest-corrections';
 import { vehicleTypes } from './vehicle-types';
 
 /**
@@ -108,6 +109,7 @@ const conventionalNames: Record<string, string[]> = {
   Q612227: ['BC Place Stadium', 'B.C. Place Stadium'],
   Q23648408: ['GTA VI', 'GTA 6', 'Grand Theft Auto 6'],
   Q28967995: ['Haaland'],
+  Q785760: ['Phillip Island'], // The well-known Victoria island, not its Norfolk Island namesake.
 };
 
 const sportProfessional = new Set([
@@ -295,6 +297,7 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       // "Norway at the 2012 Summer Olympics" is a delegation, not a team anyone would name.
       if (spec.id === 'sports_team' && / at the (?:\d{4} )?(?:summer |winter )?(?:olympics|paralympics|olympic games)\b/i.test(r[1])) continue;
       const qid = `Q${r[0]}`;
+      if (rejectsBankItem(hub.id, qid)) continue;
       const rankInPrimary = rank.get(r[0]);
       const fame = rankInPrimary === undefined ? refFame(r[2]) : fameBands(primary.length, rankInPrimary);
       let e = byQid.get(qid);
@@ -690,6 +693,8 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
     // Which relations each thing had of its own, before any bundled clue answer.
     const own = new Set([...oldEdges, ...edges].map((e) => `${e.s}|${e.rel}`));
     for (const c of clues) {
+      // The upstream fermented-food bank admits unfermented drinks and ingredients.
+      if (c.subject === 'food_fermented_foods_and_drinks' && c.rel === 'member_of') continue;
       const subject = everyone.get(c.subject);
       if (!subject) continue;
       const inv = c.dir === 'inv';
@@ -704,6 +709,7 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       const foreign = new Set(known.filter((e) => clashes(e.type, type)).map((e) => e.qid));
       if (known.length >= 5 && foreign.size > known.length * 0.25) continue;
       for (const qid of c.answers) {
+        if (c.rel === 'member_of' && rejectsBankItem(c.subject, qid)) continue;
         const info = named[qid];
         // Wikipedia's own pages ("Wikipedia:Administrators' noticeboard") and projects are not answers.
         if (!info || WIKI_PAGE.test(info[0]) || /^Wiki(media|source|data|quote|species|books|news|versity|voyage)/.test(info[0])) continue;
@@ -743,6 +749,21 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
       }
     }
   }
+
+  /* ---------- sourced corrections to incomplete or incorrect on-screen answers ---------- */
+  archiveCorrections({
+    find: (id) => byQid.get(id)?.id ?? (typeOf.has(id) ? id : undefined),
+    entity: (entry) => {
+      const current = (entry.qid ? byQid.get(entry.qid) : undefined) ??
+        (byKey.get(key(entry.name)) ?? []).find((e) => e.type === entry.type && key(e.name) === key(entry.name));
+      if (!current || current.type !== entry.type) {
+        return addEntity({ ...entry, id: entry.qid ? freshId(entry.qid) : entry.id, tags: [] }).id;
+      }
+      for (const alias of entry.aliases) if (!current.aliases.includes(alias)) current.aliases.push(alias);
+      return current.id;
+    },
+    edge: addEdge,
+  });
 
   /* ---------- true subsets of broad banks, and the everyday words they lack (everyday.ts) ---------- */
   {

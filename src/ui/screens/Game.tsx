@@ -223,7 +223,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   }, [award]);
 
   // A report offer belongs to its clue.
-  const shownOffer = offer && offer.clue === clue && !reportsOff ? offer : null;
+  const shownOffer = offer && offer.clue === clue && !checking && !reportsOff ? offer : null;
   useEffect(() => {
     setOffer((o) => (o && o.clue === clue ? o : null));
   }, [clue]);
@@ -237,8 +237,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   };
 
   /**
-   * Any answer turned away without ending the run (unverified, a lookup that timed out, "already
-   * used", "fits more than one"): the game may be the one that's wrong, so the player may say so.
+   * Only offer to report a resolved missing answer, not a duplicate or a pending lookup.
    */
   const refuse = (msg: string, clueKey: string, clueId: string, guess: string) => {
     reject(msg);
@@ -257,6 +256,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       reject('Type an answer first.');
       return;
     }
+    // Every submission owns its report UI; an earlier miss must not survive a new check.
+    setOffer(null);
     sound.click();
     const ms = elapsedOn(clock, now);
     const clueId = active.picked.question.id;
@@ -269,14 +270,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         breakChain(next);
         break;
       case 'duplicate':
-        refuse(`You already used ${source.entity(verdict.id)?.name ?? value}.`, clue, clueId, value);
+        reject(`You already used ${source.entity(verdict.id)?.name ?? value}.`);
         break;
       case 'unverified':
         if (source.canVerify(run)) void checkOnline(value, ms, clock, clue, clueId);
         else refuse('Couldn’t verify that answer. Try another.', clue, clueId, value);
         break;
       case 'ambiguous':
-        refuse('That name fits more than one answer. Be more specific.', clue, clueId, value);
+        reject('That name fits more than one answer. Be more specific.');
         break;
       case 'empty':
         reject('Type an answer first.');
@@ -325,8 +326,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     setChecking(false);
     if (breaking.current || ended.current) return;
     if (result.status === 'unavailable') {
-      // No verdict: not wrong, and the same answer can be tried again, or reported.
-      refuse('Couldn’t verify: the lookup didn’t answer in time. Press Enter to try again.', clueKey, clueId, typed);
+      // No verdict: let the player retry without opening a missing-answer report.
+      reject('Couldn’t verify: the lookup didn’t answer in time. Press Enter to try again.');
       return;
     }
     if (result.status === 'no-match') {
@@ -336,7 +337,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     }
     const res = source.acceptExternal(runRef.current, result.answer, typed, ms, clueId);
     if (res.verdict.kind === 'accept') acceptRun(res.run, active.tier.index);
-    else if (res.verdict.kind === 'duplicate') refuse(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`, clueKey, clueId, typed);
+    else if (res.verdict.kind === 'duplicate') reject(`You already used ${source.entity(res.verdict.id)?.name ?? typed}.`);
     else refuse('Couldn’t verify that answer. Try another.', clueKey, clueId, typed);
   };
 
@@ -372,9 +373,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     const o = shownOffer;
     const config = reportConfig();
     refocus();
-    if (!o || !config || o.state === 'sending' || o.state === 'sent' || o.state === 'already') return;
+    if (lookup.current || !o || !config || o.state === 'sending' || o.state === 'sent' || o.state === 'already') return;
     const set = (state: ReportState) =>
-      setOffer((cur) => (cur && cur.clueId === o.clueId && cur.guess === o.guess ? { ...cur, state } : cur));
+      setOffer((cur) => (cur && cur.clue === o.clue && cur.clueId === o.clueId && cur.guess === o.guess && (state === 'sending' || state === 'already' || cur.state === 'sending') ? { ...cur, state } : cur));
     const k = reportKey(o.clueId, o.guess);
     const log = load().reportLog;
     if (alreadyReported(log, k)) return set('already');

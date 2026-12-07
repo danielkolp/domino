@@ -105,6 +105,11 @@ function containsRun(name: string[], typed: string[]): number {
  * Wikidata, see engine/verify.ts).
  */
 /** Answers whose next question depends on which one is meant, so a shared name is asked about. */
+// `words` already folds decimal 1–20 to Roman numerals. Retain those
+// tokens in typo matching so a close model or sequel can't steal a guess.
+const NUMBER_TOKEN = /^(?:\d+|i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix|xx)$/;
+const numberSignature = (tokens: string[]) => tokens.filter((w) => NUMBER_TOKEN.test(w)).join(' ');
+
 const PLACE_LIKE = new Set(['team', 'city', 'place', 'country', 'venue', 'state', 'region', 'university', 'building']);
 
 export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<string>): Verdict {
@@ -164,6 +169,8 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   }
 
   const typed = words(input).map(singular);
+  const numeric = /\d/.test(input) ? numberSignature(typed) : '';
+  const sameNumber = (tokens: string[]) => !numeric || numeric === numberSignature(tokens);
   const generic = typed.length === 1 && GENERIC_WORDS.has(typed[0]);
 
   // The words of an answer the question already gives away needn't be typed:
@@ -173,6 +180,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   if (!generic && k.length >= 3 && !exact.length) {
     const matches = new Set<string>();
     for (const variant of idx.seqs) {
+      if (!sameNumber(variant.words)) continue;
       const core = variant.words.map(singular).filter((w) => !idx.asked.has(root(w)));
       if (core.length && core.length < variant.words.length && core.join(' ') === typed.join(' ')) matches.add(variant.id);
     }
@@ -182,6 +190,7 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
   if (!generic && (typed.length > 1 || k.length >= 4)) {
     const matches = new Set<string>();
     for (const variant of idx.seqs) {
+      if (!sameNumber(variant.words)) continue;
       const name = variant.words.map(singular);
       const at = containsRun(name, typed);
       if (at < 0 || typed.length >= name.length) continue;
@@ -220,7 +229,9 @@ export function judge(g: Graph, q: Question, input: string, used: ReadonlySet<st
     for (const id of q.answers) {
       for (const name of surnamesOf(g, id)) push(answerKeys, name, id);
     }
+    const withNumber = numeric ? new Set(idx.seqs.filter((v) => sameNumber(v.words)).map((v) => v.words.join(''))) : null;
     for (const [cand, ids] of answerKeys) {
+      if (withNumber && !withNumber.has(cand)) continue;
       if (short && !isAdjacentSwap(k, cand)) continue;
       const d = distance(k, cand, tol);
       if (d > tol || d > bestDistance) continue;
