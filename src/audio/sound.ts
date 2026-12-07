@@ -184,21 +184,24 @@ class SoundEngine {
     }
   }
 
-  /** Low drone + pulse that rises with tension (0..1). Silent below Tier III. */
+  /**
+   * A quiet hum that warms up with tension (0..1), silent below Tier III, with a soft
+   * heartbeat only at the very end. Plain sines in tune: nothing that grinds or wobbles.
+   */
   setTension(tension: number) {
     this.tension = tension;
     if (!this.ctx || !this.master) return;
     const ctx = this.ctx;
-    const level = tension < 0.27 ? 0 : 0.03 + (tension - 0.27) * 0.12;
+    const level = tension < 0.27 ? 0 : 0.008 + (tension - 0.27) * 0.022;
     if (!this.drone && level > 0) {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 220;
-      const oscs = [55, 55 * 1.004, 82.4].map((f, i) => {
+      filter.frequency.value = 400;
+      const oscs = [110, 165].map((f) => {
         const o = ctx.createOscillator();
-        o.type = i === 2 ? 'sine' : 'sawtooth';
+        o.type = 'sine';
         o.frequency.value = f;
         o.connect(filter);
         o.start();
@@ -209,7 +212,6 @@ class SoundEngine {
     }
     if (this.drone) {
       this.drone.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.6);
-      this.drone.filter.frequency.setTargetAtTime(180 + tension * 520, ctx.currentTime, 0.8);
     }
     this.schedulePulse();
   }
@@ -217,12 +219,12 @@ class SoundEngine {
   private schedulePulse() {
     if (this.pulseTimer != null) window.clearInterval(this.pulseTimer);
     this.pulseTimer = null;
-    if (this.tension < 0.45) return;
-    const bpm = 70 + this.tension * 60;
+    if (this.tension < 0.85) return;
+    const bpm = 64;
     this.pulseTimer = window.setInterval(() => {
       if (!this.ok) return;
       const t = this.ctx!.currentTime;
-      this.tone(t, 'sine', 62, 40, 0.18, 0.06 + this.tension * 0.08);
+      this.tone(t, 'sine', 70, 48, 0.16, 0.05);
     }, 60000 / bpm);
   }
 
