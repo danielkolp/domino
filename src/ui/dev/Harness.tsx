@@ -4,8 +4,7 @@
  * Results screens use a real run simulated against the local archive.
  */
 import '@fontsource-variable/inter-tight';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource-variable/familjen-grotesk';
 import '@fontsource/instrument-serif/400.css';
 import '@fontsource/instrument-serif/400-italic.css';
 import '../../styles/index.css';

@@ -2,7 +2,7 @@
 
 @theme {
   --font-display: 'Inter Tight Variable', 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --font-label: 'Familjen Grotesk Variable', 'Segoe UI', sans-serif;
   --font-serif: 'Instrument Serif', 'Times New Roman', serif;
 
   --color-paper: #ece6d8;
@@ -77,7 +77,7 @@ button {
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-feature-settings: 'zero' 1, 'tnum' 1;
   letter-spacing: 0.02em;
 }
@@ -89,7 +89,7 @@ button {
 }
 
 .micro {
-  font-family: var(--font-mono);
+  font-family: var(--font-label);
   font-size: 10px;
   line-height: 1.35;
   letter-spacing: 0.06em;

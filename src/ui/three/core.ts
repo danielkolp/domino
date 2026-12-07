@@ -182,7 +182,7 @@ export interface FaceSpec {
 const FACE_W = 256;
 const FACE_H = 512;
 const DISPLAY = '"Inter Tight Variable", "Inter Tight", system-ui, sans-serif';
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
+const LABEL = '"Familjen Grotesk Variable", sans-serif';
 
 function pips(ctx: CanvasRenderingContext2D, count: number, y0: number, ink: string) {
   const s = FACE_W;
@@ -263,7 +263,7 @@ export function drawFace(canvas: HTMLCanvasElement, f: FaceSpec) {
       ctx.restore();
     });
     if (f.n !== undefined) {
-      ctx.font = `500 26px ${MONO}`;
+      ctx.font = `500 26px ${LABEL}`;
       ctx.globalAlpha = 0.55;
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(String(f.n).padStart(3, '0'), 22, FACE_H - 22);
@@ -274,7 +274,7 @@ export function drawFace(canvas: HTMLCanvasElement, f: FaceSpec) {
   }
 
   if (f.mark) {
-    ctx.font = `500 24px ${MONO}`;
+    ctx.font = `500 24px ${LABEL}`;
     ctx.textBaseline = 'top';
     ctx.fillStyle = f.mark.color;
     ctx.fillRect(FACE_W - 74, 18, 56, 34);

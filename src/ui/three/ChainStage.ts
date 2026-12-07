@@ -265,7 +265,7 @@ export class ChainStage {
   private hookFonts() {
     if (this.fontsHooked || !document.fonts) return;
     this.fontsHooked = true;
-    const want = ['700 40px "Inter Tight Variable"', '500 24px "IBM Plex Mono"'];
+    const want = ['700 40px "Inter Tight Variable"', '500 24px "Familjen Grotesk Variable"'];
     if (want.every((f) => document.fonts.check(f))) return;
     Promise.all(want.map((f) => document.fonts.load(f)))
       .then(() => {

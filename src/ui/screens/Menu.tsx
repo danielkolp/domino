@@ -156,10 +156,10 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         <div className="menu-byline">
           <div>
             <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
-              Answer “Japan” and the next question is about Japan.
+              Go obscure. It pays more.
             </div>
             <div className="mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
-              Rare answers score more. Pick Risky clues to multiply them.
+              Just know you’ll be asked about it next.
             </div>
           </div>
         </div>
