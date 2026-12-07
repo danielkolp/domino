@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
 
 /**
- * "The light goes out." Tiers I–II are printed on warm paper; from Tier III
- * the stage is charcoal and acid green takes over. Each tier is darker and
- * grainier than the last.
+ * "The light goes out", then changes colour. Tiers I–II are printed on warm
+ * paper; Tier III is charcoal and acid green, then midnight blue, violet and
+ * ember, so how far a run has gone shows at a glance.
  */
 interface Stage {
   bg: string;
@@ -23,17 +23,26 @@ interface Stage {
 const PAPER = '#ece6d8';
 const INK = '#141413';
 
+/** A dark tier: pale `ink` (as r,g,b) on `bg`, one hot accent. */
+const night = (bg: string, ink: string, rgb: string, accent: string, grain: number, edge = ink): Stage => ({
+  bg, ink, muted: `rgba(${rgb},.52)`, rule: `rgba(${rgb},.14)`, accent, accentInk: bg, tile: ink, tileInk: bg, tileEdge: edge,
+  tileShadow: 'rgba(0,0,0,.7)', grain, dark: true,
+});
+
 export const STAGES: Stage[] = [
   { bg: PAPER, ink: INK, muted: 'rgba(20,20,19,.52)', rule: 'rgba(20,20,19,.16)', accent: INK, accentInk: PAPER, tile: INK, tileInk: PAPER, tileEdge: INK, tileShadow: 'rgba(20,20,19,.18)', grain: 0.07, dark: false },
-  { bg: '#ddd5c4', ink: INK, muted: 'rgba(20,20,19,.55)', rule: 'rgba(20,20,19,.2)', accent: INK, accentInk: '#ddd5c4', tile: INK, tileInk: '#ddd5c4', tileEdge: INK, tileShadow: 'rgba(20,20,19,.22)', grain: 0.09, dark: false },
-  { bg: '#1a1917', ink: PAPER, muted: 'rgba(236,230,216,.5)', rule: 'rgba(236,230,216,.13)', accent: '#d4fa75', accentInk: '#0d0d0c', tile: PAPER, tileInk: INK, tileEdge: PAPER, tileShadow: 'rgba(0,0,0,.6)', grain: 0.11, dark: true },
-  { bg: '#121210', ink: PAPER, muted: 'rgba(236,230,216,.46)', rule: 'rgba(236,230,216,.12)', accent: '#d4fa75', accentInk: '#0d0d0c', tile: PAPER, tileInk: INK, tileEdge: PAPER, tileShadow: 'rgba(0,0,0,.7)', grain: 0.14, dark: true },
-  { bg: '#0b0b0a', ink: '#f1ecdf', muted: 'rgba(241,236,223,.44)', rule: 'rgba(241,236,223,.11)', accent: '#d4fa75', accentInk: '#0b0b0a', tile: '#f1ecdf', tileInk: INK, tileEdge: '#f1ecdf', tileShadow: 'rgba(0,0,0,.8)', grain: 0.17, dark: true },
-  { bg: '#060606', ink: '#f4efe2', muted: 'rgba(244,239,226,.42)', rule: 'rgba(212,250,117,.12)', accent: '#d4fa75', accentInk: '#060606', tile: '#f4efe2', tileInk: INK, tileEdge: '#d4fa75', tileShadow: 'rgba(212,250,117,.15)', grain: 0.2, dark: true },
+  // Late afternoon: the paper warms before the light goes.
+  { bg: '#ecc9a2', ink: '#1d120b', muted: 'rgba(29,18,11,.62)', rule: 'rgba(29,18,11,.2)', accent: '#8f2d12', accentInk: '#fbe9d6', tile: '#3a1c10', tileInk: '#f6dcc0', tileEdge: '#3a1c10', tileShadow: 'rgba(60,25,8,.25)', grain: 0.09, dark: false },
+  night('#1a1917', PAPER, '236,230,216', '#d4fa75', 0.11),
+  night('#0b1730', '#e6f0ff', '230,240,255', '#5fe1ff', 0.13),
+  night('#1d0a30', '#f5e9ff', '245,233,255', '#ff74d4', 0.16),
+  night('#260705', '#fff0e4', '255,240,228', '#ff8f3c', 0.2, '#ff8f3c'),
 ];
 
-export function stageVars(tier: number): CSSProperties {
-  const s = STAGES[Math.max(0, Math.min(STAGES.length - 1, tier))];
+/** The menu keeps its own near-black, whatever the run's tiers look like. */
+const MENU = night('#0b0b0a', '#f1ecdf', '241,236,223', '#d4fa75', 0.17);
+
+function vars(s: Stage): CSSProperties {
   return {
     ['--bg' as string]: s.bg,
     ['--ink' as string]: s.ink,
@@ -46,9 +55,12 @@ export function stageVars(tier: number): CSSProperties {
     ['--tile-edge' as string]: s.tileEdge,
     ['--tile-shadow' as string]: s.tileShadow,
     ['--grain' as string]: s.grain,
-    ['--signal' as string]: '#e2412b',
+    // Red has to read on the red tier too.
+    ['--signal' as string]: s.accent === '#ff8f3c' ? '#ff5d5d' : '#e2412b',
   };
 }
+
+export const stageVars = (tier: number): CSSProperties => vars(STAGES[Math.max(0, Math.min(STAGES.length - 1, tier))]);
 
 /** Apply stage variables to <html> so body background, grain and selection follow. */
 export function applyStage(vars: CSSProperties) {
@@ -57,5 +69,5 @@ export function applyStage(vars: CSSProperties) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', String((vars as Record<string, unknown>)['--bg']));
 }
 
-export const MENU_STAGE = stageVars(4);
+export const MENU_STAGE = vars(MENU);
 export const PAPER_STAGE = stageVars(0);
