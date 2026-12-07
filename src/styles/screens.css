@@ -84,6 +84,14 @@
   flex: 1;
   min-height: 0;
 }
+/* On a phone the 3D scenes are boxes in the page, not full bleed: dissolve
+   their edges so the floor and light don't stop in a hard line. */
+@media (max-width: 767px) {
+  .menu-dominoes-stage canvas,
+  .stage-fade canvas {
+    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 72%, transparent);
+  }
+}
 .menu-tagline {
   position: absolute;
   right: var(--pad);

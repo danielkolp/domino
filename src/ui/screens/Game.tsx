@@ -558,7 +558,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       </header>
 
       {compact && !short && (
-        <div className="relative z-10" style={{ height: 'clamp(130px, 28%, 260px)', flex: 'none' }}>
+        <div className="stage-fade relative z-10" style={{ height: 'clamp(130px, 28%, 260px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
       )}
