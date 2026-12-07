@@ -122,10 +122,33 @@ class SoundEngine {
   }
 
   /** A small, quiet tick as points land: softer and higher than the clock's. */
-  pip() {
+  pip(step = 0) {
     if (!this.ok) return;
     const t = this.ctx!.currentTime + 0.12;
-    this.tone(t, 'sine', 1760, 1740, 0.045, 0.05);
+    // Each quick answer in a row lifts it a semitone, up to an octave.
+    const pitch = 1760 * 2 ** (Math.min(step, 12) / 12);
+    this.tone(t, 'sine', pitch, pitch - 20, 0.045, 0.05);
+    if (step >= 2) this.tone(t + 0.05, 'sine', pitch * 1.5, pitch * 1.5, 0.06, 0.04);
+  }
+
+  /** The rarity meter climbing: higher and longer the rarer the answer. */
+  charge(rating: number) {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime + 0.08;
+    const top = 260 + rating * 11;
+    this.tone(t, 'sawtooth', 160, top, 0.65, 0.05);
+    this.tone(t + 0.68, 'triangle', top, top, 0.22, 0.12);
+    if (rating >= 90) this.tone(t + 0.78, 'triangle', top * 1.5, top * 1.5, 0.3, 0.1);
+  }
+
+  /** Ricochet: a rubbery bounce, three hops climbing. */
+  boing() {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime;
+    this.noiseBurst(t, 0.02, 3000, 3, 0.25);
+    this.tone(t, 'sine', 180, 720, 0.14, 0.28);
+    this.tone(t + 0.13, 'sine', 320, 960, 0.1, 0.18);
+    this.tone(t + 0.22, 'triangle', 600, 1500, 0.08, 0.1);
   }
 
   /** The bigger moments, each with its own shape. */

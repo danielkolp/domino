@@ -1,3 +1,4 @@
+import { easyEnough } from './easy';
 import { DIFFICULTY, QUALITY, SELECTOR, nearDomain, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
@@ -33,6 +34,8 @@ export interface PickContext {
   inHub?: (node: string, hub: string) => boolean;
   tier: Tier;
   clueFit?: number;
+  /** Only clues most people can answer (engine/easy.ts). */
+  easy?: boolean;
   deepCuts?: boolean;
   topic?: Domain;
   allowDeadEnds?: boolean;
@@ -368,6 +371,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   if (!subjectOk) return res;
   for (const q of askableFor(g, node, ctx.topic, ctx.offline)) {
     if (ctx.prefilter && !ctx.prefilter(q)) continue;
+    if (ctx.easy && !easyEnough(g, q)) continue;
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").
     if (avoid) {

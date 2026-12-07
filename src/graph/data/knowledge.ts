@@ -153,6 +153,8 @@ const cleanLabel = (s: string) => s.replace(/\s*(\.{2,}|…)$/, '').trim() || s;
 const slug = (s: string) => key(s).slice(0, 40) || 'x';
 const SAME_KIND: [EType, EType][] = [['city', 'place'], ['building', 'venue']];
 const WIKI_PAGE = /^(Wikipedia|Wikimedia|WP|Project|Template|Category|Portal|Help|Module|Draft|Commons):/i;
+/** A club's season or one year's tournament ("2010–11 FC Barcelona season"): Wikidata gives them a home ground, but they are no team. */
+const EDITION = /\b(1[89]|20)\d\d\b.*\bseason\b|^(1[89]|20)\d\d\b.*\b(Cup|Championship|Tournament|Final)\b/i;
 
 /**
  * Types no answer could be both of: a city is never a company, a person never a museum. A region may
@@ -708,6 +710,7 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         // Wikipedia's own pages ("Wikipedia:Administrators' noticeboard") and projects are not answers.
         if (!info || WIKI_PAGE.test(info[0]) || /^Wiki(media|source|data|quote|species|books|news|versity|voyage)/.test(info[0])) continue;
         if (foreign.has(qid)) continue;
+        if (type === 'team' && EDITION.test(info[0])) continue;
         // The archive's own entry for it, filed under a neighbouring type (the Louvre as a building).
         // In a "type of" bank one of a far type stays out: a car model is not a type of road vehicle.
         let e = byQid.get(qid);

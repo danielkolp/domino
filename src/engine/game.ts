@@ -1,3 +1,4 @@
+import { easyEnough } from './easy';
 import { CROWD, DIFFICULTIES, SELECTOR, crowdNeed, nearDomain, runTier, type Difficulty, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
 import type { Domain, Entity } from '../graph/schema';
@@ -219,6 +220,8 @@ export function pickContext(g: Graph, run: Run, tier: Tier, rng: Rng, allowDeadE
     tier,
     clueFit: DIFFICULTIES[run.difficulty ?? 'classic'].clueFit,
     deepCuts: run.difficulty === 'deathwish',
+    // Easy asks only what most people can answer. Daily and list rounds keep their own rules.
+    easy: run.difficulty === 'relaxed' && run.mode === 'free' && !need && !(run as { lenient?: boolean }).lenient,
     topic: run.topic,
     allowDeadEnds,
     need,
@@ -355,7 +358,8 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
 /** Find the next question, pivoting through related topics if the answer is exhausted. */
 function advance(g: Graph, run: Run, from: string, n: number, proof?: VerifiedContext): Active | null {
   const needs = needsAt(run, n);
-  if (!needs.length) return advanceOnce(g, run, from, n, proof);
+  // A narrow topic can run out of easy clues: better a harder one than a dead end.
+  if (!needs.length) return advanceOnce(g, run, from, n, proof) ?? (run.difficulty === 'relaxed' ? advanceOnce(g, { ...run, lenient: true } as Run, from, n, proof) : null);
   for (const allowFresh of [false, true]) {
     for (const need of needs) {
       const next = advanceOnce(g, run, from, n, proof, need, allowFresh);
@@ -421,7 +425,9 @@ export function startRun(g: Graph, opts: StartOptions): Run {
   };
   const n = opts.startAt ?? 1;
   const tier = runTier(n, difficulty);
-  const forced = opts.opening && forcedOpening(g, run, opts.opening, n, tier);
+  // A clue or subject the caller names is used as it is, easy or not.
+  const lax = { ...run, lenient: true } as Run;
+  const forced = opts.opening && forcedOpening(g, lax, opts.opening, n, tier);
   if (forced) return install(run, forced);
   const rng = rngFrom(`${opts.seed}|start`);
   const pool = starterPool(g);
@@ -467,7 +473,9 @@ export function startRun(g: Graph, opts: StartOptions): Run {
   const fit = (x: Active) => profile.openingFit * Math.abs(x.picked.difficulty - tier.target)
     + (x.picked.open < 3 ? profile.openingBreadth : 0) + (recent.has(promptKey(x.picked.question)) ? 8 : 0)
     - Math.min(needs.length ? 1.6 : 0.6, 0.13 * Math.log2(x.picked.open));
-  for (const count of [...needs, undefined]) {
+  // Easy looks for an easy opener first; a topic with none still has to start somewhere.
+  const asking = difficulty !== 'relaxed' ? [run] : opts.starters?.length ? [lax] : [run, lax];
+  for (const [asker, count] of asking.flatMap((a) => [...needs, undefined].map((c) => [a, c] as const))) {
     const options: Active[] = [];
     // At most two candidates per domain, so geography (whose famous places always
     // yield a capital or border clue) doesn't crowd out the rest of the archive.
@@ -478,7 +486,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
       const domain = g.entities.get(subject)?.domain ?? '';
       if (!topic && (perDomain.get(domain) ?? 0) >= 2) continue;
       if (++tried > 72) break;
-      const p = ask(g, run, subject, tier, `start:${subject}`, !!topic, count);
+      const p = ask(g, asker, subject, tier, `start:${subject}`, !!topic, count);
       if (!p) continue;
       const next = activeFrom(g, p, { n, subject, tier }, count);
       perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
@@ -663,7 +671,8 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   }
   const { tier, need, n } = next;
   const ctx = pickContext(g, run, tier, rng, false, need, from);
-  const pool = nodes.flatMap((id) => candidates(g, id, { ...ctx, shallow: true }));
+  // On Easy only Safe has to be easy: Risky is the harder clue the player asks for.
+  const pool = nodes.flatMap((id) => candidates(g, id, { ...ctx, shallow: true, easy: false }));
   const risky = riskyPool(g, pool);
   const side = (p: Picked) => {
     const subject = p.question.subject;
@@ -679,6 +688,7 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   const recent = new Set(run.recentPrompts);
   const band = (p: Picked) => Math.round(Math.abs(p.difficulty - tier.target) * 5);
   const options = shuffle(rng, pool.filter((p) => Math.abs(p.difficulty - tier.target) <= RISKY.safeWindow
+    && (!ctx.easy || easyEnough(g, p.question))
     && !recent.has(promptKey(p.question)) && p.question.id !== next.picked.question.id))
     .sort((a, b) => band(a) - band(b));
   let tries = 0;

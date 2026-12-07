@@ -19,12 +19,14 @@ import { promptKey } from '../../engine/selector';
 import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
+import { Moment } from '../components/Moment';
+import { RicochetButton } from '../components/RicochetButton';
 import { RouteChooser } from '../components/RouteChooser';
 import type { StageEvents } from '../three/ChainStage';
 import { RichText, plain } from '../components/RichText';
 import { TimerBar, TimerDigits, useCountdown } from '../components/Timer';
 import { deadlineOf, elapsedOn, holdClock, showClue, type Clock } from '../clock';
-import { awardFor, countAt, type Award } from '../score-feed';
+import { awardFor, countAt, heatOf, stampFor, type Award, type Stamp } from '../score-feed';
 import { applyStage, stageVars } from '../theme';
 import { useMedia, useShortViewport } from '../hooks/useMedia';
 
@@ -104,6 +106,12 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const [value, setValue] = useState('');
   const [feedback, setFeedback] = useState<Feedback>(notice ? { msg: notice, key: 0 } : null);
   const [award, setAward] = useState<Award | null>(null);
+  const [stamp, setStamp] = useState<Stamp | null>(null);
+  useEffect(() => {
+    if (!stamp) return;
+    const t = window.setTimeout(() => setStamp(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [stamp]);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [collapsing, setCollapsing] = useState(false);
   const [impact, setImpact] = useState(0);
@@ -288,9 +296,12 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     // Points and rarity are the engine's; the feed only words them.
     const a = awardFor(next.chain, scoreBest);
     sound.place(tierIndex);
-    if (a?.kind === 'tick') sound.pip();
+    if (a?.kind === 'tick') sound.pip(heatOf(next.chain).quick - 1);
     else if (a) sound.fanfare(a.kind);
     setAward(a);
+    const card = stampFor(next.chain, a);
+    if (card?.shout) sound.charge(card.rating);
+    setStamp(card);
     setRun(next);
     setValue('');
     setFeedback(null);
@@ -351,6 +362,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   };
 
   const canRicochet = classic && !collapsing && !checking && source.canRicochet(run);
+  const [shot, setShot] = useState(0);
   const ricochet = () => {
     const r = runRef.current;
     refocus();
@@ -358,7 +370,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     sound.unlock();
     const res = source.ricochet(r);
     if (res.ok) {
-      sound.click();
+      sound.boing();
+      if (!reduce) setShot(Date.now());
       setRun(res.run);
       // What was typed belonged to the clue just escaped.
       setValue('');
@@ -458,6 +471,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const roundMult = active?.mult ?? 1;
   const level = run.classic?.level ?? 0;
   const big = !!award && award.kind !== 'tick';
+  const heat = heatOf(run.chain);
+  const lastPoints = run.chain.at(-1)?.points ?? 0;
+  const gainTier = lastPoints >= 90 ? 'deep' : lastPoints >= 70 ? 'rare' : lastPoints >= 50 ? 'gold' : 'common';
 
   const toast = (
     <div className="game-toast micro" aria-live="polite" aria-atomic="true">
@@ -491,6 +507,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       }}
     >
       {tier.index >= 5 && <div className="scanlines" aria-hidden />}
+      {!collapsing && heat.level > 0 && <div className="heat-glow" data-level={heat.level} aria-hidden />}
+      {!collapsing && stamp && <Moment key={`m${stamp.key}`} stamp={stamp} answer={source.entity(run.chain.at(-1)?.answer ?? '')?.name ?? run.chain.at(-1)?.typed ?? ''} />}
 
       {/* Tier columns: six thin rules, the current one lit. */}
       {!compact && <TierColumns current={tier.index} />}
@@ -554,11 +572,13 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               <div className="micro" style={{ color: 'var(--muted)' }}>
                 SCORE
               </div>
+              {/* Every gain punches the number, throws the points off it and leaves a coloured shadow while it counts. */}
+              <div className="score-wrap" data-gain={gainTier} data-counting={shownScore !== score}>
               <motion.div
-                key={big ? award!.key : 'score'}
-                initial={big && !reduce ? { scale: 1.08 } : false}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                key={`n${run.chain.length}`}
+                initial={run.chain.length && !reduce ? { scale: big ? 1.35 : 1.18, rotate: big ? -4 : -2 } : false}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 13 }}
                 className="game-score-number font-black tabular-nums"
                 style={{
                   fontSize: compact ? (short ? 40 : 64) : 'clamp(64px, 9vw, 170px)',
@@ -570,10 +590,17 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               >
                 {shownScore}
               </motion.div>
+              {award && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
+              </div>
               <div className="game-hud-meta micro" style={{ color: 'var(--muted)' }}>
                 <span aria-label={`Chain length ${run.chain.length}`}>
                   CHAIN <span className="tabular-nums" style={{ color: 'var(--ink)' }}>{String(run.chain.length).padStart(2, '0')}</span>
                 </span>
+                {heat.level > 0 && (
+                  <span key={`h${heat.quick}`} className="heat-chip" data-level={heat.level} title="Quick answers in a row. For show: it doesn't change your score.">
+                    {heat.name} {heat.quick}
+                  </span>
+                )}
                 {roundMult > 1 && (
                   <span className="mult-chip" title="This round's answers are multiplied" aria-label={`Risky round: answers score times ${roundMult}`}>
                     ×{roundMult}
@@ -599,18 +626,13 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 <TimerDigits left={shownLeft} size={compact ? (short ? 24 : 32) : 44 + tension * 26} />
               </div>
               {classic && (
-                <button
-                  type="button"
-                  className="game-util ricochet"
-                  data-used={!!run.classic?.ricochetUsed}
+                <RicochetButton
+                  state={run.classic?.ricochetUsed ? 'used' : !collapsing && source.canRicochet(run) ? 'ready' : 'locked'}
                   disabled={!canRicochet}
-                  aria-keyshortcuts="Alt+R"
-                  title="Once per run: swap this clue for another branch linked to your last answer. Keeps the chain, resets the multiplier."
-                  onPointerDown={(e) => e.preventDefault()}
+                  urgent={urgent}
+                  shot={shot}
                   onClick={ricochet}
-                >
-                  {run.classic?.ricochetUsed ? 'Ricochet used' : <>Ricochet<span className="key-hint"> · ALT+R</span></>}
-                </button>
+                />
               )}
             </div>
           </div>

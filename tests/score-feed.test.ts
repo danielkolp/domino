@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Link } from '../src/engine/game';
 import { scoreOf } from '../src/engine/score';
-import { awardFor, countAt, COUNT_MS } from '../src/ui/score-feed';
+import { awardFor, countAt, COUNT_MS, heatOf, QUICK_MS, stampFor } from '../src/ui/score-feed';
 
 const link = (points: number, extra: Partial<Link> = {}): Link => ({
   n: 1, questionId: 'q', text: '', label: '', subject: 's', answer: 'a', typed: 'a', ms: 0, tier: 0, domain: 'pop', difficulty: 1, points, ...extra,
@@ -38,5 +38,26 @@ describe('score feedback', () => {
       expect(awardFor(chain, 0)!.key).toBe(chain.length);
     }
     expect(countAt(shown, scoreOf(chain), COUNT_MS)).toBe(scoreOf(chain));
+  });
+});
+
+describe('heat and big moments', () => {
+  const quick = (n: number) => Array.from({ length: n }, () => link(10, { ms: 2000 }));
+  const stamp = (chain: Link[]) => stampFor(chain, awardFor(chain, 0));
+
+  it('counts quick answers in a row, and a slow one cools it', () => {
+    expect(heatOf(quick(1)).level).toBe(0);
+    expect(heatOf(quick(2)).level).toBe(1);
+    expect(heatOf(quick(7))).toMatchObject({ quick: 7, level: 3, name: 'On fire' });
+    expect(heatOf([...quick(4), link(10, { ms: QUICK_MS + 1 })]).quick).toBe(0);
+  });
+
+  it('stamps only what stands out', () => {
+    expect(stamp([link(40, { ms: 20000 })])).toBeNull();
+    expect(stamp([link(95)])!.title).toBe('Deep cut');
+    expect(stamp([link(75)])!.title).toBe('Very rare'); expect(stamp([link(60, { ms: 20000 })])).toMatchObject({ title: 'Rare', rating: 60, tiles: 0 });
+    expect(stamp(quick(2))!.title).toBe('Heating up');
+    expect(stamp(quick(3))).toBeNull();
+    expect(stamp(quick(5))!.title).toBe('5 deep');
   });
 });
