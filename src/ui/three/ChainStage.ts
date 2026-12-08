@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STAGES } from '../theme';
-import { contactBlob, disposeObject, faceTexture, leanAngles, makeRenderer, softFloor, tileGeometry, TILE } from './core';
+import { contactBlob, disposeObject, faceTexture, leanAngles, glossyFloor, makeRenderer, tileGeometry, TILE } from './core';
 
 export interface StageItem {
   n: number;
@@ -60,7 +60,8 @@ export class ChainStage {
   private fill = new THREE.HemisphereLight('#f3f7ff', '#807461', 1.2);
   /** Soft, shadowless light from the viewer's side so the tile faces stay readable. */
   private faceLight = new THREE.DirectionalLight('#fff4e2', 1.1);
-  private floor = softFloor(60, 9);
+  /** A polished table: the mirror is what makes the tiles read as standing on it. */
+  private floor = glossyFloor(34, 9);
   private aoStrength = 0.5;
   private ghost: THREE.LineSegments;
   private ghostMat: THREE.LineDashedMaterial;
@@ -289,10 +290,10 @@ export class ChainStage {
 
   private applyStage() {
     const s = STAGES[Math.max(0, Math.min(STAGES.length - 1, this.tier))];
-    this.floor.shadowMat.opacity = s.dark ? 0.7 : 0.5;
+    this.floor.shadowMat.opacity = s.dark ? 0.75 : 0.5;
     this.aoStrength = s.dark ? 0.85 : 0.8;
     this.faceLight.intensity = s.dark ? 0.9 : 1.1;
-    this.floor.tone(s.bg, s.ink, s.dark ? 0.1 : 0.15);
+    this.floor.tone(s.bg, s.ink, s.dark ? 0.1 : 0.15, s.dark ? 0.4 : 0.24);
     this.fill.intensity = s.dark ? 0.9 : 1.25;
     this.sun.intensity = s.dark ? 2.6 : 2.4;
     if (!this.broken) {
@@ -383,6 +384,10 @@ export class ChainStage {
           direction * (0.7 + (i % 3) * 0.28) * travel,
         );
         tile.pivot.rotation.set(direction * 1.5 * travel, direction * 1.8 * travel, -(this.lean[i] ?? 0) - (1.4 + i % 3) * travel);
+        // Come down onto the table: lift or lower each piece so its lowest corner touches.
+        tile.pivot.updateMatrixWorld(true);
+        tile.pivot.position.y -= bounds.setFromObject(tile.pivot).min.y * travel;
+        tile.ao.position.set(bounds.getCenter(centre).x, 0.004, centre.z);
         if (p < 1) busy = true;
         continue;
       }
@@ -410,9 +415,10 @@ export class ChainStage {
         tile.pivot.rotation.z = rz;
         busy = true;
       }
-      // Contact shadow: strongest when standing, spreading and fading as the tile tips or is lifted.
+      // Contact shadow: spreads as the tile tips and fades as it is lifted. A tile
+      // lying on the run keeps one too, or it reads as hovering.
       const lean = this.lean[i] ?? 0;
-      const k = 1 - Math.min(1, lean / 1.15);
+      const k = Math.max(0.6, 1 - lean / 1.8);
       (tile.ao.material as THREE.MeshBasicMaterial).opacity = (this.aoStrength * k) / (1 + Math.max(0, y) * 3);
       tile.ao.scale.set(1.45 + lean * 1.8, 2.1, 1);
       tile.ao.position.set(tile.pivot.position.x - TILE.d / 2 + lean * 0.55, 0.004, 0);
@@ -429,18 +435,28 @@ export class ChainStage {
     } else this.nudge = 0;
 
     const fov = (this.camera.fov * Math.PI) / 180;
-    const viewH = this.compact ? 2.75 : 3.3;
+    const viewH = this.compact ? 3.4 : 3.75;
+    // A phone's strip is short: aim higher there, or the tile tops are cut off.
+    const aim = this.compact ? 0.8 : AIM;
     const dist = viewH / (2 * Math.tan(fov / 2));
     const cx = this.camX;
     const j = this.nudge ? (Math.random() - 0.5) * this.nudge : 0;
     // Look slightly behind the newest tile so it sits right of centre with the run on the left.
     const lookX = cx - (this.compact ? 0.5 : 1.4);
-    this.camera.position.set(lookX + DIR.x * dist, 0.9 + DIR.y * dist + j, DIR.z * dist);
-    this.camera.lookAt(lookX, 0.9 + j * 0.5, 0);
+    // Aim low enough that the table shows beneath the tiles.
+    this.camera.position.set(lookX + DIR.x * dist, aim + DIR.y * dist + j, DIR.z * dist);
+    this.camera.lookAt(lookX, aim + j * 0.5, 0);
+    // The table travels with the run, so a long chain never walks off its edge.
+    this.floor.group.position.x = cx - 3;
     this.sun.position.set(cx + 4, 8, 6);
     this.sun.target.position.set(cx - 1.5, 0, 0);
 
-    if (busy) this.renderer.render(this.scene, this.camera);
+    if (busy) {
+      this.ghost.visible = false;
+      this.floor.reflect(this.renderer, this.scene, this.camera);
+      this.ghost.visible = !this.scatterAt;
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 }
 
@@ -450,3 +466,6 @@ function disposeAo(m: THREE.Mesh) {
 }
 
 const DIR = new THREE.Vector3(1.15, 0.52, 1).normalize();
+const AIM = 0.42;
+const bounds = new THREE.Box3();
+const centre = new THREE.Vector3();

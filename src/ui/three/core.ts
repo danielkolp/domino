@@ -649,6 +649,12 @@ export function glossyFloor(width: number, depth: number, { tint = '#171718', sm
   return {
     group,
     shadowMat: shadow.material,
+    /** Retint for a page palette: the floor is the background lifted towards the ink. */
+    tone(bg: string, ink: string, mix: number, mirror: number) {
+      uniforms.tint.value.set(bg).lerp(new THREE.Color(ink), mix * 0.5);
+      uniforms.smoke.value.set(bg).lerp(new THREE.Color(ink), mix * 1.6);
+      uniforms.strength.value = mirror;
+    },
     reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
       renderer.getDrawingBufferSize(size);
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
