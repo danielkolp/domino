@@ -530,35 +530,43 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       <TimerBar left={shownLeft} total={duration} tension={tension} />
 
       {/* Header */}
-      <header className="relative z-10 flex items-baseline justify-between gap-4 px-4 pt-3 md:px-8 md:pt-4">
-        <div className="flex min-w-0 items-baseline gap-4">
+      <header className="game-header relative z-10 flex items-center justify-between gap-4 px-4 pt-3 md:items-baseline md:px-8 md:pt-4">
+        <div className="flex min-w-0 items-baseline gap-3 md:gap-4">
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
             domino
           </span>
           <span className="micro hidden truncate sm:inline" style={{ color: 'var(--muted)' }}>
             {label}
           </span>
+          {compact && (
+            <span className="micro" style={{ color: 'var(--muted)' }} title="Best score for this kind of run">
+              PB <span className="tabular-nums" style={{ color: 'var(--ink)' }}>{scoreBest}</span>
+            </span>
+          )}
         </div>
         <div className="micro flex flex-none items-center gap-2 md:gap-6" style={{ color: 'var(--muted)' }}>
-          <span title="Best score for this kind of run">
-            PB/<span className="tabular-nums" style={{ color: 'var(--ink)' }}>{scoreBest}</span>
-          </span>
+          {!compact && (
+            <span title="Best score for this kind of run">
+              PB/<span className="tabular-nums" style={{ color: 'var(--ink)' }}>{scoreBest}</span>
+            </span>
+          )}
           <button
             type="button"
-            className="game-util"
+            className={compact ? 'game-util game-icon' : 'game-util'}
             onClick={onToggleSound}
             aria-pressed={!muted}
+            aria-label={compact ? (muted ? 'Sound off. Turn on.' : 'Sound on. Turn off.') : undefined}
           >
-            SOUND {muted ? 'OFF' : 'ON'}
+            {compact ? <SoundIcon off={muted} /> : <>SOUND {muted ? 'OFF' : 'ON'}</>}
           </button>
-          <button type="button" className="game-util" onClick={onQuit}>
-            <span className="key-hint">ESC </span>QUIT
+          <button type="button" className={compact ? 'game-util game-icon' : 'game-util'} onClick={onQuit} aria-label={compact ? 'Quit the run' : undefined}>
+            {compact ? <CloseIcon /> : <><span className="key-hint">ESC </span>QUIT</>}
           </button>
         </div>
       </header>
 
       {compact && !short && (
-        <div className="relative z-10" style={{ height: 'clamp(130px, 28%, 260px)', flex: 'none' }}>
+        <div className="game-stage relative z-10" style={{ height: 'clamp(120px, 21%, 190px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
       )}
@@ -581,7 +589,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 transition={{ type: 'spring', stiffness: 420, damping: 13 }}
                 className="game-score-number font-black tabular-nums"
                 style={{
-                  fontSize: compact ? (short ? 40 : 64) : 'clamp(64px, 9vw, 170px)',
+                  fontSize: compact ? (short ? 40 : 60) : 'clamp(64px, 9vw, 170px)',
                   color: tier.index >= 2 ? 'var(--accent)' : 'var(--ink)',
                   marginLeft: compact ? -2 : '-0.05em',
                 }}
@@ -626,7 +634,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 TIER {tier.roman} / <span style={{ color: 'var(--ink)' }}>{tier.label}</span> / {Math.round(duration / 1000)}S
               </div>
               <div className="mt-1" aria-hidden>
-                <TimerDigits left={shownLeft} size={compact ? (short ? 24 : 32) : 44 + tension * 26} />
+                <TimerDigits left={shownLeft} size={compact ? (short ? 26 : 40) : 44 + tension * 26} />
               </div>
               {classic && (
                 <RicochetButton
@@ -736,6 +744,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               Your answer
             </label>
             <div
+              className="game-field"
               style={{ borderBottom: `2px solid ${urgent ? 'var(--signal)' : 'var(--ink)'}`, opacity: fork ? 0.45 : 1 }}
             >
               {/* Stays enabled between clues and while a route is picked, so a phone keyboard stays up. */}
@@ -758,11 +767,16 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 autoCapitalize="words"
                 spellCheck={false}
                 enterKeyHint="go"
-                placeholder={fork ? 'Pick a route first' : run.chain.length === 0 ? 'Type, then press Enter' : ''}
+                placeholder={fork ? 'Pick a route first' : run.chain.length === 0 ? (compact ? 'Type your answer' : 'Type, then press Enter') : ''}
                 readOnly={checking}
                 disabled={collapsing || !!run.over}
                 aria-describedby="feedback"
               />
+              {compact && !collapsing && (
+                <button type="submit" disabled={checking || !active} className="game-submit" aria-label="Submit answer">
+                  <span aria-hidden>↵</span>
+                </button>
+              )}
             </div>
             <div className="mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
               <p id="feedback" className="micro min-w-0" role="status" style={{ color: feedback && !feedback.calm ? 'var(--signal)' : 'var(--muted)' }}>
@@ -791,11 +805,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                   <button type="button" onClick={surrender} disabled={checking || !active} className="game-util">
                     Give up
                   </button>
-                  {compact && (
-                    <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
-                      Submit ↵
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -825,6 +834,23 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         </footer>
       )}
     </div>
+  );
+}
+
+function SoundIcon({ off }: { off: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" />
+      {off ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+      <path d="M5 5l14 14M19 5L5 19" />
+    </svg>
   );
 }
 

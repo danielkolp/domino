@@ -531,6 +531,10 @@ export function softFloor(width = 50, depth = 14) {
     tone(bg: string, ink: string, mix: number) {
       floorMat.color.set(bg).lerp(new THREE.Color(ink), mix);
     },
+    /** Hide the tinted floor (the cast shadows stay): a small stage has no room for it to fade out. */
+    tint(on: boolean) {
+      floor.visible = on;
+    },
     dispose() {
       floor.geometry.dispose();
       shadow.geometry.dispose();

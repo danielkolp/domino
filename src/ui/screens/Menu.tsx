@@ -122,15 +122,17 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
       <div className="grain" />
 
       <header className="menu-top">
-        <div className="flex items-baseline gap-4">
+        <div className="menu-lead flex items-baseline gap-4">
           <span className="text-[19px] font-extrabold tracking-[-0.05em]">domino</span>
           <span className="micro hidden sm:inline" style={{ color: 'var(--muted)' }}>
             Chain trivia against the clock
           </span>
-          <LookPicker value={look} onChange={pickLook} />
-          <GravitySlider value={gravity} onChange={pickGravity} />
+          <div className="menu-controls">
+            <LookPicker value={look} onChange={pickLook} />
+            <GravitySlider value={gravity} onChange={pickGravity} />
+          </div>
         </div>
-        <div className="flex items-baseline gap-5">
+        <div className="menu-stats flex items-baseline gap-5">
           <span className="micro" style={{ color: 'var(--muted)' }}>
             Runs <span style={{ color: 'var(--ink)' }}>{pad3(runs)}</span>
           </span>

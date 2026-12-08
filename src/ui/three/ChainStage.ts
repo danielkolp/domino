@@ -293,6 +293,8 @@ export class ChainStage {
     this.aoStrength = s.dark ? 0.85 : 0.8;
     this.faceLight.intensity = s.dark ? 0.9 : 1.1;
     this.floor.tone(s.bg, s.ink, s.dark ? 0.1 : 0.15);
+    // On a phone the band is too small for the floor to fade out before the canvas ends: it would show as a grey box.
+    this.floor.tint(!this.compact);
     this.fill.intensity = s.dark ? 0.9 : 1.25;
     this.sun.intensity = s.dark ? 2.6 : 2.4;
     if (!this.broken) {
@@ -429,7 +431,7 @@ export class ChainStage {
     } else this.nudge = 0;
 
     const fov = (this.camera.fov * Math.PI) / 180;
-    const viewH = this.compact ? 2.75 : 3.3;
+    const viewH = this.compact ? 3.15 : 3.3;
     const dist = viewH / (2 * Math.tan(fov / 2));
     const cx = this.camX;
     const j = this.nudge ? (Math.random() - 0.5) * this.nudge : 0;

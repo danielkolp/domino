@@ -1539,7 +1539,8 @@
 .game-root[data-compact='true'] .game-toast-text[data-big='true'] { font-size: 11px; }
 .game-root[data-short='true'] .game-hud-meta { margin-top: 3px; }
 .game-root[data-short='true'] .game-toast { margin-top: 2px; height: 15px; }
-.game-root[data-short='true'] .ricochet { margin-top: 3px; min-height: 32px; box-shadow: 3px 3px 0 var(--ink); }
+.game-root[data-short='true'] .ricochet { margin-top: 3px; min-height: 32px; }
+.game-root[data-short='true'] .ricochet[data-state='ready'] { box-shadow: 3px 3px 0 var(--ink); }
 .game-root[data-short='true'] .ricochet-text small, .game-root[data-short='true'] .ricochet-icon { display: none; }
 
 /* ---------- Heat and big moments: show only, never scores ---------- */
@@ -1773,3 +1774,90 @@
   .compare-cell { flex-wrap: wrap; gap: 0 8px; }
   .compare-row[data-split='true'] .compare-step { font-size: 9.5px; }
 }
+
+/* ------------------------------------------------------------------ */
+/* Phones: one calm layout. Everything below only applies on a narrow  */
+/* screen (menu) or in the compact game, so desktop is untouched.      */
+/* ------------------------------------------------------------------ */
+
+/* The menu's controls sit inline on a desktop; they become their own row on a phone. */
+.menu-controls { display: contents; }
+
+@media (max-width: 767px) {
+  .menu-top {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 12px;
+    padding: 14px var(--pad) 0;
+  }
+  .menu-lead { display: contents; }
+  .menu-stats { margin-left: auto; }
+  .menu-controls {
+    order: 3;
+    flex: 1 0 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .menu-controls .gravity-slider { flex: 1; min-width: 0; }
+  .menu-controls .gravity-slider input[type='range'] { flex: 1; width: auto; min-width: 0; }
+  /* The scene is a band, not a page: shorter, so the actions are above the fold, and faded into the page. */
+  .menu-dominoes {
+    height: clamp(170px, 27svh, 260px);
+    margin-top: -4px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+  }
+  .menu-tagline { margin-top: 6px; }
+  .menu-tagline h2 { font-size: clamp(28px, 8vw, 38px); }
+  .menu-actions { margin-top: 18px; }
+}
+
+/* ---------- Game on a phone ---------- */
+/* The stage melts into the page: no rectangle, no hard edge where the canvas ends (the stage also hides its floor tint on phones). */
+.game-root[data-compact='true'] .game-stage {
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0, #000 8%, #000 94%, transparent 100%),
+    linear-gradient(to right, transparent 0, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0, #000 8%, #000 94%, transparent 100%),
+    linear-gradient(to right, transparent 0, #000 6%, #000 94%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Header: a quiet bar with two square icon buttons. */
+.game-root[data-compact='true'] .game-header { padding-top: 10px; padding-bottom: 2px; }
+.game-root .game-icon { min-width: var(--control-sm); justify-content: center; padding: 0; border-color: transparent; }
+.game-root .game-icon:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* Score and clock: one tidy row with room to breathe, divided from the question by a hairline. */
+.game-root[data-compact='true'] .game-main { padding-left: 20px; padding-right: 20px; }
+.game-root[data-compact='true'] .game-score {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.game-root[data-compact='true'] .game-hud { align-items: flex-start; }
+.game-root[data-compact='true'] .game-hud-side { gap: 0; }
+.game-root[data-compact='true'] .game-hud-side .micro { white-space: nowrap; }
+.game-root[data-compact='true'] .game-hud-side .mt-1 { margin-top: 4px; }
+.game-root[data-compact='true'] .ricochet { margin-top: 10px; min-height: 40px; }
+.game-root[data-compact='true'] .ricochet[data-state='ready'] { box-shadow: 3px 3px 0 var(--ink); }
+
+/* Question: the thing to read gets the middle of the screen. */
+.game-root[data-compact='true'] .game-question { padding: 18px 0 10px; justify-content: flex-start; }
+.game-root[data-compact='true'] .game-prompt { flex: 1; display: flex; flex-direction: column; }
+.game-root[data-compact='true'] .game-prompt > :first-child { margin-top: auto; }
+.game-root[data-compact='true'] .game-prompt > :last-child { margin-bottom: auto; }
+
+/* Answer field: text and Submit in one row, like a chat box; Give up and the hint below it. */
+.game-root[data-compact='true'] .game-answer-form { margin-top: 8px; padding-bottom: 6px; }
+.game-root[data-compact='true'] .game-field { display: flex; align-items: center; gap: 8px; }
+.game-root[data-compact='true'] .game-field .answer { flex: 1; min-width: 0; }
+.game-root[data-compact='true'] .game-field .game-submit {
+  align-self: center; min-width: 48px; width: 48px; min-height: 48px; padding: 0; margin-bottom: 2px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ink); color: var(--bg); font-size: 22px; font-weight: 700; line-height: 1;
+}
+.game-root[data-compact='true'] .game-field .game-submit:disabled { opacity: 0.35; }
+.game-root[data-compact='true'] .game-field .game-submit:active:not(:disabled) { transform: translateY(1px); }
+.game-root[data-compact='true'] .game-answer-form .game-util { border-color: transparent; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
