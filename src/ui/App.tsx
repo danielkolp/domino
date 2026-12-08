@@ -21,7 +21,7 @@ import { ChallengeCard, type Card } from './components/ChallengeCard';
 import { reportConfig } from '../engine/report';
 import { Menu } from './screens/Menu';
 import { Results } from './screens/Results';
-import { applyStage, MENU_STAGE, PAPER_STAGE } from './theme';
+import { applyStage, MENU_STAGE } from './theme';
 
 /** A challenge being played: its rules, and the friend's result when it came from a result link. */
 export interface ChallengeRun {
@@ -78,7 +78,7 @@ export function App() {
 
   useEffect(() => {
     if (screen.name === 'menu') applyStage(MENU_STAGE);
-    if (screen.name === 'results') applyStage(PAPER_STAGE);
+    if (screen.name === 'results') applyStage(MENU_STAGE);
   }, [screen.name]);
 
   // Challenge and result links arrive in the fragment: read once the archive is in, then clear it.

@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DIFFICULTIES, TIERS } from '../../config/difficulty';
-import { topicLabel, TOPICS } from '../../config/topics';
+import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import {
   challengeFor, challengeId, encodeChallenge, encodeReply, replyFor, rowsOf, type ChallengePayload, type ReplyPayload,
@@ -12,15 +12,13 @@ import { linkScore, scoreOf } from '../../engine/score';
 import { scorecard } from '../../engine/share';
 import { rememberChallenge } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
-import type { Domain } from '../../graph/schema';
 import { boardLabel, RunLeaderboard } from '../components/Leaderboard';
 import { ReportMissing } from '../components/ReportMissing';
 import { boardFor } from '../../engine/leaderboard';
 import { reportConfig } from '../../engine/report';
-import { ChainStrip } from '../components/ChainStrip';
 import { ChallengeCompare } from '../components/ChallengeCompare';
+import { Pips } from '../components/DominoTile';
 import { RichText } from '../components/RichText';
-import { RouteDiagram } from '../components/RouteDiagram';
 import '../../styles/screens.css';
 
 interface Props {
@@ -66,6 +64,9 @@ function verdictLine(run: Run): string {
   return 'Wrong answer.';
 }
 
+/** An answer's rarity as a domino face: one pip for the obvious, six for a deep cut. */
+const rarityPips = (points: number) => Math.max(1, Math.min(6, Math.ceil((points / 100) * 6)));
+
 /** Copy a link or text, or open the share sheet on a phone. */
 async function shareOut(text: string, url?: string): Promise<'copied' | 'shared' | 'failed' | 'cancelled'> {
   try {
@@ -88,7 +89,6 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
   const linkTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const retryRef = useRef<HTMLButtonElement>(null);
-  const [pane, setPane] = useState<'score' | 'route' | 'answer' | 'board'>('score');
   const boardEnabled = !!reportConfig();
 
   const n = run.chain.length;
@@ -152,285 +152,150 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
     return () => window.removeEventListener('keydown', onKey);
   }, [onRetry, onMenu, share, challengeLink, payload]);
 
-  // Route: start from the first question's subject.
-  const originId = run.chain[0]?.subject ?? over?.question?.subject ?? '';
-  const originEntity = source.entity(originId);
-  const steps = run.chain.map((l) => ({ label: name(l.answer), domain: l.domain, relation: l.label }));
-  const broke = over && over.reason !== 'exhausted' ? { relation: over.question?.label ?? '' } : undefined;
-
-  // Domain composition of the chain.
-  const counts = new Map<Domain, number>();
-  for (const l of run.chain) counts.set(l.domain, (counts.get(l.domain) ?? 0) + 1);
-  const domains = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-
-  const runStats = (
-            <table className="atlas-table">
-              <tbody>
-                {scored && (
-                  <tr>
-                    <th scope="row">Best score</th>
-                    <td>
-                      {isNewScoreBest && prevScoreBest > 0 ? (
-                        <>
-                          <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{prevScoreBest}</span>
-                          {'  '}
-                          <span style={{ color: 'var(--red)' }}>{scoreBest}</span>
-                        </>
-                      ) : (
-                        scoreBest
-                      )}
-                    </td>
-                  </tr>
-                )}
-                <tr>
-                  <th scope="row">Longest chain</th>
-                  <td>
-                    {isNewBest ? (
-                      <>
-                        <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{pad3(prevBest)}</span>
-                        {'  '}
-                        <span style={{ color: 'var(--red)' }}>{pad3(best)}</span>
-                      </>
-                    ) : (
-                      pad3(best)
-                    )}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Average answer</th>
-                  <td>{n ? `${avg.toFixed(1)} s` : '—'}</td>
-                </tr>
-                <tr>
-                  <th scope="row">Deepest tier</th>
-                  <td>
-                    {tier.roman} · {tier.label}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">{daily ? 'Challenge' : 'Seed'}</th>
-                  <td>{daily ? `#${pad3(daily)} · ${run.dateKey}` : run.seed.slice(0, 12).toUpperCase()}</td>
-                </tr>
-              </tbody>
-            </table>
-  );
+  const context = daily
+    ? `Daily #${pad3(daily)}`
+    : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.crowd ? ' · Crazy' : run.multi ? ' · Several' : ''}`;
+  const facts = [
+    scored ? `${n} ${n === 1 ? 'answer' : 'answers'}` : null,
+    n ? `${avg.toFixed(1)}s each` : null,
+    `reached ${tier.label.toLowerCase()}`,
+  ].filter(Boolean).join(' · ');
+  // What this run is measured against: the standing best, or the one it just beat.
+  const record = scored
+    ? isNewScoreBest ? (prevScoreBest > 0 ? `Your best was ${prevScoreBest}.` : '') : `Your best is ${scoreBest}.`
+    : isNewBest ? (prevBest > 0 ? `Your longest was ${prevBest}.` : '') : `Your longest is ${best}.`;
+  const newBest = scored ? isNewScoreBest : isNewBest;
+  const missed = over && over.reason !== 'exhausted' ? over.question : undefined;
 
   return (
-    <main className="atlas" data-pane={pane} aria-label="Run results">
-      <nav aria-label="Results views" className="atlas-mobile-nav">
-        {([
-          ['score', 'Score'],
-          ['route', 'Route'],
-          ['answer', 'Last clue'],
-          ...(boardEnabled ? [['board', 'Board'] as const] : []),
-        ] as const).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>{label}</button>
-        ))}
-      </nav>
-      <div className="atlas-spread">
-        {/* ---------------- Left page ---------------- */}
-        <section className="atlas-page atlas-score-page">
-          <Reveal i={0} className="atlas-head atlas-rule">
-            <span className="atlas-folio">01</span>
-            <span className="caps">Results of the run</span>
-            <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-              {daily ? `Daily № ${pad3(daily)}` : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.crowd ? ' · Crazy' : run.multi ? ' · Several' : ''}`}
-            </span>
-          </Reveal>
-
-          <Reveal i={1} className="mt-8">
-            {scored ? (
-              <>
-                <h1 id="results-title" className="caps-lg m-0">
-                  Score
-                  {isNewScoreBest && (
-                    <span className="atlas-stamp" role="status">
-                      New personal best
-                    </span>
-                  )}
-                </h1>
-                <div className="atlas-number" aria-label={`Score ${score}`}>
-                  {score}
-                </div>
-                <p className="atlas-sub caps-lg" aria-label={`Chain length ${n}`}>
-                  Chain {n}
-                  {isNewBest && <span className="atlas-sub-note"> · longest yet</span>}
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 id="results-title" className="caps-lg m-0">
-                  Chain length
-                  {isNewBest && (
-                    <span className="atlas-stamp" role="status">
-                      New best
-                    </span>
-                  )}
-                </h1>
-                <div className="atlas-number" aria-label={`${n} answers`}>
-                  {n}
-                </div>
-              </>
-            )}
-            <p className="serif atlas-verdict">{verdictLine(run)}</p>
-          </Reveal>
-
-          {top && (
-            <Reveal i={2} className="atlas-top">
-              <span className="caps" style={{ color: 'var(--muted)' }}>Highest-scoring answer</span>
-              <p className="atlas-top-line">
-                <strong>{name(top.answer)}</strong>
-                <span>
-                  {' '}+{linkScore(top)} · {rarityLabel(top.points!)}
-                  {(top.mult ?? 1) > 1 && <> · {top.points} × {top.mult} Risky</>}
+    <main className="atlas" aria-labelledby="results-title">
+      <div className="res-scroll">
+        <div className="res">
+          <section className="res-col">
+            <Reveal i={0}>
+              <p className="res-context">{context}</p>
+              <h1 id="results-title" className="res-verdict">{verdictLine(run)}</h1>
+              <div className="res-score" aria-label={scored ? `Score ${score}` : `${n} answers`}>
+                <span className="res-number">{scored ? score : n}</span>
+                <span className="res-unit">
+                  {newBest && <span className="res-best" role="status">New best</span>}
+                  {scored ? 'points' : n === 1 ? 'answer' : 'answers'}
                 </span>
-              </p>
-              <p className="atlas-explain-sm">Rarity is how little-known an answer is in the archive, from 10 for the obvious one to 100 for a deep cut. Risky picks multiply it.</p>
-            </Reveal>
-          )}
-
-          <Reveal i={3} className="mt-6">
-            <ChainStrip chain={run.chain} nameOf={name} />
-          </Reveal>
-
-          {challenge?.against && (
-            <Reveal i={3} className="mt-6">
-              <div className="atlas-head atlas-rule">
-                <span className="caps">Against {challenge.against.name || 'your friend'}</span>
               </div>
-              <ChallengeCompare
-                mine={{ name: 'You', score, length: n, rows: rowsOf(run, (id) => source.entity(id)?.name) }}
-                theirs={{ name: challenge.against.name || 'Friend', score: challenge.against.sc, length: challenge.against.len, rows: challenge.against.a }}
-              />
+              <p className="res-facts">{facts}</p>
+              {record && <p className="res-record">{record}</p>}
             </Reveal>
-          )}
 
-          <Reveal i={4} className="mt-auto pt-10 atlas-stats">
-            {runStats}
-          </Reveal>
-
-          <Reveal i={5} className="atlas-actions">
-            <button ref={retryRef} className="atlas-btn primary" onClick={onRetry} aria-keyshortcuts="Enter R">
-              {daily ? 'Free run' : 'Retry'} <span className="key">↵</span>
-            </button>
-            <button className="atlas-btn" onClick={() => void share()} aria-keyshortcuts="S">
-              {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Share'}{' '}
-              <span className="key">S</span>
-            </button>
-            {payload && (
-              <button className="atlas-btn" onClick={() => void challengeLink()} aria-keyshortcuts="C">
-                {linked === 'copied' ? 'Link copied' : linked === 'failed' ? 'Copy failed' : challenge ? 'Send your result back' : 'Challenge a friend'}{' '}
-                <span className="key">C</span>
-              </button>
-            )}
-            <button className="atlas-btn" onClick={onMenu} aria-keyshortcuts="Escape">
-              Menu <span className="key">ESC</span>
-            </button>
-            <span className="sr-only" aria-live="polite">
-              {copied === 'copied' ? 'Scorecard copied to clipboard' : linked === 'copied' ? 'Link copied to clipboard' : ''}
-            </span>
-          </Reveal>
-        </section>
-
-        {/* ---------------- Right page ---------------- */}
-        <section className="atlas-page atlas-details-page">
-          <Reveal i={6} className="atlas-head atlas-rule atlas-route-pane">
-            <span className="atlas-folio">02</span>
-            <span className="caps">The route</span>
-            <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-              Fig. 1
-            </span>
-          </Reveal>
-
-          <Reveal i={7} className="mt-4 atlas-route-pane">
-            <RouteDiagram
-              origin={{ label: originEntity?.name ?? originId, domain: originEntity?.domain }}
-              steps={steps}
-              broke={broke}
-              ariaLabel={`Route: ${[originEntity?.name ?? originId, ...steps.map((s) => s.label)].join(', then ')}${broke ? ', then the break' : ''}.`}
-            />
-            {domains.length > 0 && (
-              <figure className="atlas-domains">
-                <div className="atlas-domain-bar" aria-hidden>
-                  {domains.map(([d, c]) => (
-                    <span key={d} style={{ flexGrow: c, background: TOPICS[d].color }} />
-                  ))}
-                </div>
-                <figcaption>
-                  {domains.map(([d, c]) => (
-                    <span key={d} className="atlas-domain">
-                      <i style={{ background: TOPICS[d].color }} />
-                      {TOPICS[d].label} <span style={{ color: 'var(--muted)' }}>{c}</span>
-                    </span>
-                  ))}
-                </figcaption>
-              </figure>
-            )}
-          </Reveal>
-
-          <div className="atlas-route-pane atlas-mobile-stats">{runStats}</div>
-
-          <Reveal i={8} className="atlas-break">
-            <div className="atlas-head atlas-rule">
-              <span className="atlas-folio">03</span>
-              <span className="caps">Last question</span>
-              {over?.question && (
-                <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-                  Question {n + 1} · Tier {TIERS[over.tier]?.roman}
-                </span>
-              )}
-            </div>
-
-            {over?.reason === 'exhausted' || !over?.question ? (
-              <p className="serif atlas-explain">
-                You answered every question the game could find for this chain.
-              </p>
-            ) : (
-              <>
-                <p className="atlas-question">
-                  <RichText text={over.prompt ?? over.question.text} />
-                </p>
-                <dl className="atlas-dl">
-                  {over.progress && (
-                    <>
-                      <dt className="caps">This round</dt>
-                      <dd>{over.progress.got} of {over.progress.need} named</dd>
-                    </>
-                  )}
-                  <dt className="caps">{over.reason === 'timeout' ? 'Typed before time ran out' : over.reason === 'gave_up' ? 'Typed before giving up' : 'Your answer'}</dt>
-                  <dd>
-                    {over.typed && over.reason === 'wrong' ? <s className="atlas-wrong">{over.typed}</s> : over.typed || 'No answer'}
-                  </dd>
-                  {over.examples.length > 0 && (
-                    <>
-                      <dt className="caps">{over.question.answers.length === 1 ? 'Answer' : 'Example answers'}</dt>
-                      <dd>{over.examples.map(name).join(' · ')}</dd>
-                    </>
-                  )}
-                </dl>
-                {over.correction && <p className="serif atlas-explain"><RichText text={over.correction} /></p>}
-                {over.explanation && (
-                  <p className="serif atlas-explain">
-                    <RichText text={over.explanation} />
+            <Reveal i={1} className="res-slot atlas-break">
+              {!missed ? (
+                <p className="res-text">You answered every question the game could find for this chain.</p>
+              ) : (
+                <>
+                  <h2 className="res-heading">
+                    Question {n + 1} stopped you
+                  </h2>
+                  <p className="atlas-question">
+                    <RichText text={over!.prompt ?? missed.text} />
                   </p>
-                )}
-                <ReportMissing run={run} matchedName={over.wrongId ? name(over.wrongId) : undefined} />
-              </>
-            )}
-          </Reveal>
-
-          {boardEnabled && (
-            <Reveal i={9} className="atlas-board">
-              <div className="atlas-head atlas-rule">
-                <span className="atlas-folio">04</span>
-                <span className="caps">Leaderboard</span>
-                <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
-                  {boardLabel(boardFor(run))}
-                </span>
-              </div>
-              <RunLeaderboard run={run} answerName={name} />
+                  {over!.progress && <p className="res-text">You named {over!.progress.got} of {over!.progress.need}.</p>}
+                  <p className="res-typed">
+                    {over!.typed
+                      ? <>You typed {over!.reason === 'wrong' ? <s className="atlas-wrong">{over!.typed}</s> : <strong>{over!.typed}</strong>}</>
+                      : 'You didn’t type anything.'}
+                  </p>
+                  {over!.examples.length > 0 && (
+                    <>
+                      <h3 className="res-label">{missed.answers.length === 1 ? 'The answer' : 'You could have said'}</h3>
+                      <ul className="res-examples">
+                        {over!.examples.map((id) => <li key={id}>{name(id)}</li>)}
+                      </ul>
+                    </>
+                  )}
+                  {over!.correction && <p className="res-text"><RichText text={over!.correction} /></p>}
+                  {over!.explanation && <p className="res-text"><RichText text={over!.explanation} /></p>}
+                  <ReportMissing run={run} matchedName={over!.wrongId ? name(over!.wrongId) : undefined} />
+                </>
+              )}
             </Reveal>
-          )}
-        </section>
+          </section>
+
+          <section className="res-col">
+            {challenge?.against && (
+              <Reveal i={2}>
+                <h2 className="res-heading">Against {challenge.against.name || 'your friend'}</h2>
+                <ChallengeCompare
+                  mine={{ name: 'You', score, length: n, rows: rowsOf(run, (id) => source.entity(id)?.name) }}
+                  theirs={{ name: challenge.against.name || 'Friend', score: challenge.against.sc, length: challenge.against.len, rows: challenge.against.a }}
+                />
+              </Reveal>
+            )}
+
+            {n > 0 && (
+              <Reveal i={3}>
+                <h2 className="res-heading">
+                  Your chain <span>{n} {n === 1 ? 'answer' : 'answers'}</span>
+                </h2>
+                <ol className="res-chain">
+                  {run.chain.map((l, i) => (
+                    <li key={i}>
+                      {/* A round of several answers shares one clue: say it once. */}
+                      {l.text !== run.chain[i - 1]?.text && <p className="res-clue"><RichText text={l.text} /></p>}
+                      <div className="res-bone" data-risk={l.route === 'risky'} data-top={l === top && n > 1}>
+                        <span className="res-face" aria-hidden>
+                          <Pips count={l.points === undefined ? 1 : rarityPips(l.points)} size={40} />
+                        </span>
+                        <p className="res-answer">
+                          {name(l.answer) || l.typed}
+                          <span className="res-tags">
+                            {[
+                              l.points !== undefined && rarityLabel(l.points),
+                              l === top && n > 1 && 'your best',
+                              l.route === 'risky' && `risky ×${l.mult ?? 1}`,
+                              l.route === 'ricochet' && 'after a ricochet',
+                              l.verified && 'checked on Wikidata',
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        </p>
+                        {l.points !== undefined && <span className="res-points">+{linkScore(l)}</span>}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                {scored && <p className="res-foot">More pips means a rarer answer and more points.{run.chain.some((l) => l.route === 'risky') && ' Red pips were Risky.'}</p>}
+              </Reveal>
+            )}
+
+            {boardEnabled && (
+              <Reveal i={4} className="atlas-board">
+                <h2 className="res-heading">
+                  Leaderboard <span>{boardLabel(boardFor(run))}</span>
+                </h2>
+                <RunLeaderboard run={run} answerName={name} />
+              </Reveal>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <div className="atlas-actions">
+        <button ref={retryRef} className="atlas-btn primary" onClick={onRetry} aria-keyshortcuts="Enter R">
+          {daily ? 'Free run' : 'Play again'} <span className="key">↵</span>
+        </button>
+        <button className="atlas-btn" onClick={() => void share()} aria-keyshortcuts="S">
+          {copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Share'} <span className="key">S</span>
+        </button>
+        {payload && (
+          <button className="atlas-btn" onClick={() => void challengeLink()} aria-keyshortcuts="C">
+            {linked === 'copied' ? 'Link copied' : linked === 'failed' ? 'Copy failed' : challenge ? 'Send result back' : 'Challenge a friend'}{' '}
+            <span className="key">C</span>
+          </button>
+        )}
+        <button className="atlas-btn" onClick={onMenu} aria-keyshortcuts="Escape">
+          Menu <span className="key">ESC</span>
+        </button>
+        <span className="sr-only" aria-live="polite">
+          {copied === 'copied' ? 'Scorecard copied to clipboard' : linked === 'copied' ? 'Link copied to clipboard' : ''}
+        </span>
       </div>
     </main>
   );

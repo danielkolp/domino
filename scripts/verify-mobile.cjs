@@ -50,11 +50,8 @@ async function fit(page, selector, controls, label) {
       assert(clipped <= 1, `Clue clips by ${clipped}px at ${width}×${keyboard}`);
       await p.getByRole('button', { name: 'Give up', exact: true }).click();
       await p.setViewportSize({ width, height });
-      await p.getByRole('navigation', { name: 'Results views' }).waitFor();
-      await fit(p, '.atlas', ['.atlas-mobile-nav', '.atlas-actions .primary', '.atlas-actions button:last-of-type'], 'Results actions fit');
-      await p.getByRole('button', { name: 'Last clue', exact: true }).click();
       await p.locator('.atlas-break').waitFor();
-      await fit(p, '.atlas', ['.atlas-mobile-nav', '.atlas-question'], 'Last clue panel fits');
+      await fit(p, '.atlas', ['.atlas-actions .primary', '.atlas-actions button:last-of-type'], 'Results actions fit');
       console.log(`${width}×${height}, keyboard-sized height ${keyboard}: passed`);
       await p.close();
     }
