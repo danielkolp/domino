@@ -1,4 +1,5 @@
 /** Local persistence: preferences, statistics, personal best, daily results. */
+import { OPENING_ROUNDS, OPENING_RUN_HISTORY, openingKey } from '../engine/opening-variety';
 import type { Run, RunSettings } from '../engine/game';
 import { newInstallId, type ReportLog } from '../engine/report';
 
@@ -20,6 +21,7 @@ export interface Saved {
   totalMs: number;
   seenHowTo: boolean;
   recentPrompts: string[];
+  recentOpeningRuns: { seed: string; prompts: string[] }[];
   daily: Record<string, DailyRecord>;
   settings: RunSettings;
   bests: Record<string, number>;
@@ -42,6 +44,7 @@ const DEFAULTS: Saved = {
   totalMs: 0,
   seenHowTo: false,
   recentPrompts: [],
+  recentOpeningRuns: [],
   daily: {},
   settings: {},
   bests: {},
@@ -119,8 +122,20 @@ export function update(fn: (s: Saved) => Saved): Saved {
 }
 
 /** Remember displayed Free Play questions, including rounds the player quits. */
-export function rememberPrompt(prompt: string): void {
-  update((s) => ({
-    ...s, recentPrompts: [...(s.recentPrompts ?? []).filter((p) => p !== prompt), prompt].slice(-240),
-  }));
+export function rememberPrompt(prompt: string, seed?: string, round?: number): void {
+  update((s) => {
+    const next = {
+      ...s, recentPrompts: [...(s.recentPrompts ?? []).filter((p) => p !== prompt), prompt].slice(-240),
+    };
+    if (!seed || !round || round > OPENING_ROUNDS) return next;
+    const runs = Array.isArray(s.recentOpeningRuns) ? s.recentOpeningRuns : [];
+    const keys = runs.find((r) => r.seed === seed)?.prompts ?? [];
+    const normalized = openingKey(prompt);
+    const prompts = [...new Set([...keys, normalized])].slice(-(OPENING_ROUNDS + 1)); // includes one possible Ricochet
+    return { ...next, recentOpeningRuns: [...runs.filter((r) => r.seed !== seed), { seed, prompts }].slice(-OPENING_RUN_HISTORY) };
+  });
+}
+
+export function openingHistory(saved: Saved): string[] {
+  return Array.isArray(saved.recentOpeningRuns) ? saved.recentOpeningRuns.flatMap((r) => r.prompts) : [];
 }
