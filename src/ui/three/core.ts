@@ -606,6 +606,9 @@ export function glossyFloor(width: number, depth: number, { tint = '#171718', sm
     blending: THREE.CustomBlending,
     blendSrc: THREE.SrcAlphaFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
+    // Without its own alpha factors the canvas gets the fade squared, and light pages glow white.
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     depthWrite: false,
     vertexShader: /* glsl */ `
       varying vec2 vUv;
