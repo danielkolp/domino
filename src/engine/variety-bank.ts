@@ -64,9 +64,18 @@ const facts: Fact[] = [
   ['rome','colosseum','architecture_feature','Which ancient amphitheatre in Rome is also called the Flavian Amphitheatre?', 'The Colosseum was built under the Flavian dynasty.', true],
   ['paris','eiffel_tower','architecture_feature','Which iron landmark was built for the Paris Exposition of 1889?', 'The Eiffel Tower was built for the 1889 Paris exposition.', true],
   ['san_francisco','architecture_bank_goldengatebridge','architecture_feature','Which suspension bridge is painted International Orange and crosses the Golden Gate strait?', 'The Golden Gate Bridge crosses the strait at the entrance to San Francisco Bay.', true],
-  ['mammals','platypus','animal_feature','Which egg-laying mammal has a duck-like bill and a flat tail?', 'The platypus is a monotreme.', true],
   ['mammals','cheetah','animal_feature','Which big cat is known for dark tear marks running down from its eyes?', 'Black tear marks are characteristic of cheetahs.', true],
   ['birds','emperor_penguin','animal_feature','Which penguin is the largest living penguin species?', 'The emperor penguin is the tallest and heaviest living penguin.', true],
+  // Reasoning clues: the conditions point to one answer, and the reveal explains why.
+  ['solar_system','venus_planet','reason_orbit','A planet has almost Earth’s size, but its dense atmosphere makes it hotter than Mercury. Which planet is it?', 'Venus’s dense atmosphere traps heat, keeping it hotter than the planet closest to the Sun.'],
+  ['earth','wd_Q405','reason_orbit','An astronaut sees Earth’s phases change over weeks, but Earth stays in nearly the same place in the sky. Which natural satellite are they standing on?', 'The Moon is tidally locked to Earth. From most of its near side, Earth stays in roughly the same part of the sky.'],
+  ['uranus_planet','neptune_planet','reason_orbit','Astronomers used irregularities in the orbit of Uranus to predict an unseen planet. Which planet did they find?', 'The predicted position led to Neptune’s observation in 1846.'],
+  ['earth','heliocentrism','reason_model','Mars sometimes appears to move backward when Earth overtakes it in its faster orbit. What Sun-centered model explains this without Mars reversing course?', 'In the heliocentric model, Mars appears to reverse briefly because Earth passes it on an inner orbit.'],
+  ['darwin','natural_selection','reason_evolution','A drought leaves only tough seeds. Birds with stronger beaks leave more offspring. What process can make strong beaks more common over generations?', 'A heritable trait that helps its carriers leave more offspring can become more common through natural selection.'],
+  ['mammals','platypus','reason_classification','You discover an animal that produces milk but lays eggs. It has a duck-like bill and webbed feet. Which animal fits all four clues?', 'The platypus lays eggs but is a mammal and produces milk.'],
+  ['math_primes_under_100','math_bank_ii','reason_number','The sum of two prime numbers is odd. Which prime must be one of the addends?', 'An odd sum needs one even addend, and 2 is the only even prime.'],
+  ['games_chess','games_en_passant','reason_board','A white pawn on e5 takes a black pawn that has just moved from d7 to d5, but lands on d6. What rule makes the move legal?', 'En passant lets a pawn capture a pawn that has just passed through the capture square.'],
+  ['games_chess','games_knight','reason_board','A chess piece starts on a dark square. No matter which legal move it makes, it ends one step farther along one axis and two along the other, and on the opposite color. Which piece is it?', 'The knight moves in an L and always changes square color.'],
 ];
 
 const continent = new Map([['AF','africa'],['AS','asia'],['EU','europe'],['NA','north_america'],['OC','oceania'],['SA','south_america']]);

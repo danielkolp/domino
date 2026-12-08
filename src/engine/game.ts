@@ -9,7 +9,7 @@ import { explain, extraQuestionsFor, questionsFor, type Question } from './quest
 import { hash, rngFrom, shuffle, type Rng } from './rng';
 import { partnerFor, riskyPool, RISKY } from './routes';
 import { MAX_LEVEL, multAt } from './score';
-import { candidates, pickQuestion, promptKey, type PickContext, type Picked } from './selector';
+import { candidates, pickQuestion, promptKey, relFamily, type PickContext, type Picked } from './selector';
 
 /**
  * Pure game state machine. No timers, no DOM — the UI owns the clock and
@@ -338,6 +338,8 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
       }
     }
   }
+  const previousRel = run.expandedVariety ? run.chain.at(-1)?.questionId.split('|')[1] : undefined;
+  const previousFamily = previousRel === undefined ? undefined : relFamily(previousRel);
   let best: Active | null = null;
   let bestCost = Infinity;
   for (const allowDeadEnds of [false, true]) {
@@ -357,7 +359,25 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
         best = active;
         bestCost = cost;
       }
-      if (distance <= tolerance && !stale) return best;
+      if (distance <= tolerance && !stale) {
+        if (previousFamily && best && relFamily(best.picked.question.rel) === previousFamily) {
+          for (const [altStage, nodes] of stages.slice(0, 3).entries()) {
+            if (!nodes.length) continue;
+            const ctx = pickContext(g, run, tier, transitionRng(run, `alternate-family:${altStage}`), false, need, from);
+            const alt = pickQuestion(g, nodes, {
+              ...ctx,
+              admit: (q, _open, difficulty) => relFamily(q.rel) !== previousFamily
+                && !(ctx.recentPrompts?.includes(promptKey(q)))
+                && Math.abs(difficulty - tier.target) <= tolerance + 0.2,
+            });
+            if (alt) {
+              const anchor = alt.question.subject;
+              return activeFrom(g, alt, base(anchor, anchor === from ? {} : { via: from }), need);
+            }
+          }
+        }
+        return best;
+      }
     }
   }
   if (best) return best;
@@ -713,7 +733,9 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   // Another ordinary linked clue near the target, closest first, with a full lookahead before it is used.
   const recent = new Set(run.recentPrompts);
   const band = (p: Picked) => Math.round(Math.abs(p.difficulty - tier.target) * 5);
+  const oldFamily = run.expandedVariety && ctx.lastRel ? relFamily(ctx.lastRel) : undefined;
   const options = shuffle(rng, pool.filter((p) => Math.abs(p.difficulty - tier.target) <= RISKY.safeWindow
+    && (!oldFamily || relFamily(next.picked.question.rel) === oldFamily || relFamily(p.question.rel) !== oldFamily)
     && (!ctx.easy || easyEnough(g, p.question))
     && !recent.has(promptKey(p.question)) && p.question.id !== next.picked.question.id))
     .sort((a, b) => band(a) - band(b));
