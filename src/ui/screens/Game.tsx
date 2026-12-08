@@ -125,6 +125,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const reduce = useReducedMotion();
   const narrow = useMedia('(max-width: 767px)');
   const short = useShortViewport();
+  const tight = useShortViewport(300) && narrow;
   const compact = narrow || short;
 
   const forkAt = useRef(0);
@@ -463,7 +464,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const qLen = q ? plain(prompt).length : 0;
   const qSize = compact
     ? short
-      ? qLen > 80 ? 18 : qLen > 50 ? 21 : 24
+      ? qLen > 130 && tight ? 16 : qLen > 80 ? 18 : qLen > 50 ? 21 : 24
       : qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
   const clueMinHeight = compact ? (short ? 0 : 64) : '2.3em';
@@ -501,6 +502,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       className="game-root relative flex flex-col overflow-hidden"
       data-compact={compact}
       data-short={short}
+      data-tight={tight}
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) refocus();

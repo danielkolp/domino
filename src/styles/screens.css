@@ -1878,3 +1878,13 @@
 @media (max-width: 767px) {
   .atlas[data-pane="route"] .atlas-mobile-stats { display: block; }
 }
+@media (max-width: 767px) {
+  /* Leave room for descenders inside the short-viewport prompt; the desktop
+     display line-height is deliberately tighter than the rendered font box. */
+  .game-root[data-compact='true'] .game-prompt h1 { line-height: 1.12 !important; }
+  .game-root[data-compact='true'] .game-prompt { padding-bottom: 4px; }
+}
+@media (max-width: 767px) {
+  .game-root[data-tight='true'] .game-origin { display: none; }
+  .game-root[data-tight='true'] .game-hud-meta .heat-chip { display: none; }
+}

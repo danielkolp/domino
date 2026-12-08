@@ -48,8 +48,8 @@ async function fit(page, selector, controls, label) {
       await fit(p, '.game-root', core, 'Keyboard-sized gameplay fits');
       const clipped = await p.locator('.game-prompt').evaluate(el => el.scrollHeight - el.clientHeight);
       assert(clipped <= 1, `Clue clips by ${clipped}px at ${width}×${keyboard}`);
-      await p.setViewportSize({ width, height });
       await p.getByRole('button', { name: 'Give up', exact: true }).click();
+      await p.setViewportSize({ width, height });
       await p.getByRole('navigation', { name: 'Results views' }).waitFor();
       await fit(p, '.atlas', ['.atlas-mobile-nav', '.atlas-actions .primary', '.atlas-actions button:last-of-type'], 'Results actions fit');
       await p.getByRole('button', { name: 'Last clue', exact: true }).click();
