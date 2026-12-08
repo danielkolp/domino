@@ -5,7 +5,7 @@ import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
-import { explain, questionsFor, type Question } from './questions';
+import { explain, extraQuestionsFor, questionsFor, type Question } from './questions';
 import { hash, rngFrom, shuffle, type Rng } from './rng';
 import { partnerFor, riskyPool, RISKY } from './routes';
 import { MAX_LEVEL, multAt } from './score';
@@ -116,6 +116,7 @@ export interface Run extends RunSettings {
   usedQuestions: string[];
   usedPrompts?: string[];
   recentPrompts?: string[];
+  expandedVariety?: boolean;
   active: Active | null;
   over?: EndInfo;
   /** Set on Classic runs only. All fields are optional on saved runs. */
@@ -129,6 +130,7 @@ export interface StartOptions extends RunSettings {
   seed: string;
   dateKey?: string;
   recentPrompts?: string[];
+  expandedVariety?: boolean;
   /** Legacy: the opening pool is now derived from the whole archive. */
   starters?: string[];
   /** Dev-only: begin at a later question number to inspect higher tiers. */
@@ -206,6 +208,7 @@ export function pickContext(g: Graph, run: Run, tier: Tier, rng: Rng, allowDeadE
     usedQuestions: new Set(run.usedQuestions),
     usedPrompts: new Set(run.usedPrompts ?? []),
     recentPrompts: run.recentPrompts,
+    expandedVariety: run.expandedVariety,
     recentDomains,
     domainHistory: run.chain.slice(-SELECTOR.domainWindow).reverse().map((l) => l.domain),
     relCounts,
@@ -316,6 +319,25 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
     shuffle(rng, related).slice(0, 12),
   ];
   const tolerance = DIFFICULTIES[run.difficulty ?? 'classic'].linkTolerance;
+  // In regular play, sometimes check the new bank explicitly across the linked
+  // stages. Otherwise an adequate ordinary clue in stage one hides most additions.
+  // No fresh-topic jumps, weaker answer checking, or looser lookahead to force it.
+  if (run.expandedVariety && transitionRng(run, `variety:${n}`)() < 0.55) {
+    const known = new Set(run.recentPrompts);
+    for (const [stage, nodes] of stages.slice(0, 3).entries()) {
+      const ids = nodes.filter((id) => extraQuestionsFor(g, id, run.topic).length);
+      if (!ids.length) continue;
+      const ctx = pickContext(g, run, tier, transitionRng(run, `new-linked:${stage}`), false, need, from);
+      const picked = pickQuestion(g, ids, {
+        ...ctx, expansionOnly: true,
+        admit: (q, _open, difficulty) => !known.has(promptKey(q)) && Math.abs(difficulty - tier.target) <= tolerance + 0.25,
+      });
+      if (picked) {
+        const subject = picked.question.subject;
+        return activeFrom(g, picked, base(subject, subject === from ? {} : { via: from }), need);
+      }
+    }
+  }
   let best: Active | null = null;
   let bestCost = Infinity;
   for (const allowDeadEnds of [false, true]) {
@@ -421,6 +443,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     usedQuestions: [],
     usedPrompts: [],
     ...(opts.mode === 'free' && opts.recentPrompts?.length && !opts.challenge && !opts.opening && { recentPrompts: opts.recentPrompts }),
+    ...(opts.expandedVariety && opts.mode === 'free' && !crowd && !opts.challenge && !opts.opening && { expandedVariety: true }),
     active: null,
     ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false } }),
     ...(opts.challenge && { challenge: opts.challenge }),
@@ -522,10 +545,11 @@ export function startRun(g: Graph, opts: StartOptions): Run {
 
 /** The exact opening clue a challenge names, built as startRun would have built it; undefined if the archive no longer has it. */
 function forcedOpening(g: Graph, run: Run, opening: NonNullable<StartOptions['opening']>, n: number, tier: Tier): Active | undefined {
-  const q = questionsFor(g, opening.subject).find((x) => clueHash(x.id) === opening.qhash);
+  const q = questionsFor(g, opening.subject).find((x) => clueHash(x.id) === opening.qhash)
+    ?? extraQuestionsFor(g, opening.subject).find((x) => clueHash(x.id) === opening.qhash);
   if (!q) return undefined;
   for (const allowDeadEnds of [!!run.topic, true]) {
-    const ctx = { ...pickContext(g, run, tier, rngFrom('opening'), allowDeadEnds, opening.need), prefilter: (x: Question) => x.id === q.id };
+    const ctx = { ...pickContext(g, run, tier, rngFrom('opening'), allowDeadEnds, opening.need), expandedVariety: !!q.explanation, prefilter: (x: Question) => x.id === q.id };
     const p = candidates(g, opening.subject, ctx)[0];
     if (p) return activeFrom(g, p, { n, subject: opening.subject, tier }, opening.need);
   }

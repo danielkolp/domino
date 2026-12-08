@@ -3,6 +3,7 @@ import { REL, cap, tidy } from '../graph/relations';
 import type { Domain, Edge, EType } from '../graph/schema';
 import { hasFootballRoster } from '../knowledge/football-roster';
 import { checkable } from './verify';
+import { varietyBank } from './variety-bank';
 
 export type Direction = 'fwd' | 'inv' | 'edge' | 'edgeInv';
 
@@ -19,6 +20,8 @@ export interface Question {
   answerAliases?: { name: string; id: string }[];
   closed: boolean;
   answerSource?: string;
+  explanation?: string;
+  easyVariety?: boolean;
   base: number;
   label: string;
   answerTypes: EType[];
@@ -208,6 +211,11 @@ const COMPLETE_RECORDS = new Set(['started_at', 'scored_at']);
  * Wikidata can settle for any answer typed. Anything else would mark a true
  * answer wrong just because the archive never heard of it.
  */
+export function extraQuestionsFor(g: Graph, node: string, topic?: Domain): Question[] {
+  const qs = varietyBank(g).get(node) ?? [];
+  return topic ? qs.filter((q) => q.domain === topic) : qs;
+}
+
 export function answerable(g: Graph, q: Question, offline = false): boolean {
   if (q.closed || COMPLETE_RECORDS.has(q.rel) || hasFootballRoster(g, q) || bundledComplete(g, q)) return true;
   return !offline && checkable(g, q);
@@ -223,6 +231,7 @@ export function bundledComplete(g: Graph, q: Question): boolean {
 
 /** Human explanation for why `answer` satisfies `q`. */
 export function explain(g: Graph, q: Question, answer: string): string {
+  if (q.explanation) return q.explanation;
   const fwd = q.dir === 'fwd' || q.dir === 'edge';
   const s = fwd ? q.subject : answer;
   const o = fwd ? answer : q.subject;

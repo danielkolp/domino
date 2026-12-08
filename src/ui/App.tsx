@@ -115,7 +115,7 @@ export function App() {
     sound.click();
     // Free play that isn't Crazy is Classic: routes, Ricochet and a multiplier.
     const run = source.start({
-      mode: 'free', seed: randomSeed(), startAt: devStartAt(), recentPrompts: load().recentPrompts, ...settings, roguelike: !settings.crowd,
+      mode: 'free', seed: randomSeed(), startAt: devStartAt(), recentPrompts: load().recentPrompts, expandedVariety: true, ...settings, roguelike: !settings.crowd,
     });
     playing.current = undefined;
     setHowTo(false);
