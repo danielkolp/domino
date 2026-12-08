@@ -1,3 +1,4 @@
+import { rngFrom, shuffle } from '../engine/rng';
 import { DOMAINS, type Domain } from '../graph/schema';
 
 export const TOPICS: Record<Domain, { label: string; color: string }> = {
@@ -32,4 +33,11 @@ export function isTopic(value: unknown): value is Domain {
 
 export function topicLabel(topic?: Domain): string {
   return topic ? TOPICS[topic].label : 'Mixed topics';
+}
+
+const ROTATION = shuffle(rngFrom('featured-topics'), [...DOMAINS]);
+
+/** Three topics to put up front, changing every day and working through them all. */
+export function featuredTopics(day: number, count = 3): Domain[] {
+  return Array.from({ length: count }, (_, i) => ROTATION[(day * count + i) % ROTATION.length]);
 }

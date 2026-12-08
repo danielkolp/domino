@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES, type Difficulty } from '../../config/difficulty';
-import { topicLabel } from '../../config/topics';
+import { featuredTopics, topicLabel } from '../../config/topics';
+import { dailyNumber, todayKey } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
 import { Pips } from '../components/DominoTile';
 import { TopicPicker } from '../components/TopicPicker';
 import { useMedia } from '../hooks/useMedia';
 
-const featured: Domain[] = ['lol', 'soccer', 'pop'];
-const otherTopics = DOMAINS.filter((topic) => !featured.includes(topic))
-  .sort((a, b) => topicLabel(a).localeCompare(topicLabel(b)));
+const byLabel = [...DOMAINS].sort((a, b) => topicLabel(a).localeCompare(topicLabel(b)));
 const difficulties = Object.keys(DIFFICULTIES) as Difficulty[];
 
 const ANSWER_MODES = [
@@ -33,6 +32,8 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const phone = useMedia('(max-width: 767px)');
   const difficulty = settings.difficulty ?? 'classic';
+  const featured = featuredTopics(dailyNumber(todayKey()));
+  const otherTopics = byLabel.filter((topic) => !featured.includes(topic));
   // Each option plays its scene when it is picked (the current choices once on opening).
   const [plays, setPlays] = useState<Record<string, number>>(() => ({ [answerMode(settings)]: 1, [difficulty]: 1 }));
   const play = (id: string) => setPlays((previous) => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));

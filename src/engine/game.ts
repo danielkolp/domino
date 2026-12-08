@@ -5,7 +5,7 @@ import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
 import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
-import { explain, extraQuestionsFor, questionsFor, type Question } from './questions';
+import { easyAnchors, explain, extraQuestionsFor, questionsFor, type Question } from './questions';
 import { hash, rngFrom, shuffle, type Rng } from './rng';
 import { partnerFor, riskyPool, RISKY } from './routes';
 import { MAX_LEVEL, multAt } from './score';
@@ -342,6 +342,7 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
   const previousFamily = previousRel === undefined ? undefined : relFamily(previousRel);
   let best: Active | null = null;
   let bestCost = Infinity;
+  let bestStale = false;
   for (const allowDeadEnds of [false, true]) {
     for (const [stage, ids] of stages.entries()) {
       if (!ids.length) continue;
@@ -358,6 +359,7 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
       if (cost < bestCost) {
         best = active;
         bestCost = cost;
+        bestStale = stale;
       }
       if (distance <= tolerance && !stale) {
         if (previousFamily && best && relFamily(best.picked.question.rel) === previousFamily) {
@@ -379,6 +381,16 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
         return best;
       }
     }
+  }
+  // One topic on Easy runs out of linked clues quickly. Rather than ask last run's
+  // again, jump to a written clue in the same topic that hasn't come up lately.
+  if ((!best || bestStale) && allowFresh && run.expandedVariety && run.topic && run.difficulty === 'relaxed' && !need) {
+    const known = new Set(run.recentPrompts);
+    const ctx = pickContext(g, run, tier, transitionRng(run, 'quiz-jump'), true, need);
+    const picked = pickQuestion(g, easyAnchors(g, run.topic).filter((id) => !visitedSubjects.has(id)), {
+      ...ctx, expansionOnly: true, admit: (q) => !known.has(promptKey(q)),
+    });
+    if (picked) return activeFrom(g, picked, base(picked.question.subject, { via: from, topicPivot: true }), need);
   }
   if (best) return best;
 
@@ -445,6 +457,8 @@ function starterPool(g: Graph): Map<Domain, string[]> {
   return m;
 }
 
+const TOPIC_MEMORY = 12;
+
 export function startRun(g: Graph, opts: StartOptions): Run {
   const difficulty = opts.mode === 'free' ? opts.difficulty : undefined;
   const topic = opts.mode === 'free' ? opts.topic : undefined;
@@ -462,7 +476,10 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     used: [],
     usedQuestions: [],
     usedPrompts: [],
-    ...(opts.mode === 'free' && opts.recentPrompts?.length && !opts.challenge && !opts.opening && { recentPrompts: opts.recentPrompts }),
+    // A topic's pool is small: remembering hundreds of clues would mark every one stale
+    // and leave nothing to prefer, so only about the last run counts there.
+    ...(opts.mode === 'free' && opts.recentPrompts?.length && !opts.challenge && !opts.opening
+      && { recentPrompts: topic ? opts.recentPrompts.slice(-TOPIC_MEMORY) : opts.recentPrompts }),
     ...(opts.expandedVariety && opts.mode === 'free' && !crowd && !opts.challenge && !opts.opening && { expandedVariety: true }),
     active: null,
     ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false } }),

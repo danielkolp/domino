@@ -10,7 +10,7 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Time', body: <>Each clue’s clock starts when it appears. The run ends when you give a wrong answer or run out of time.</> },
   {
     head: 'Spelling',
-    body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game checks Wikidata for it, and the clock waits.</>,
+    body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game looks it up, and the clock waits.</>,
   },
   {
     head: 'Several',

@@ -317,7 +317,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     if (attempts.current.qid !== clueKey) attempts.current = { qid: clueKey, keys: new Set() };
     const normalized = key(typed);
     if (attempts.current.keys.has(normalized)) {
-      refuse('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
+      refuse('That one doesn’t count for this clue. Try another.', clueKey, clueId, typed);
       return;
     }
     if (allowance < 500) {
@@ -343,7 +343,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     }
     if (result.status === 'no-match') {
       attempts.current.keys.add(normalized);
-      refuse('Wikidata doesn’t list that for this clue. Try another.', clueKey, clueId, typed);
+      refuse('That one doesn’t count for this clue. Try another.', clueKey, clueId, typed);
       return;
     }
     const res = source.acceptExternal(runRef.current, result.answer, typed, ms, clueId);
@@ -795,7 +795,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                     : prev?.spellingCorrected && prevName
                       ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
                       : prev?.verified && prevName
-                      ? <span style={{ color: 'var(--ink)' }}>Verified on Wikidata: <strong>{prevName}</strong>.</span>
+                      ? <span style={{ color: 'var(--ink)' }}><strong>{prevName}</strong> counts.</span>
                       : active?.need ? <>{got.length} of {active.need} · every correct answer counts</>
                       : run.multi ? 'Single-answer round'
                       : compact || run.chain.length ? '' : '↵ Submit · Typos forgiven · No repeats'}

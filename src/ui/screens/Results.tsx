@@ -212,7 +212,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                     </>
                   )}
                   {over!.correction && <p className="res-text"><RichText text={over!.correction} /></p>}
-                  {over!.explanation && <p className="res-text"><RichText text={over!.explanation} /></p>}
+                  {over!.explanation && !over!.explanation.startsWith('The answer is ') && <p className="res-text"><RichText text={over!.explanation} /></p>}
                   <ReportMissing run={run} matchedName={over!.wrongId ? name(over!.wrongId) : undefined} />
                 </>
               )}
@@ -252,7 +252,6 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                               l === top && n > 1 && 'your best',
                               l.route === 'risky' && `risky ×${l.mult ?? 1}`,
                               l.route === 'ricochet' && 'after a ricochet',
-                              l.verified && 'checked on Wikidata',
                             ].filter(Boolean).join(' · ')}
                           </span>
                         </p>

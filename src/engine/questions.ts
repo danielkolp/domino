@@ -22,6 +22,8 @@ export interface Question {
   answerSource?: string;
   explanation?: string;
   easyVariety?: boolean;
+  /** Too plain for Medium and up: asked only while the run is holding to Easy. */
+  easyOnly?: boolean;
   base: number;
   label: string;
   answerTypes: EType[];
@@ -214,6 +216,11 @@ const COMPLETE_RECORDS = new Set(['started_at', 'scored_at']);
 export function extraQuestionsFor(g: Graph, node: string, topic?: Domain): Question[] {
   const qs = varietyBank(g).get(node) ?? [];
   return topic ? qs.filter((q) => q.domain === topic) : qs;
+}
+
+/** Every subject holding a written Easy clue in a topic. */
+export function easyAnchors(g: Graph, topic: string): string[] {
+  return [...varietyBank(g)].filter(([, qs]) => qs.some((q) => q.easyOnly && q.domain === topic)).map(([id]) => id).sort();
 }
 
 export function answerable(g: Graph, q: Question, offline = false): boolean {

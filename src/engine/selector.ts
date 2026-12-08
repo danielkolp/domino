@@ -377,6 +377,7 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
     // Added clue families rotate; a dense fact table must never dominate a chain.
     if (!ctx.prefilter && q.explanation && (ctx.relCounts?.get(q.rel) ?? 0) >= 1) continue;
     if (ctx.prefilter && !ctx.prefilter(q)) continue;
+    if (q.easyOnly && !ctx.easy && !ctx.prefilter) continue;
     if (ctx.easy && !easyEnough(g, q, !!ctx.topic)) continue;
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
     // The answer must not have been handed over by the previous question ("opposite of luge" → "skeleton" → "opposite of skeleton").

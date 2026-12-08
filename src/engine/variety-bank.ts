@@ -1,6 +1,7 @@
 import countries from '../graph/data/open-countries.snapshot.json';
 import type { Graph } from '../graph/graph';
 import type { Domain, EType } from '../graph/schema';
+import { EASY_CLUES } from './easy-clues';
 import { key } from './normalize';
 import type { Question } from './questions';
 
@@ -83,6 +84,12 @@ const symbols = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr 
   'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu ' +
   'Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr ' +
   'Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og').split(' ');
+/** The maths answers are digits in the archive; players type words too. */
+const NUMBER_WORDS: Record<string, string[]> = {
+  0: ['zero'], 2: ['two'], 3: ['three'], 4: ['four'], 5: ['five'], 9: ['nine'], 13: ['thirteen'],
+  25: ['twenty five'], 49: ['forty nine'], 64: ['sixty four'], 100: ['hundred', 'one hundred', 'a hundred'],
+  144: ['one hundred and forty four', 'one hundred forty four'],
+};
 const banks = new WeakMap<Graph, Map<string, Question[]>>();
 
 export function varietyBank(g: Graph): ReadonlyMap<string, Question[]> {
@@ -109,6 +116,21 @@ export function varietyBank(g: Graph): ReadonlyMap<string, Question[]> {
     const domain = g.entities.get(anchor)?.domain;
     if (!domain) continue;
     add(anchor, answer, family, prompt, [answer], explanation, domain, easy ? 2.1 : 3.1, easy);
+  }
+
+  // Easy-only clues, one per anchor in a run so a topic's list rotates.
+  for (const [domain, clues] of Object.entries(EASY_CLUES) as [Domain, (typeof EASY_CLUES)[Domain] & object][]) {
+    for (const [i, [anchor, answer, text]] of clues.entries()) {
+      if (!g.entities.has(answer)) continue;
+      const before = bank.get(anchor)?.length ?? 0;
+      add(anchor, `${domain}${i}`, `quiz_${anchor}`, text, [answer], `The answer is ${g.entities.get(answer)!.name}.`, domain, 2.1, true);
+      const added = bank.get(anchor);
+      if (!added || added.length === before) continue;
+      const q = added[added.length - 1];
+      q.easyOnly = true;
+      const words = NUMBER_WORDS[g.entities.get(answer)!.name];
+      if (words) q.answerAliases = words.map((name) => ({ name, id: answer }));
+    }
   }
 
   // Only use names the bundled country catalog resolves unambiguously.

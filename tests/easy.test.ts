@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { featuredTopics } from '../src/config/topics';
+import { EASY_CLUES } from '../src/engine/easy-clues';
+import { judge } from '../src/engine/matcher';
+import { DOMAINS } from '../src/graph/schema';
 import { easyEnough } from '../src/engine/easy';
 import { startRun, submit } from '../src/engine/game';
-import { questionsFor } from '../src/engine/questions';
+import { extraQuestionsFor, questionsFor } from '../src/engine/questions';
 import { getGraph } from '../src/graph/index';
 
 const g = getGraph();
@@ -34,4 +38,22 @@ describe('Easy asks what most people can answer', () => {
       .map((q) => q.text)).size;
     expect(pool(true)).toBeGreaterThan(pool(false) + 8);
   }, 60_000);
+
+  it('asks only clues that exist, and takes numbers as words', () => {
+    for (const clues of Object.values(EASY_CLUES)) {
+      for (const [anchor, answer, text] of clues!) {
+        const q = extraQuestionsFor(g, anchor).find((x) => x.text === text);
+        expect(q, text).toBeDefined();
+        expect(judge(g, q!, g.entities.get(answer)!.name, new Set()).kind, text).toBe('accept');
+      }
+    }
+    const even = extraQuestionsFor(g, 'math_primes_under_100').find((q) => q.text.includes('even prime'))!;
+    expect(judge(g, even, 'two', new Set()).kind).toBe('accept');
+  }, 60_000);
+
+  it('features different topics each day and gets round to all of them', () => {
+    expect(featuredTopics(9)).not.toEqual(featuredTopics(8));
+    const seen = new Set(Array.from({ length: DOMAINS.length }, (_, day) => featuredTopics(day)).flat());
+    expect(seen.size).toBe(DOMAINS.length);
+  });
 });
