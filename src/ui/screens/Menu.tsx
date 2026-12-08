@@ -157,10 +157,10 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
         </h2>
         <div className="menu-byline">
           <div>
-            <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
+            <div className="menu-byline-lead text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
               Answer “Japan” and the next question is about Japan.
             </div>
-            <div className="mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
+            <div className="menu-byline-sub mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
               Rare answers score more. Pick Risky clues to multiply them.
             </div>
           </div>

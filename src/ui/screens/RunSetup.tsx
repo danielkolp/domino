@@ -48,6 +48,7 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
       className="run-setup"
       aria-labelledby="run-setup-title"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <form onSubmit={(e) => { e.preventDefault(); onStart(); }}>
         <header className="run-setup-head">

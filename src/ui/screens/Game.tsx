@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../../audio/sound';
+import { haptic } from '../haptics';
 import { BUILD } from '../../build';
 import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
@@ -185,6 +186,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       setCollapsing(true);
       sound.stopTension();
       sound.shatter(r.chain.length);
+      haptic.broke();
       finishTimer.current = window.setTimeout(() => finish(r), reduce ? 450 : COLLAPSE_MS);
     },
     [finish, reduce],
@@ -238,8 +240,26 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
   const refocus = () => input.current?.focus({ preventScroll: true });
 
+  // The phone's Quit is a small icon in a corner: once there is a chain to lose it needs a second tap.
+  const [quitArmed, setQuitArmed] = useState(false);
+  useEffect(() => {
+    if (!quitArmed) return;
+    const t = window.setTimeout(() => setQuitArmed(false), 2800);
+    return () => window.clearTimeout(t);
+  }, [quitArmed]);
+  const quit = () => {
+    if (compact && !quitArmed && run.chain.length > 0 && !collapsing && !run.over) {
+      setQuitArmed(true);
+      haptic.warn();
+      setFeedback({ msg: 'Tap ✕ again to quit this run.', key: Date.now(), calm: true });
+      return;
+    }
+    onQuit();
+  };
+
   const reject = (msg: string) => {
     sound.reject();
+    haptic.bad();
     setFeedback({ msg, key: Date.now() });
     input.current?.select();
   };
@@ -296,6 +316,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     // Points and rarity are the engine's; the feed only words them.
     const a = awardFor(next.chain, scoreBest);
     sound.place(tierIndex);
+    haptic.good(!!a && a.kind !== 'tick');
     if (a?.kind === 'tick') sound.pip(heatOf(next.chain).quick - 1);
     else if (a) sound.fanfare(a.kind);
     setAward(a);
@@ -559,7 +580,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
           >
             {compact ? <SoundIcon off={muted} /> : <>SOUND {muted ? 'OFF' : 'ON'}</>}
           </button>
-          <button type="button" className={compact ? 'game-util game-icon' : 'game-util'} onClick={onQuit} aria-label={compact ? 'Quit the run' : undefined}>
+          <button type="button" className={compact ? 'game-util game-icon' : 'game-util'} onClick={quit} data-armed={quitArmed} aria-label={compact ? (quitArmed ? 'Tap again to quit the run' : 'Quit the run') : undefined}>
             {compact ? <CloseIcon /> : <><span className="key-hint">ESC </span>QUIT</>}
           </button>
         </div>

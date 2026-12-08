@@ -1783,8 +1783,16 @@
 /* The menu's controls sit inline on a desktop; they become their own row on a phone. */
 .menu-controls { display: contents; }
 
+/* ---------- Menu on a phone: an app home screen ---------- */
+/* One screen that never scrolls: header, the tile scene filling what is left, the title, and the
+   actions in the thumb zone at the bottom (Start run is the big one). */
 @media (max-width: 767px) {
+  .menu {
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
   .menu-top {
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     row-gap: 12px;
@@ -1792,24 +1800,70 @@
   }
   .menu-lead { display: contents; }
   .menu-stats { margin-left: auto; }
-  .menu-controls {
-    order: 3;
-    flex: 1 0 100%;
-    display: flex;
-    gap: 8px;
-  }
-  .menu-controls .gravity-slider { flex: 1; min-width: 0; }
+  .menu-controls { order: 3; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .menu-controls .gravity-slider { flex: 1 1 150px; min-width: 0; }
   .menu-controls .gravity-slider input[type='range'] { flex: 1; width: auto; min-width: 0; }
-  /* The scene is a band, not a page: shorter, so the actions are above the fold, and faded into the page. */
+
+  /* The scene takes the space the rest leaves, and fades into the page at both ends. */
   .menu-dominoes {
-    height: clamp(170px, 27svh, 260px);
-    margin-top: -4px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+    flex: 1 1 0;
+    min-height: 110px;
+    height: auto;
+    margin: 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 18%, #000 82%, transparent 100%);
   }
-  .menu-tagline { margin-top: 6px; }
-  .menu-tagline h2 { font-size: clamp(28px, 8vw, 38px); }
-  .menu-actions { margin-top: 18px; }
+  .menu-tagline { flex: none; margin: 0 var(--pad); }
+  .menu-tagline h2 { font-size: clamp(26px, 7.4vw, 34px); }
+  .menu-byline { margin-top: 10px; }
+  .menu-byline-lead { font-size: 14px; }
+  .menu-byline-sub { display: none; }
+  @media (max-height: 640px) { .menu-byline { display: none; } }
+
+  .menu-actions { flex: none; margin: 16px 16px 0; }
+  .menu-actions ul { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0; border-left: 0; }
+  .menu-action {
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 8px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    background: rgba(236, 230, 216, 0.05);
+    font-size: 15px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    align-items: center;
+    transition: transform 90ms ease-out, background-color 120ms, border-color 120ms;
+  }
+  .menu-action .key { display: none; }
+  .menu-action:active { transform: scale(0.97); background: rgba(236, 230, 216, 0.1); }
+  .menu-actions li:first-child,
+  .menu-actions li:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .menu-actions li { display: flex; }
+  .menu-action.primary {
+    min-height: 64px;
+    margin: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 26px;
+    letter-spacing: -0.045em;
+  }
+  .menu-action.primary .label { padding: 0; background: none; color: inherit; }
+  .menu-action.primary:active { background: var(--ink); }
+  .menu-foot {
+    flex: none;
+    position: relative;
+    inset: auto;
+    margin: 12px var(--pad) calc(12px + env(safe-area-inset-bottom, 0px));
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    pointer-events: auto;
+  }
+  .menu-foot .micro { font-size: 10px; letter-spacing: 0.04em; }
 }
 
 /* ---------- Game on a phone ---------- */
@@ -1829,6 +1883,7 @@
 .game-root[data-compact='true'] .game-header { padding-top: 10px; padding-bottom: 2px; }
 .game-root .game-icon { min-width: var(--control-sm); justify-content: center; padding: 0; border-color: transparent; }
 .game-root .game-icon:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.game-root .game-icon[data-armed='true'] { color: var(--signal); border-color: var(--signal); }
 
 /* Score and clock: one tidy row with room to breathe, divided from the question by a hairline. */
 .game-root[data-compact='true'] .game-main { padding-left: 20px; padding-right: 20px; }
@@ -1861,3 +1916,71 @@
 .game-root[data-compact='true'] .game-field .game-submit:disabled { opacity: 0.35; }
 .game-root[data-compact='true'] .game-field .game-submit:active:not(:disabled) { transform: translateY(1px); }
 .game-root[data-compact='true'] .game-answer-form .game-util { border-color: transparent; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Phone: the page behaves like an app ---------- */
+@media (pointer: coarse), (max-width: 767px) {
+  /* No rubber-banding, no pull-to-refresh, no flashing taps, no accidental text selection or zoom. */
+  html, body { overscroll-behavior: none; }
+  body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  * { -webkit-tap-highlight-color: transparent; }
+  button, a, label, summary, [role='button'] { touch-action: manipulation; }
+  input, textarea, [contenteditable='true'], .selectable { -webkit-user-select: text; user-select: text; }
+  .atlas, .howto, .topic-list, .setup-controls, .lb-body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+}
+
+/* Opened from the home screen the status bar is translucent and the page runs under it. */
+@supports (padding: env(safe-area-inset-top)) {
+  .atlas, .howto { padding-top: env(safe-area-inset-top); }
+}
+
+@media (max-width: 767px) {
+  /* Screens arrive instead of snapping in. */
+  .menu, .atlas, .game-root { animation: screen-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  @keyframes screen-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+}
+
+/* ---------- Setup as a bottom sheet on a phone ---------- */
+@media (max-width: 620px) {
+  .run-setup {
+    inset: auto 0 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+    animation: sheet-up 0.32s cubic-bezier(0.2, 0.85, 0.2, 1) both;
+  }
+  .run-setup form { max-height: calc(92dvh - 56px - env(safe-area-inset-bottom, 0px)); }
+  .run-setup-head kbd { display: none; }
+  .run-setup::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto 10px;
+    border-radius: 2px;
+    background: rgba(236, 230, 216, 0.28);
+  }
+  .run-setup::backdrop { background: rgba(7, 7, 6, 0.7); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: sheet-fade 0.25s ease-out both; }
+  @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu, .atlas, .game-root, .run-setup, .run-setup::backdrop { animation: none !important; }
+}
+
+/* Keyboard shortcuts mean nothing on a touch screen. */
+@media (pointer: coarse), (max-width: 767px) {
+  .atlas-btn .key, .menu-action .key, .howto-close kbd, .run-setup-head kbd { display: none; }
+}
