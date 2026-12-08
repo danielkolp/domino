@@ -5,6 +5,7 @@ import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
 import { Pips } from '../components/DominoTile';
 import { TopicPicker } from '../components/TopicPicker';
+import { useMedia } from '../hooks/useMedia';
 
 const featured: Domain[] = ['lol', 'soccer', 'pop'];
 const otherTopics = DOMAINS.filter((topic) => !featured.includes(topic))
@@ -30,6 +31,7 @@ interface Props {
 
 export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const phone = useMedia('(max-width: 767px)');
   const difficulty = settings.difficulty ?? 'classic';
   // Each option plays its scene when it is picked (the current choices once on opening).
   const [plays, setPlays] = useState<Record<string, number>>(() => ({ [answerMode(settings)]: 1, [difficulty]: 1 }));
@@ -56,7 +58,21 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
         </header>
         <div className="setup-controls">
           <span className="setup-label" id="run-topic-label">Topic</span>
-          <TopicPicker
+          {phone ? (
+            <select
+              aria-labelledby="run-topic-label"
+              value={settings.topic ?? ''}
+              onChange={(e) => onSettings({ ...settings, topic: (e.target.value || undefined) as Domain | undefined })}
+            >
+              <option value="">All topics</option>
+              <optgroup label="Featured topics">
+                {featured.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
+              </optgroup>
+              <optgroup label="More topics">
+                {otherTopics.map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}
+              </optgroup>
+            </select>
+          ) : <TopicPicker
             value={settings.topic}
             labelledBy="run-topic-label"
             groups={[
@@ -64,7 +80,7 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
               { label: 'More topics', topics: otherTopics },
             ]}
             onChange={(topic) => onSettings({ ...settings, topic })}
-          />
+          />}
           <fieldset className="setup-difficulty">
             <legend className="setup-label">Answers per question</legend>
             <div className="difficulty-options">

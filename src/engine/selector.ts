@@ -4,7 +4,7 @@ import type { Graph } from '../graph/build';
 import type { Domain } from '../graph/schema';
 import { key, words } from './normalize';
 import { canPluralize } from './plural';
-import { askableFor, type Question } from './questions';
+import { askableFor, extraQuestionsFor, type Question } from './questions';
 import type { Rng } from './rng';
 
 export interface PickContext {
@@ -13,6 +13,8 @@ export interface PickContext {
   /** Normalised text of every prompt already asked this run. */
   usedPrompts?: ReadonlySet<string>;
   recentPrompts?: string[];
+  expandedVariety?: boolean;
+  expansionOnly?: boolean;
   recentDomains: Domain[];
   /** Domains of the last few questions, newest first (see SELECTOR.domainWindow). */
   domainHistory?: Domain[];
@@ -369,7 +371,11 @@ export function candidates(g: Graph, node: string, ctx: PickContext): Picked[] {
   // An obscure subject is only acceptable when the question asks for something familiar.
   const subjectOk = ctx.allowDeadEnds || subject.fame >= minSubjectFame || subject.type === 'hub';
   if (!subjectOk) return res;
-  for (const q of askableFor(g, node, ctx.topic, ctx.offline)) {
+  const baseQuestions = ctx.expansionOnly ? [] : askableFor(g, node, ctx.topic, ctx.offline);
+  const extra = ctx.expandedVariety && !ctx.offline ? extraQuestionsFor(g, node, ctx.topic) : [];
+  for (const q of extra.length ? [...baseQuestions, ...extra] : baseQuestions) {
+    // Added clue families rotate; a dense fact table must never dominate a chain.
+    if (!ctx.prefilter && q.explanation && (ctx.relCounts?.get(q.rel) ?? 0) >= 1) continue;
     if (ctx.prefilter && !ctx.prefilter(q)) continue;
     if (ctx.easy && !easyEnough(g, q)) continue;
     let open = availableAnswers(g, q, usedPlus, ctx.usedQuestions, ctx.usedPrompts);
@@ -488,7 +494,17 @@ export function pickQuestion(g: Graph, node: string | string[], ctx: PickContext
   const scored = cands
     .map((c) => ({ c, s: score(c, ctx) + (ctx.rng() - 0.5) * SELECTOR.jitter }))
     .sort((x, y) => y.s - x.s);
-  const top = scored.slice(0, SELECTOR.topWeights.length);
+  // Keep one entry per clue family in the weighted draw when they are close in
+  // quality. A large cast or code table shouldn't get several lottery tickets.
+  const families = new Set<string>();
+  const shortlist = ctx.expandedVariety ? scored.filter(({ c, s }) => {
+    if (s < scored[0].s - 1.35) return false;
+    const family = relFamily(c.question.rel);
+    if (families.has(family)) return false;
+    families.add(family);
+    return true;
+  }) : scored;
+  const top = shortlist.slice(0, SELECTOR.topWeights.length);
   const weights = SELECTOR.topWeights.slice(0, top.length);
   const total = weights.reduce((acc, w) => acc + w, 0);
   let r = ctx.rng() * total;

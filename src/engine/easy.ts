@@ -38,6 +38,7 @@ function famousAnswers(g: Graph, q: Question, need: number): boolean {
 }
 
 export function easyEnough(g: Graph, q: Question): boolean {
+  if (q.easyVariety) return true;
   if (q.dir === 'edge' || q.dir === 'edgeInv') return false;
   const subject = g.entities.get(q.subject)!;
   const household = HOUSEHOLD.has(key(subject.name));
