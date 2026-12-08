@@ -37,7 +37,12 @@ function famousAnswers(g: Graph, q: Question, need: number): boolean {
   return false;
 }
 
-export function easyEnough(g: Graph, q: Question): boolean {
+/**
+ * `topical`: the player picked one topic. The broad rules leave most topics a dozen
+ * clues, asked every run, so a famous subject with two household answers also counts
+ * ("Name a Japanese car manufacturer.").
+ */
+export function easyEnough(g: Graph, q: Question, topical = false): boolean {
   if (q.easyVariety) return true;
   if (q.dir === 'edge' || q.dir === 'edgeInv') return false;
   const subject = g.entities.get(q.subject)!;
@@ -48,6 +53,7 @@ export function easyEnough(g: Graph, q: Question): boolean {
   }
   // Naming a country's continent is fair for any well-known country, and keeps the chain linked.
   if (q.rel === 'in_continent' && q.dir === 'fwd' && subject.type === 'country' && subject.fame >= 4) return true;
+  if (topical && (subject.type === 'hub' || subject.fame === 5) && famousAnswers(g, q, 2)) return true;
   if (q.group || !q.text.startsWith('Name ')) return false;
   if (EVERYDAY.has(q.subject)) return true;
   const category = subject.type === 'hub';

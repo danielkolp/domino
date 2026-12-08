@@ -352,8 +352,8 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
       // Widen to other linked subjects if the direct clue misses the difficulty target.
       // Favor short pivots and answers that have another question behind them.
       const distance = Math.abs(picked.difficulty - tier.target);
-      // Easy's pool is narrower, so a clue from a recent run is worth walking further to avoid.
-      const stale = run.difficulty === 'relaxed' && !!run.recentPrompts?.includes(promptKey(picked.question));
+      // Easy and single-topic runs have narrow pools, so a clue from a recent run is worth walking further to avoid.
+      const stale = (run.difficulty === 'relaxed' || !!run.topic) && !!run.recentPrompts?.includes(promptKey(picked.question));
       const cost = distance + stage * 0.22 + (allowDeadEnds ? 0.35 : 0) + (stale ? 2 : 0);
       if (cost < bestCost) {
         best = active;
@@ -736,7 +736,7 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   const oldFamily = run.expandedVariety && ctx.lastRel ? relFamily(ctx.lastRel) : undefined;
   const options = shuffle(rng, pool.filter((p) => Math.abs(p.difficulty - tier.target) <= RISKY.safeWindow
     && (!oldFamily || relFamily(next.picked.question.rel) === oldFamily || relFamily(p.question.rel) !== oldFamily)
-    && (!ctx.easy || easyEnough(g, p.question))
+    && (!ctx.easy || easyEnough(g, p.question, !!run.topic))
     && !recent.has(promptKey(p.question)) && p.question.id !== next.picked.question.id))
     .sort((a, b) => band(a) - band(b));
   let tries = 0;

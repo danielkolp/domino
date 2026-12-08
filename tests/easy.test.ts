@@ -25,4 +25,13 @@ describe('Easy asks what most people can answer', () => {
     expect(easyEnough(g, borders('France'))).toBe(true);
     expect(easyEnough(g, borders('Azerbaijan'))).toBe(false);
   });
+
+  it('gives a single-topic run more than a dozen clues to draw on', () => {
+    const pool = (topical: boolean) => new Set([...g.entities.values()]
+      .filter((e) => e.type === 'hub' || e.fame === 5)
+      .flatMap((e) => questionsFor(g, e.id))
+      .filter((q) => q.domain === 'technology' && easyEnough(g, q, topical))
+      .map((q) => q.text)).size;
+    expect(pool(true)).toBeGreaterThan(pool(false) + 8);
+  }, 60_000);
 });
