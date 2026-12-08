@@ -1781,3 +1781,110 @@
   .compare-cell { flex-wrap: wrap; gap: 0 8px; }
   .compare-row[data-split='true'] .compare-step { font-size: 9.5px; }
 }
+
+/* App-sized phone screens: flexible art, pinned actions and touch-size targets. */
+.atlas-mobile-nav { display: none; }
+@media (max-width: 767px) {
+  .menu, .atlas { inset: 0 0 auto; height: var(--vvh, 100dvh); }
+  .menu { min-height: 0; overflow: clip; --pad: max(14px, 4vw); padding-top: env(safe-area-inset-top); }
+  .menu-top { flex: none; padding-block: 8px; }
+  .menu-top > div { gap: 7px; }
+  .menu-dominoes { flex: 1 1 0; min-height: 0; height: auto; }
+  .menu-tagline { order: 1; flex: none; margin: 8px var(--pad) 0; }
+  .menu-tagline h2 { font-size: clamp(24px, 7vw, 45px); }
+  .menu-byline { display: none; }
+  .menu-actions { flex: none; margin: 6px var(--pad) 0; }
+  .menu-actions ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; padding: 0; border: 0; }
+  .menu-actions li:has(.primary) { grid-column: 1 / -1; }
+  .menu-action { min-height: 44px; padding: 4px 6px; border: 1px solid var(--rule); justify-content: center; font-size: clamp(13px,4.3vw,20px); text-align: center; }
+  .menu-action.primary { min-height: 48px; background: var(--accent); color: var(--accent-ink); font-size: 27px; }
+  .menu-action .key, .atlas-btn .key { display: none; }
+  .menu-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .menu-action:focus-visible::before { display: none; }
+  .menu-foot { flex: none; margin: 6px var(--pad) 0; flex-direction: row; align-items: center; gap: 4px 10px; }
+  .menu-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+
+  .run-setup { box-sizing: border-box; width: min(500px, calc(100% - 20px)); max-height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px); padding: 12px; overflow: auto; }
+  .run-setup form { max-height: none; }
+  .run-setup .setup-controls { overflow: visible; }
+  .run-setup-head { padding-bottom: 6px; }
+  .run-setup-head button { min-height: 44px; }
+  .run-setup-head kbd, .setup-start > span { display: none; }
+  .run-setup .setup-label { margin: 7px 0 4px; }
+  .run-setup .difficulty-options { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  .run-setup .mode-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .run-setup .difficulty-option > span, .run-setup .difficulty-option:not([data-mode='deathwish']) > span {
+    min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 4px; text-align: center;
+  }
+  .run-setup .difficulty-option svg, .run-setup .difficulty-option :is(small,.option-scene,.deathwish-scene) { display: none; }
+  .run-setup .deathwish-copy { align-self: center; }
+  .run-setup .setup-start { margin-top: 9px; min-height: 48px; justify-content: center; }
+
+  .game-root[data-compact='true'] .game-entry { display: flex; align-items: stretch; gap: 8px; }
+  .game-root .game-field { flex: 1; min-width: 0; }
+  .game-root .answer { min-height: 44px; width: 100%; }
+  .game-root[data-compact='true'] .game-origin { margin-bottom: 7px; }
+  .game-root[data-compact='true'] .game-prompt h1 { max-width: none !important; overflow-wrap: anywhere; }
+  .game-root[data-compact='true'] .game-question { padding-bottom: 4px; }
+  .game-root[data-compact='true'] .game-feedback { margin-top: 3px; align-items: center; gap: 8px; }
+  .game-root[data-compact='true'] .game-util, .game-root[data-compact='true'] .report-btn { min-height: 44px; }
+  .game-root[data-short='true'] header { padding-top: 2px; align-items: center; }
+  .game-root[data-short='true'] header [title="Best score for this kind of run"] { display: none; }
+  .game-root[data-short='true'] .game-hud { align-items: center; }
+  .game-root[data-short='true'] .game-hud > div:first-child,
+  .game-root[data-short='true'] .game-hud-side { display: flex; flex-direction: row; gap: 7px; align-items: center; }
+  .game-root[data-short='true'] .game-score-number { font-size: 22px !important; }
+  .game-root[data-short='true'] .game-hud-side > .micro,
+  .game-root[data-short='true'] .game-toast,
+  .game-root[data-short='true'] .game-hud-meta .mult-ladder,
+  .game-root[data-short='true'] .ricochet-text small { display: none; }
+  .game-root[data-short='true'] .ricochet { padding: 0 6px; margin: 0; min-height: 44px; gap: 4px; }
+  .game-root[data-short='true'] .ricochet-icon { display: none; }
+  .game-root[data-short='true'] .ricochet-text strong { font-size: 12px; }
+  .game-root[data-short='true'] .route-option { min-height: 50px; }
+  .game-root[data-short='true'] .game-question { padding-block: 2px; }
+
+  .atlas { display: flex; flex-direction: column; overflow: clip; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .atlas-mobile-nav { display: flex; flex: none; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--rule); }
+  .atlas-mobile-nav button { flex: 1; min-height: 44px; background: transparent; color: var(--ink); border: 1px solid var(--rule); font: 700 13px var(--font-display); }
+  .atlas-mobile-nav button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .atlas-spread { display: flex; flex: 1; min-height: 0; width: 100%; }
+  .atlas-page { flex: 1; min-height: 0; padding: 10px 14px; }
+  .atlas-score-page { overflow: hidden; }
+  .atlas-details-page { overflow: auto; overscroll-behavior: contain; }
+  .atlas[data-pane="score"] .atlas-details-page,
+  .atlas:not([data-pane="score"]) .atlas-score-page,
+  .atlas:not([data-pane="route"]) .atlas-route-pane,
+  .atlas:not([data-pane="answer"]) .atlas-break,
+  .atlas:not([data-pane="board"]) .atlas-board,
+  .atlas-score-page .atlas-stats { display: none; }
+  .atlas-score-page > .mt-8 { margin-top: 10px; }
+  .atlas-score-page .atlas-number { font-size: clamp(52px,15vh,130px); line-height: .9; }
+  .atlas-score-page .atlas-verdict { margin-top: 7px; }
+  .atlas-score-page .atlas-head { padding-bottom: 4px; }
+  .atlas-score-page .atlas-top { margin-block: 8px 0; padding: 8px 0 0; }
+  .atlas-score-page .atlas-explain-sm { display: none; }
+  .atlas-score-page .atlas-top-line { margin: 4px 0; }
+  .atlas-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-top: auto; padding-top: 8px; }
+  .atlas-actions .atlas-btn { min-height: 44px; font-size: 13px; padding: 3px; }
+  .atlas-actions .atlas-btn.primary { grid-column: 1 / -1; min-height: 48px; }
+}
+@media (max-width: 767px) and (max-height: 650px) {
+  .atlas-score-page > .mt-6 { margin-top: 4px; }
+  .atlas-score-page > .mt-6:has(.chain-strip), .atlas-score-page .atlas-top { display: none; }
+}
+
+.atlas-mobile-stats { display: none; }
+@media (max-width: 767px) {
+  .atlas[data-pane="route"] .atlas-mobile-stats { display: block; }
+}
+@media (max-width: 767px) {
+  /* Leave room for descenders inside the short-viewport prompt; the desktop
+     display line-height is deliberately tighter than the rendered font box. */
+  .game-root[data-compact='true'] .game-prompt h1 { line-height: 1.12 !important; }
+  .game-root[data-compact='true'] .game-prompt { padding-bottom: 4px; }
+}
+@media (max-width: 767px) {
+  .game-root[data-tight='true'] .game-origin { display: none; }
+  .game-root[data-tight='true'] .game-hud-meta .heat-chip { display: none; }
+}

@@ -88,6 +88,8 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
   const linkTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const [pane, setPane] = useState<'score' | 'route' | 'answer' | 'board'>('score');
+  const boardEnabled = !!reportConfig();
 
   const n = run.chain.length;
   const over = run.over;
@@ -161,11 +163,72 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
   for (const l of run.chain) counts.set(l.domain, (counts.get(l.domain) ?? 0) + 1);
   const domains = [...counts.entries()].sort((a, b) => b[1] - a[1]);
 
+  const runStats = (
+            <table className="atlas-table">
+              <tbody>
+                {scored && (
+                  <tr>
+                    <th scope="row">Best score</th>
+                    <td>
+                      {isNewScoreBest && prevScoreBest > 0 ? (
+                        <>
+                          <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{prevScoreBest}</span>
+                          {'  '}
+                          <span style={{ color: 'var(--red)' }}>{scoreBest}</span>
+                        </>
+                      ) : (
+                        scoreBest
+                      )}
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <th scope="row">Longest chain</th>
+                  <td>
+                    {isNewBest ? (
+                      <>
+                        <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{pad3(prevBest)}</span>
+                        {'  '}
+                        <span style={{ color: 'var(--red)' }}>{pad3(best)}</span>
+                      </>
+                    ) : (
+                      pad3(best)
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Average answer</th>
+                  <td>{n ? `${avg.toFixed(1)} s` : '—'}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Deepest tier</th>
+                  <td>
+                    {tier.roman} · {tier.label}
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">{daily ? 'Challenge' : 'Seed'}</th>
+                  <td>{daily ? `#${pad3(daily)} · ${run.dateKey}` : run.seed.slice(0, 12).toUpperCase()}</td>
+                </tr>
+              </tbody>
+            </table>
+  );
+
   return (
-    <main className="atlas" aria-labelledby="results-title">
+    <main className="atlas" data-pane={pane} aria-label="Run results">
+      <nav aria-label="Results views" className="atlas-mobile-nav">
+        {([
+          ['score', 'Score'],
+          ['route', 'Route'],
+          ['answer', 'Last clue'],
+          ...(boardEnabled ? [['board', 'Board'] as const] : []),
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>{label}</button>
+        ))}
+      </nav>
       <div className="atlas-spread">
         {/* ---------------- Left page ---------------- */}
-        <section className="atlas-page">
+        <section className="atlas-page atlas-score-page">
           <Reveal i={0} className="atlas-head atlas-rule">
             <span className="atlas-folio">01</span>
             <span className="caps">Results of the run</span>
@@ -241,55 +304,8 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
             </Reveal>
           )}
 
-          <Reveal i={4} className="mt-auto pt-10">
-            <table className="atlas-table">
-              <tbody>
-                {scored && (
-                  <tr>
-                    <th scope="row">Best score</th>
-                    <td>
-                      {isNewScoreBest && prevScoreBest > 0 ? (
-                        <>
-                          <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{prevScoreBest}</span>
-                          {'  '}
-                          <span style={{ color: 'var(--red)' }}>{scoreBest}</span>
-                        </>
-                      ) : (
-                        scoreBest
-                      )}
-                    </td>
-                  </tr>
-                )}
-                <tr>
-                  <th scope="row">Longest chain</th>
-                  <td>
-                    {isNewBest ? (
-                      <>
-                        <span style={{ color: 'var(--muted)', textDecoration: 'line-through' }}>{pad3(prevBest)}</span>
-                        {'  '}
-                        <span style={{ color: 'var(--red)' }}>{pad3(best)}</span>
-                      </>
-                    ) : (
-                      pad3(best)
-                    )}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Average answer</th>
-                  <td>{n ? `${avg.toFixed(1)} s` : '—'}</td>
-                </tr>
-                <tr>
-                  <th scope="row">Deepest tier</th>
-                  <td>
-                    {tier.roman} · {tier.label}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">{daily ? 'Challenge' : 'Seed'}</th>
-                  <td>{daily ? `#${pad3(daily)} · ${run.dateKey}` : run.seed.slice(0, 12).toUpperCase()}</td>
-                </tr>
-              </tbody>
-            </table>
+          <Reveal i={4} className="mt-auto pt-10 atlas-stats">
+            {runStats}
           </Reveal>
 
           <Reveal i={5} className="atlas-actions">
@@ -316,8 +332,8 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
         </section>
 
         {/* ---------------- Right page ---------------- */}
-        <section className="atlas-page">
-          <Reveal i={6} className="atlas-head atlas-rule">
+        <section className="atlas-page atlas-details-page">
+          <Reveal i={6} className="atlas-head atlas-rule atlas-route-pane">
             <span className="atlas-folio">02</span>
             <span className="caps">The route</span>
             <span className="caps ml-auto" style={{ color: 'var(--muted)' }}>
@@ -325,7 +341,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
             </span>
           </Reveal>
 
-          <Reveal i={7} className="mt-4">
+          <Reveal i={7} className="mt-4 atlas-route-pane">
             <RouteDiagram
               origin={{ label: originEntity?.name ?? originId, domain: originEntity?.domain }}
               steps={steps}
@@ -350,6 +366,8 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
               </figure>
             )}
           </Reveal>
+
+          <div className="atlas-route-pane atlas-mobile-stats">{runStats}</div>
 
           <Reveal i={8} className="atlas-break">
             <div className="atlas-head atlas-rule">
@@ -400,7 +418,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
             )}
           </Reveal>
 
-          {reportConfig() && (
+          {boardEnabled && (
             <Reveal i={9} className="atlas-board">
               <div className="atlas-head atlas-rule">
                 <span className="atlas-folio">04</span>

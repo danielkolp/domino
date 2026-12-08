@@ -125,6 +125,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const reduce = useReducedMotion();
   const narrow = useMedia('(max-width: 767px)');
   const short = useShortViewport();
+  const tight = useShortViewport(300) && narrow;
   const compact = narrow || short;
 
   const forkAt = useRef(0);
@@ -463,10 +464,10 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const qLen = q ? plain(prompt).length : 0;
   const qSize = compact
     ? short
-      ? qLen > 80 ? 18 : qLen > 50 ? 21 : 24
+      ? qLen > 130 && tight ? 16 : qLen > 80 ? 18 : qLen > 50 ? 21 : 24
       : qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
-  const clueMinHeight = compact ? (short ? 52 : 90) : '2.3em';
+  const clueMinHeight = compact ? (short ? 0 : 64) : '2.3em';
   // The multiplier this round's answers earn, and how far the Risky ladder has climbed.
   const roundMult = active?.mult ?? 1;
   const level = run.classic?.level ?? 0;
@@ -501,6 +502,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       className="game-root relative flex flex-col overflow-hidden"
       data-compact={compact}
       data-short={short}
+      data-tight={tight}
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) refocus();
@@ -543,14 +545,20 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
           <span title="Best score for this kind of run">
             PB/<span className="tabular-nums" style={{ color: 'var(--ink)' }}>{scoreBest}</span>
           </span>
-          <button
-            type="button"
-            className="game-util"
-            onClick={onToggleSound}
-            aria-pressed={!muted}
-          >
-            SOUND {muted ? 'OFF' : 'ON'}
-          </button>
+          {short && narrow ? (
+            <button type="button" onClick={surrender} disabled={checking || !active || collapsing} className="game-util">
+              Give up
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="game-util"
+              onClick={onToggleSound}
+              aria-pressed={!muted}
+            >
+              SOUND {muted ? 'OFF' : 'ON'}
+            </button>
+          )}
           <button type="button" className="game-util" onClick={onQuit}>
             <span className="key-hint">ESC </span>QUIT
           </button>
@@ -558,7 +566,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       </header>
 
       {compact && !short && (
-        <div className="stage-fade relative z-10" style={{ height: 'clamp(130px, 28%, 260px)', flex: 'none' }}>
+        <div className="stage-fade relative z-10" style={{ height: 'clamp(60px, 18%, 200px)', flex: 'none' }}>
           <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
         </div>
       )}
@@ -655,7 +663,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               />
             ) : (
               <>
-                <div className="micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
+                <div className="game-origin micro mb-4 flex flex-wrap gap-x-3" style={{ color: 'var(--muted)' }}>
                   {!active ? (
                     <span>{pending ? 'Laying the next tile…' : ' '}</span>
                   ) : active.topicPivot ? (
@@ -735,7 +743,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
             <label htmlFor="answer" className="sr-only">
               Your answer
             </label>
-            <div
+            <div className="game-entry"><div className="game-field"
               style={{ borderBottom: `2px solid ${urgent ? 'var(--signal)' : 'var(--ink)'}`, opacity: fork ? 0.45 : 1 }}
             >
               {/* Stays enabled between clues and while a route is picked, so a phone keyboard stays up. */}
@@ -758,13 +766,19 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 autoCapitalize="words"
                 spellCheck={false}
                 enterKeyHint="go"
-                placeholder={fork ? 'Pick a route first' : run.chain.length === 0 ? 'Type, then press Enter' : ''}
+                placeholder={fork ? 'Pick a route first' : run.chain.length === 0 ? (compact ? 'Your answer' : 'Type, then press Enter') : ''}
                 readOnly={checking}
                 disabled={collapsing || !!run.over}
                 aria-describedby="feedback"
               />
             </div>
-            <div className="mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
+            {compact && !collapsing && (
+              <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
+                Submit
+              </button>
+            )}
+            </div>
+            <div className="game-feedback mt-2 flex min-h-[18px] items-baseline justify-between gap-4">
               <p id="feedback" className="micro min-w-0" role="status" style={{ color: feedback && !feedback.calm ? 'var(--signal)' : 'var(--muted)' }}>
                 {checking
                   ? 'Checking answer…'
@@ -786,16 +800,11 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       : run.multi ? 'Single-answer round'
                       : compact || run.chain.length ? '' : '↵ Submit · Typos forgiven · No repeats'}
               </p>
-              {!collapsing && (
+              {!collapsing && !(short && narrow) && (
                 <div className="flex flex-none items-center gap-2">
                   <button type="button" onClick={surrender} disabled={checking || !active} className="game-util">
                     Give up
                   </button>
-                  {compact && (
-                    <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
-                      Submit ↵
-                    </button>
-                  )}
                 </div>
               )}
             </div>
