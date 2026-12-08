@@ -3,6 +3,7 @@ import { CROWD, DIFFICULTIES, SELECTOR, crowdNeed, nearDomain, runTier, type Dif
 import type { Graph } from '../graph/build';
 import type { Domain, Entity } from '../graph/schema';
 import { judge, type AcceptHow, type Verdict } from './matcher';
+import { OPENING_ROUNDS, openingKey } from './opening-variety';
 import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
 import { explain, questionsFor, type Question } from './questions';
@@ -116,6 +117,8 @@ export interface Run extends RunSettings {
   usedQuestions: string[];
   usedPrompts?: string[];
   recentPrompts?: string[];
+  /** Recently displayed opening clues from regular browser runs only. */
+  recentOpenings?: string[];
   active: Active | null;
   over?: EndInfo;
   /** Set on Classic runs only. All fields are optional on saved runs. */
@@ -129,6 +132,8 @@ export interface StartOptions extends RunSettings {
   seed: string;
   dateKey?: string;
   recentPrompts?: string[];
+  /** Recently displayed opening clues from regular browser runs only. */
+  recentOpenings?: string[];
   /** Legacy: the opening pool is now derived from the whole archive. */
   starters?: string[];
   /** Dev-only: begin at a later question number to inspect higher tiers. */
@@ -180,8 +185,8 @@ function hubsOf(g: Graph, id: string): string[] {
   return (g.out.get(id) ?? []).filter((e) => e.rel === 'member_of').map((e) => e.o);
 }
 
-function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: string, allowDeadEnds = false, need?: number, from?: string): Picked | null {
-  return pickQuestion(g, node, pickContext(g, run, tier, transitionRng(run, salt), allowDeadEnds, need, from));
+function ask(g: Graph, run: Run, node: string | string[], tier: Tier, salt: string, allowDeadEnds = false, need?: number, from?: string, recentOpenings?: ReadonlySet<string>): Picked | null {
+  return pickQuestion(g, node, { ...pickContext(g, run, tier, transitionRng(run, salt), allowDeadEnds, need, from), recentOpenings });
 }
 
 /** The selector's view of a run: what has been used and what the recent chain looked like. */
@@ -316,12 +321,14 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
     shuffle(rng, related).slice(0, 12),
   ];
   const tolerance = DIFFICULTIES[run.difficulty ?? 'classic'].linkTolerance;
+  const early = n <= OPENING_ROUNDS && run.recentOpenings?.length ? new Set(run.recentOpenings) : undefined;
   let best: Active | null = null;
+  let bestIsRepeat = false;
   let bestCost = Infinity;
   for (const allowDeadEnds of [false, true]) {
     for (const [stage, ids] of stages.entries()) {
       if (!ids.length) continue;
-      const picked = ask(g, run, ids, tier, `link:${ids[0]}`, allowDeadEnds, need, from);
+      const picked = ask(g, run, ids, tier, `link:${ids[0]}`, allowDeadEnds, need, from, early);
       if (!picked) continue;
       const subject = picked.question.subject;
       const active = activeFrom(g, picked, base(subject, subject === from ? {} : { via: from }), need);
@@ -331,11 +338,14 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
       // Easy's pool is narrower, so a clue from a recent run is worth walking further to avoid.
       const stale = run.difficulty === 'relaxed' && !!run.recentPrompts?.includes(promptKey(picked.question));
       const cost = distance + stage * 0.22 + (allowDeadEnds ? 0.35 : 0) + (stale ? 2 : 0);
-      if (cost < bestCost) {
+      // Compare across linked stages: a repeat in the direct stage must not hide an unseen linked clue.
+      const repeat = early?.has(openingKey(picked.question.text)) ?? false;
+      if (!best || (bestIsRepeat && !repeat) || (bestIsRepeat === repeat && cost < bestCost)) {
         best = active;
+        bestIsRepeat = repeat;
         bestCost = cost;
       }
-      if (distance <= tolerance && !stale) return best;
+      if (distance <= tolerance && !stale && !repeat) return best;
     }
   }
   if (best) return best;
@@ -350,7 +360,7 @@ function advanceOnce(g: Graph, run: Run, from: string, n: number, verified?: Ver
   );
   for (const order of [nearby, shuffle(rng, open.filter((id) => !isNear(id)))]) {
     for (let i = 0; i < order.length; i += 10) {
-      const picked = ask(g, run, order.slice(i, i + 10), tier, `fresh:${order[i]}`, true, need);
+      const picked = ask(g, run, order.slice(i, i + 10), tier, `fresh:${order[i]}`, true, need, undefined, early);
       if (picked) return activeFrom(g, picked, base(picked.question.subject, { via: from, topicPivot: true }), need);
     }
   }
@@ -421,6 +431,8 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     usedQuestions: [],
     usedPrompts: [],
     ...(opts.mode === 'free' && opts.recentPrompts?.length && !opts.challenge && !opts.opening && { recentPrompts: opts.recentPrompts }),
+    ...(opts.mode === 'free' && !crowd && !opts.challenge && !opts.opening && opts.recentOpenings?.length
+      && { recentOpenings: opts.recentOpenings }),
     active: null,
     ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false } }),
     ...(opts.challenge && { challenge: opts.challenge }),
@@ -470,6 +482,8 @@ export function startRun(g: Graph, opts: StartOptions): Run {
   }
   const needs = needsAt(run, n);
   const recent = new Set(run.recentPrompts);
+  const recentOpenings = new Set(n <= OPENING_ROUNDS ? run.recentOpenings : undefined);
+  const repeatsOpening = (x: Active) => recentOpenings.has(openingKey(x.picked.question.text));
   const profile = DIFFICULTIES[difficulty ?? 'classic'];
   let opening: Active | undefined;
   const fit = (x: Active) => profile.openingFit * Math.abs(x.picked.difficulty - tier.target)
@@ -488,13 +502,14 @@ export function startRun(g: Graph, opts: StartOptions): Run {
       const domain = g.entities.get(subject)?.domain ?? '';
       if (!topic && (perDomain.get(domain) ?? 0) >= 2) continue;
       if (++tried > 72) break;
-      const p = ask(g, asker, subject, tier, `start:${subject}`, !!topic, count);
+      const p = ask(g, asker, subject, tier, `start:${subject}`, !!topic, count, undefined, recentOpenings);
       if (!p) continue;
       const next = activeFrom(g, p, { n, subject, tier }, count);
-      perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
+      if (!repeatsOpening(next)) perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
       options.push(next);
-      if (!best || fit(next) < fit(best)) best = next;
-      const fresh = !recent.has(promptKey(best.picked.question));
+      if (!best || (repeatsOpening(best) && !repeatsOpening(next))
+        || (repeatsOpening(best) === repeatsOpening(next) && fit(next) < fit(best))) best = next;
+      const fresh = !repeatsOpening(best) && !recent.has(promptKey(best.picked.question));
       if (options.length >= profile.openingSample * 2 && fresh && (best.picked.open >= 3 || profile.openingBreadth < 1)) break;
       if (options.length >= 48) break;
     }
@@ -502,7 +517,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
     // Any opener nearly as good as the best will do: always taking the best fit
     // opened most runs on film or football, whose huge answer lists score highest.
     const miss = (x: Active) => Math.abs(x.picked.difficulty - tier.target);
-    const good = options.filter((x) => fit(x) <= fit(best!) + OPENING_SLACK && miss(x) <= miss(best!) + OPENING_DIFFICULTY_SLACK);
+    const good = options.filter((x) => repeatsOpening(x) === repeatsOpening(best!) && fit(x) <= fit(best!) + OPENING_SLACK && miss(x) <= miss(best!) + OPENING_DIFFICULTY_SLACK);
     // A random domain among the good openers, then a random opener in it.
     const domains = [...new Set(good.map((x) => x.picked.domain))].sort();
     const domain = domains[Math.floor(rng() * domains.length)];
@@ -676,6 +691,11 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   // On Easy only Safe has to be easy: Risky is the harder clue the player asks for.
   const pool = nodes.flatMap((id) => candidates(g, id, { ...ctx, shallow: true, easy: false }));
   const risky = riskyPool(g, pool);
+  const early = n <= OPENING_ROUNDS && run.recentOpenings?.length ? new Set(run.recentOpenings) : undefined;
+  const isRepeat = (p: Picked) => early?.has(openingKey(p.question.text)) ?? false;
+  const freshRisky = early ? risky.filter((p) => !isRepeat(p)) : risky;
+  const partnerOf = (p: Picked) => partnerFor(p, freshRisky, ctx.used, tier.target, rng)
+    ?? (early && freshRisky.length < risky.length ? partnerFor(p, risky, ctx.used, tier.target, rng) : undefined);
   const side = (p: Picked) => {
     const subject = p.question.subject;
     return activeFrom(g, p, { n, subject, tier, ...(subject !== from && { via: from }) }, need);
@@ -683,7 +703,7 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   const linked = !next.topicPivot && (next.subject === from || nodes.includes(next.subject)
     || [...ladder.directional, ...ladder.neighbors, ...ladder.own].includes(next.subject));
   if (linked) {
-    const partner = partnerFor(next.picked, risky, ctx.used, tier.target, rng);
+    const partner = partnerOf(next.picked);
     if (partner) return { safe: next, risky: side(partner) };
   }
   // Another ordinary linked clue near the target, closest first, with a full lookahead before it is used.
@@ -691,11 +711,11 @@ export function forkFor(g: Graph, run: Run, next: Active, from: string, proof?: 
   const band = (p: Picked) => Math.round(Math.abs(p.difficulty - tier.target) * 5);
   const options = shuffle(rng, pool.filter((p) => Math.abs(p.difficulty - tier.target) <= RISKY.safeWindow
     && (!ctx.easy || easyEnough(g, p.question))
-    && !recent.has(promptKey(p.question)) && p.question.id !== next.picked.question.id))
+    && !recent.has(promptKey(p.question)) && !isRepeat(p) && p.question.id !== next.picked.question.id))
     .sort((a, b) => band(a) - band(b));
   let tries = 0;
   for (const option of options) {
-    const partner = partnerFor(option, risky, ctx.used, tier.target, rng);
+    const partner = partnerOf(option);
     if (!partner) continue;
     if (++tries > SAFE_TRIES) break;
     const id = option.question.id;

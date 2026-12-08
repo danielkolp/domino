@@ -1,3 +1,4 @@
+import { openingKey } from './opening-variety';
 import { easyEnough } from './easy';
 import { DIFFICULTY, QUALITY, SELECTOR, nearDomain, type Tier } from '../config/difficulty';
 import type { Graph } from '../graph/build';
@@ -13,6 +14,7 @@ export interface PickContext {
   /** Normalised text of every prompt already asked this run. */
   usedPrompts?: ReadonlySet<string>;
   recentPrompts?: string[];
+  recentOpenings?: ReadonlySet<string>;
   recentDomains: Domain[];
   /** Domains of the last few questions, newest first (see SELECTOR.domainWindow). */
   domainHistory?: Domain[];
@@ -478,6 +480,10 @@ export function score(p: Picked, ctx: PickContext): number {
 export function pickQuestion(g: Graph, node: string | string[], ctx: PickContext): Picked | null {
   const nodes = Array.isArray(node) ? node : [node];
   let cands = nodes.flatMap((n) => candidates(g, n, ctx));
+  if (ctx.recentOpenings?.size) {
+    const fresh = cands.filter((p) => !ctx.recentOpenings!.has(openingKey(p.question.text)));
+    if (fresh.length) cands = fresh;
+  }
   if (ctx.recentPrompts?.length) {
     const unseen = cands.filter((p) => !ctx.recentPrompts!.includes(promptKey(p.question)));
     if (unseen.length) cands = unseen;

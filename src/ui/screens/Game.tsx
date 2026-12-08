@@ -145,8 +145,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const qid = clue ?? (fork ? `fork:${fork.n}` : 'none');
   const visiblePrompt = active && run.mode === 'free' ? promptKey(active.picked.question) : undefined;
   useEffect(() => {
-    if (visiblePrompt) rememberPrompt(visiblePrompt);
-  }, [visiblePrompt]);
+    if (visiblePrompt) rememberPrompt(visiblePrompt, !run.challenge && !run.crowd ? run.seed : undefined, active?.n);
+  }, [visiblePrompt, run.seed, run.challenge, run.crowd, active?.n]);
 
   // The clock exists only while a clue is on screen, and starts when it appears:
   // no time passes while the next clue is prepared or a route is picked (ui/clock.ts).

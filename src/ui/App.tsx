@@ -12,7 +12,7 @@ import { randomSeed } from '../engine/rng';
 import { scoreOf } from '../engine/score';
 import { scorecard } from '../engine/share';
 import type { QuestionSource } from '../engine/source';
-import { bestFor, bestKey, load, rememberChallenge, scoreBestFor, scoreKey, update, type Saved } from '../state/storage';
+import { bestFor, bestKey, load, openingHistory, rememberChallenge, scoreBestFor, scoreKey, update, type Saved } from '../state/storage';
 import { useViewportHeight } from './hooks/useMedia';
 import { Game } from './screens/Game';
 import { HowTo } from './screens/HowTo';
@@ -114,8 +114,10 @@ export function App() {
     sound.unlock();
     sound.click();
     // Free play that isn't Crazy is Classic: routes, Ricochet and a multiplier.
+    const history = load();
     const run = source.start({
-      mode: 'free', seed: randomSeed(), startAt: devStartAt(), recentPrompts: load().recentPrompts, ...settings, roguelike: !settings.crowd,
+      mode: 'free', seed: randomSeed(), startAt: devStartAt(), recentPrompts: history.recentPrompts,
+      recentOpenings: openingHistory(history), ...settings, roguelike: !settings.crowd,
     });
     playing.current = undefined;
     setHowTo(false);
