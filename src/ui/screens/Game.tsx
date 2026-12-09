@@ -5,7 +5,8 @@ import { BUILD } from '../../build';
 import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
-import { isPending, roundSeconds, type Fork, type Run } from '../../engine/game';
+import { clueSeconds, isPending, livesFor, type Fork, type Run } from '../../engine/game';
+import type { PerkId } from '../../engine/perks';
 import { key } from '../../engine/normalize';
 import {
   alreadyReported, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
@@ -20,6 +21,7 @@ import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
 import { Moment } from '../components/Moment';
+import { PerkChooser } from '../components/PerkChooser';
 import { RicochetButton } from '../components/RicochetButton';
 import { RouteChooser } from '../components/RouteChooser';
 import type { StageEvents } from '../three/ChainStage';
@@ -131,10 +133,13 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const forkAt = useRef(0);
   const active = run.active;
   const fork = run.classic?.fork ?? null;
-  // When this fork appeared (kept in render, so no key can slip in before an effect would run).
-  const forkSeen = useRef<Fork | null>(null);
-  if (fork !== forkSeen.current) {
-    forkSeen.current = fork;
+  const perks = run.classic?.offer ?? null;
+  const lives = run.classic?.lives;
+  const choosing = fork ?? perks;
+  // When this fork or perk offer appeared (kept in render, so no key can slip in before an effect would run).
+  const forkSeen = useRef<Fork | readonly PerkId[] | null>(null);
+  if (choosing !== forkSeen.current) {
+    forkSeen.current = choosing;
     forkAt.current = performance.now();
   }
   const pending = isPending(run);
@@ -151,7 +156,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
   // The clock exists only while a clue is on screen, and starts when it appears:
   // no time passes while the next clue is prepared or a route is picked (ui/clock.ts).
-  const duration = roundSeconds(tier, (active ?? fork?.safe)?.need, run.crowd) * 1000;
+  const duration = clueSeconds(run, { tier, need: (active ?? fork?.safe)?.need }) * 1000;
   const [clockState, setClock] = useState<Clock | null>(() => showClue(null, clue, duration, performance.now()));
   const clock = showClue(clockState, clue, duration, performance.now());
   if (clock !== clockState) setClock(clock);
@@ -191,24 +196,45 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     [finish, reduce],
   );
 
+  /** Time up or skipped: the last life breaks the chain, any other swaps the clue. */
+  const missed = useCallback(
+    (r: Run) => {
+      if (r.over) {
+        breakChain(r);
+        return;
+      }
+      const miss = r.classic!.miss!;
+      const could = miss.examples.slice(0, 2).map((id) => source.entity(id)?.name).filter(Boolean).join(' or ');
+      sound.hurt();
+      setRun(r);
+      setValue('');
+      const left = r.classic!.lives!;
+      setFeedback({
+        msg: `${miss.reason === 'timeout' ? 'Time’s up' : 'Skipped'}${could ? ` · ${could} counted` : ''} · ${left} ${left === 1 ? 'life' : 'lives'} left`,
+        key: Date.now(),
+      });
+    },
+    [breakChain, source],
+  );
+
   const onExpire = useCallback(() => {
     if (collapsing || !run.active || lookup.current) return;
-    breakChain(source.timeout(run, value));
-  }, [collapsing, run, value, source, breakChain]);
+    missed(source.timeout(run, value));
+  }, [collapsing, run, value, source, missed]);
 
   const surrender = () => {
     if (collapsing || !run.active || breaking.current || ended.current || lookup.current) return;
-    breakChain(source.giveUp(run, value));
+    missed(source.giveUp(run, value));
   };
 
   const left = useCountdown({ deadline, running: !!clock && !collapsing && !checking, onExpire });
   // Between clues the bar waits, full, for the next one.
-  const shownLeft = clock ? Math.min(left, duration) : pending || fork ? duration : 0;
+  const shownLeft = clock ? Math.min(left, duration) : pending || choosing ? duration : 0;
 
   // Classic: the answer is in and the reward is on screen; only then pick the next clue or fork.
   // It can take a moment on a phone, and no clock runs meanwhile.
   useEffect(() => {
-    if (!isPending(run) || ended.current || breaking.current) return;
+    if (!isPending(run) || run.classic?.offer || ended.current || breaking.current) return;
     let timer = 0;
     const raf = requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
@@ -269,13 +295,21 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     sound.click();
     const ms = elapsedOn(clock, now);
     const clueId = active.picked.question.id;
-    const { run: next, verdict } = source.submit(run, value, ms);
+    const { run: next, verdict, lifeLost } = source.submit(run, value, ms);
     switch (verdict.kind) {
       case 'accept':
         acceptRun(next, active.tier.index);
         break;
       case 'wrong':
-        breakChain(next);
+        if (next.over) breakChain(next);
+        else if (lifeLost) {
+          sound.hurt();
+          setRun(next);
+          // At least ten seconds to recover on the same clue.
+          setClock((c) => holdClock(c, clue, 10_000 - (deadline - now)));
+          const spare = next.classic!.lives!;
+          refuse(`Not that one · ${spare} ${spare === 1 ? 'life' : 'lives'} left`, clue, clueId, value);
+        } else reject('You already tried that one.');
         break;
       case 'duplicate':
         refuse(`You already used ${source.entity(verdict.id)?.name ?? value}.`, clue, clueId, value);
@@ -362,6 +396,17 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     refocus();
   };
 
+  const takePerk = (id: PerkId) => {
+    const r = runRef.current;
+    if (!r.classic?.offer || breaking.current || ended.current) return;
+    if (performance.now() - forkAt.current < CHOOSER_GRACE_MS) return;
+    sound.unlock();
+    sound.perk();
+    setRun(source.choosePerk(r, id));
+    setFeedback(null);
+    refocus();
+  };
+
   const canRicochet = classic && !collapsing && !checking && source.canRicochet(run);
   const [shot, setShot] = useState(0);
   const ricochet = () => {
@@ -418,6 +463,15 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     } else if (e.altKey && e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (!e.repeat && canRicochet) ricochet();
+    } else if (perks && !collapsing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (document.activeElement?.closest('.perk-chooser')) return;
+      const pick = perks[Number(e.key) - 1];
+      if (pick) {
+        e.preventDefault();
+        if (!e.repeat) takePerk(pick);
+      } else if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+      }
     } else if (fork && !collapsing && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (document.activeElement?.closest('.route-chooser')) return; // a focused route button acts as a button
       if (e.key === '1' || e.key === 'ArrowLeft') {
@@ -458,6 +512,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const q = active?.picked.question;
   const prompt = active?.prompt ?? q?.text ?? '';
   const got = active?.got ?? [];
+  const hint = useMemo(() => source.letterHint(run), [run, source]);
   const urgent = left < 3000 && !!clock && !collapsing;
   const label = run.mode === 'daily' && run.dateKey ? `DAILY #${pad3(dailyNumber(run.dateKey))}`
     : `${topicLabel(run.topic)} · ${DIFFICULTIES[run.difficulty ?? 'classic'].label}${run.crowd ? ' · Crazy' : run.multi ? ' · Several' : ''}${run.challenge ? ' · Challenge' : ''}`;
@@ -547,7 +602,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
           </span>
           {short && narrow ? (
             <button type="button" onClick={surrender} disabled={checking || !active || collapsing} className="game-util">
-              Give up
+              {lives && lives > 1 ? 'Skip' : 'Give up'}
             </button>
           ) : (
             <button
@@ -607,6 +662,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 <span aria-label={`Chain length ${run.chain.length}`}>
                   CHAIN <span className="tabular-nums" style={{ color: 'var(--ink)' }}>{String(run.chain.length).padStart(2, '0')}</span>
                 </span>
+                {lives !== undefined && (
+                  <span className="lives" key={`l${lives}`} role="img" aria-label={`${lives} ${lives === 1 ? 'life' : 'lives'} left`} title="Lives: a mistake costs one. The last one ends the run.">
+                    {Array.from({ length: Math.max(lives, livesFor(run.difficulty)) }, (_, i) => <i key={i} data-on={i < lives} />)}
+                  </span>
+                )}
+                {!!run.classic?.overtime && <span className="perk-chip">Overtime {run.classic.overtime}</span>}
+                {!!run.classic?.letters && <span className="perk-chip">Letters {run.classic.letters}</span>}
+                {!!run.classic?.boost && <span className="perk-chip">Hot hand {run.classic.boost}</span>}
                 {heat.level > 0 && (
                   <span key={`h${heat.quick}`} className="heat-chip" data-level={heat.level} title="Quick answers in a row. For show: it doesn't change your score.">
                     {heat.name} {heat.quick}
@@ -653,7 +716,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         {/* Question, or the route chooser in its place */}
         <section className="game-question col-span-12 flex flex-col justify-center pb-4 md:col-span-8 md:pl-6 md:pb-0">
           <div className="game-prompt">
-            {fork ? (
+            {perks ? (
+              <PerkChooser offer={perks} round={n - 1} minHeight={clueMinHeight} onChoose={takePerk} />
+            ) : fork ? (
               <RouteChooser
                 fork={fork}
                 preview={(side) => source.preview(side)}
@@ -715,6 +780,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                   </AnimatePresence>
                 </div>
 
+                {hint && <p className="clue-hint micro">One answer starts with <strong>{hint}</strong></p>}
+
                 {active?.need && run.crowd ? (
                   <div className="round-progress" aria-label={`${got.length} of ${active.need} answers given`}>
                     <span className="round-count">{got.length}/{active.need}</span>
@@ -744,7 +811,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               Your answer
             </label>
             <div className="game-entry"><div className="game-field"
-              style={{ borderBottom: `2px solid ${urgent ? 'var(--signal)' : 'var(--ink)'}`, opacity: fork ? 0.45 : 1 }}
+              style={{ borderBottom: `2px solid ${urgent ? 'var(--signal)' : 'var(--ink)'}`, opacity: choosing ? 0.45 : 1 }}
             >
               {/* Stays enabled between clues and while a route is picked, so a phone keyboard stays up. */}
               <input
@@ -754,7 +821,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 style={{ fontSize: compact ? (short ? 22 : 26) : 'clamp(28px, 3.2vw, 52px)' }}
                 value={value}
                 onChange={(e) => {
-                  if (fork || checking) return; // held back while a route is picked or a lookup runs
+                  if (choosing || checking) return; // held back while a route or perk is picked or a lookup runs
                   setValue(e.target.value);
                   if (feedback) setFeedback(null);
                 }}
@@ -766,7 +833,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 autoCapitalize="words"
                 spellCheck={false}
                 enterKeyHint="go"
-                placeholder={fork ? 'Pick a route first' : run.chain.length === 0 ? (compact ? 'Your answer' : 'Type, then press Enter') : ''}
+                placeholder={perks ? 'Take a perk first' : fork ? 'Pick a route first' : run.chain.length === 0 ? (compact ? 'Your answer' : 'Type, then press Enter') : ''}
                 readOnly={checking}
                 disabled={collapsing || !!run.over}
                 aria-describedby="feedback"
@@ -790,6 +857,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className={feedback.calm ? 'inline-block' : 'inline-block shake'}>{feedback.msg}</span>
+                    : perks
+                      ? compact ? 'Tap a perk' : '1 · 2 · 3 to take a perk'
                     : fork
                       ? compact ? 'Tap a route' : '1 / ← Safe · 2 / → Risky · the clock starts when you pick'
                     : prev?.spellingCorrected && prevName
@@ -803,7 +872,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               {!collapsing && !(short && narrow) && (
                 <div className="flex flex-none items-center gap-2">
                   <button type="button" onClick={surrender} disabled={checking || !active} className="game-util">
-                    Give up
+                    {lives && lives > 1 ? 'Skip' : 'Give up'}
                   </button>
                 </div>
               )}

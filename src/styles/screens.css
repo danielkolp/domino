@@ -1519,6 +1519,30 @@
 .game-root[data-short='true'] .route-option-note { display: none; }
 @media (max-width: 420px) { .route-chooser-clock { display: none; } }
 
+/* ---------- Lives and perks ---------- */
+.lives { display: inline-flex; gap: 4px; animation: lives-hit 0.4s ease-out; }
+.lives i { display: block; width: 9px; height: 16px; border: 1.5px solid var(--ink); border-radius: 2px; position: relative; }
+.lives i::after { content: ''; position: absolute; left: 1px; right: 1px; top: 50%; border-top: 1px solid var(--ink); }
+.lives i[data-on='true'] { background: var(--ink); }
+.lives i[data-on='true']::after { border-top-color: var(--bg); }
+.lives i[data-on='false'] { opacity: 0.35; }
+@keyframes lives-hit { 0% { transform: translateX(-4px); } 25% { transform: translateX(4px); } 50% { transform: translateX(-2px); } 100% { transform: none; } }
+.perk-chip { padding: 1px 6px; border: 1px solid var(--accent); color: var(--ink); white-space: nowrap; }
+.perk-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.perk-option { border-color: color-mix(in srgb, var(--accent) 55%, transparent); justify-content: flex-start; }
+.perk-option .route-option-topic { font-size: clamp(18px, 1.9vw, 28px); overflow-wrap: normal; }
+.perk-option .route-option-domain { line-height: 1.4; }
+.clue-hint { margin-top: 10px; color: var(--muted); }
+.clue-hint strong { margin-left: 4px; padding: 1px 7px; background: var(--accent); color: var(--accent-ink); font-size: 14px; }
+@media (max-width: 767px) {
+  .perk-options { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .game-root[data-compact='true'] .perk-option { min-height: 52px; padding: 8px 10px; gap: 4px; }
+}
+.game-root[data-short='true'] .perk-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.game-root[data-short='true'] .perk-option .route-option-domain { display: none; }
+.game-root[data-short='true'] .perk-option .route-option-topic { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .lives { animation: none; } }
+
 /* ---------- "This should count" ---------- */
 .report-row { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: 6px; }
 .report-btn {

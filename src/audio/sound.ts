@@ -121,6 +121,22 @@ class SoundEngine {
     this.tone(t + 0.08, 'sine', 180, 130, 0.08, 0.25);
   }
 
+  /** A life gone: a low thud with a falling note. */
+  hurt() {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime;
+    this.noiseBurst(t, 0.05, 900, 2, 0.3);
+    this.tone(t, 'triangle', 330, 110, 0.28, 0.26);
+    this.tone(t + 0.12, 'sine', 140, 80, 0.22, 0.2);
+  }
+
+  /** A perk taken: three quick notes up. */
+  perk() {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime;
+    [660, 880, 1320].forEach((pitch, i) => this.tone(t + i * 0.07, 'triangle', pitch, pitch, 0.12, 0.12));
+  }
+
   /** A small, quiet tick as points land: softer and higher than the clock's. */
   pip(step = 0) {
     if (!this.ok) return;
