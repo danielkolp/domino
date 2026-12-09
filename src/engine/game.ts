@@ -904,13 +904,11 @@ function spendLife(g: Graph, run: Run, reason: Miss['reason']): Run {
 function missClue(g: Graph, run: Run, reason: 'timeout' | 'gave_up', typed: string): Run {
   if (!canSpendLife(run)) return end(g, run, reason, typed);
   const a = run.active!;
-  let next = branch(g, run, 'miss');
-  if (!next) {
-    const fresh = advance(g, run, run.chain.at(-1)?.answer ?? a.subject, a.n);
-    next = fresh && { ...fresh, route: 'ricochet', mult: 1 };
-  }
-  if (!next) return end(g, run, reason, typed);
-  return install(spendLife(g, run, reason), next);
+  const found = branch(g, run, 'miss') ?? advance(g, run, run.chain.at(-1)?.answer ?? a.subject, a.n);
+  if (!found) return end(g, run, reason, typed);
+  // A replacement is not a Ricochet, and carries no Risky bonus.
+  const { route: _route, ...next } = found;
+  return install(spendLife(g, run, reason), { ...next, mult: 1 });
 }
 
 export function timeout(g: Graph, run: Run, typed: string): Run {

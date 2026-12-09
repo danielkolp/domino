@@ -53,6 +53,7 @@ describe('lives', () => {
         expect(run.active!.picked.question.id).not.toBe(before.picked.question.id);
         expect(run.active!.n).toBe(before.n);
         expect(run.chain).toHaveLength(1);
+        expect(run.active!.route).toBeUndefined();
       }
       expect(miss(g, run, '').over).toBeDefined();
     }
