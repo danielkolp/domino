@@ -129,7 +129,7 @@ export async function placeOf(
 export function boardParts(board: string): { daily?: string; topic?: string; difficulty?: string; answers?: string; classic?: true } {
   const [kind, a, b, c] = board.split(':');
   if (kind === 'daily') return { daily: a };
-  return kind === 'classic' ? { topic: a, difficulty: b, answers: c, classic: true } : { topic: a, difficulty: b, answers: c };
+  return kind === 'classic' ? { topic: a, difficulty: b.replace(/lives$/, ''), answers: c, classic: true } : { topic: a, difficulty: b, answers: c };
 }
 
 /* ---------- Classic boards (supabase/migrations/…_classic_scores.sql) ---------- */
@@ -171,7 +171,8 @@ export function classicBoardsEnabled(env: Record<string, string | undefined> = i
 
 /** The Classic board a run competes on: same topic, difficulty and answer style. */
 export function classicBoardFor(run: Pick<Run, 'topic' | 'difficulty' | 'multi'>): string {
-  return `classic:${run.topic ?? 'mixed'}:${run.difficulty ?? 'classic'}:${run.multi ? 'several' : 'single'}`;
+  // "lives" keeps runs played with lives and perks apart from the one-mistake rows already in the table.
+  return `classic:${run.topic ?? 'mixed'}:${run.difficulty ?? 'classic'}lives:${run.multi ? 'several' : 'single'}`;
 }
 
 /**

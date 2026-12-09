@@ -88,7 +88,7 @@ describe('classic boards', () => {
     expect(entryFor(classic, 'Ada', String)).toBeNull();
     expect(entryFor({ ...goodRun(), challenge: 'abc' }, 'Ada', String)).toBeNull();
     expect(boardTarget(classic, false)).toBeNull();
-    expect(boardTarget(classic, true)).toEqual({ kind: 'classic', board: 'classic:mixed:hard:single' });
+    expect(boardTarget(classic, true)).toEqual({ kind: 'classic', board: 'classic:mixed:hardlives:single' });
     expect(boardTarget({ ...classic, challenge: 'abc' }, true)).toBeNull();
     expect(boardTarget({ ...goodRun(), challenge: 'abc' }, true)).toBeNull();
     expect(classicEntryFor({ ...classic, challenge: 'abc' }, 'Ada', String)).toBeNull();
@@ -112,13 +112,13 @@ describe('classic boards', () => {
   it('describes a Classic run by its Score', () => {
     const run = classicRun();
     const entry = classicEntryFor(run, ' Ada ', (id) => g.entities.get(id)!.name)!;
-    expect(entry).toMatchObject({ board: 'classic:mixed:hard:single', name: 'Ada', chain: 3, score: Math.round(scoreOf(run.chain)) });
+    expect(entry).toMatchObject({ board: 'classic:mixed:hardlives:single', name: 'Ada', chain: 3, score: Math.round(scoreOf(run.chain)) });
     expect(entry.score).toBeGreaterThan(entry.points);
     expect(entry.score).toBeLessThanOrEqual(entry.chain * 300);
     expect(entry.answers).toHaveLength(3);
     expect(entry.build).toBeTruthy();
-    expect(classicBoardFor({ topic: 'soccer', difficulty: 'expert', multi: true })).toBe('classic:soccer:expert:several');
-    expect(boardParts('classic:soccer:expert:several')).toEqual({ topic: 'soccer', difficulty: 'expert', answers: 'several', classic: true });
+    expect(classicBoardFor({ topic: 'soccer', difficulty: 'expert', multi: true })).toBe('classic:soccer:expertlives:several');
+    expect(boardParts('classic:soccer:expertlives:several')).toEqual({ topic: 'soccer', difficulty: 'expert', answers: 'several', classic: true });
     expect(boardParts('free:soccer:expert:several')).toEqual({ topic: 'soccer', difficulty: 'expert', answers: 'several' });
   });
 
@@ -143,7 +143,7 @@ describe('classic boards', () => {
     expect(calls[0][0]).toBe('https://x.supabase.co/rest/v1/classic_scores');
     expect(JSON.parse(calls[0][1].body as string)).toMatchObject({ name: 'Ada', board: entry.board, chain: 3 });
     expect(await topClassic(entry.board, config, 10, f)).toEqual([]);
-    expect(decodeURIComponent(calls[1][0])).toContain('classic_best?select=id,name,score,chain,points,avg_ms,created_at&board=eq.classic:mixed:hard:single&order=score.desc,chain.desc');
+    expect(decodeURIComponent(calls[1][0])).toContain('classic_best?select=id,name,score,chain,points,avg_ms,created_at&board=eq.classic:mixed:hardlives:single&order=score.desc,chain.desc');
     expect(await placeClassic(entry, config, f)).toEqual({ rank: 3, of: 7 });
     expect(calls.every(([url]) => !/\/leaderboard/.test(url))).toBe(true);
     // An old-board entry can't be sent to the Classic table.

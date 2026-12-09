@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DIFFICULTIES, TIERS } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
+import { PERKS } from '../../engine/perks';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import {
   challengeFor, challengeId, encodeChallenge, encodeReply, replyFor, rowsOf, type ChallengePayload, type ReplyPayload,
@@ -184,6 +185,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
               </div>
               <p className="res-facts">{facts}</p>
               {record && <p className="res-record">{record}</p>}
+              {!!run.classic?.perks?.length && <p className="res-record">Perks: {run.classic.perks.map((id) => PERKS[id].label).join(', ')}</p>}
             </Reveal>
 
             <Reveal i={1} className="res-slot atlas-break">

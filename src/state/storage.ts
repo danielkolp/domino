@@ -66,7 +66,8 @@ export function bestKey({ topic, difficulty = 'classic', multi, crowd }: RunSett
 /** Score bests are kept apart per rules: Classic multiplies, Daily and Crazy don't. */
 export function scoreKey(run: Pick<Run, 'mode' | 'classic' | 'topic' | 'difficulty' | 'multi' | 'crowd'>): string {
   if (run.mode === 'daily') return 'daily';
-  return `${run.classic ? 'classic:' : ''}${bestKey(run) ?? 'mixed:classic'}`;
+  const rules = !run.classic ? '' : run.classic.lives !== undefined ? 'lives:' : 'classic:';
+  return `${rules}${bestKey(run) ?? 'mixed:classic'}`;
 }
 
 export const scoreBestFor = (saved: Saved, run: Parameters<typeof scoreKey>[0]) => saved.scoreBests?.[scoreKey(run)] ?? 0;

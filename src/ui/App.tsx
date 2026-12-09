@@ -43,7 +43,7 @@ function devStartAt(): number | undefined {
 
 /** The menu's best: score, for the run the settings would start. */
 const menuScoreBest = (saved: Saved) =>
-  scoreBestFor(saved, { mode: 'free', ...saved.settings, ...(!saved.settings.crowd && { classic: { level: 0, ricochetUsed: false } }) });
+  scoreBestFor(saved, { mode: 'free', ...saved.settings, ...(!saved.settings.crowd && { classic: { level: 0, ricochetUsed: false, lives: 3 } }) });
 
 export function App() {
   const [source, setSource] = useState<QuestionSource | null>(null);

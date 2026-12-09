@@ -7,7 +7,9 @@ import '../../styles/screens.css';
 const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Answer', body: <>Type your answer and press <strong>Enter</strong>.</> },
   { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
-  { head: 'Time', body: <>Each clue’s clock starts when it appears. The run ends when you give a wrong answer or run out of time.</> },
+  { head: 'Time', body: <>Each clue’s clock starts when it appears. In the Daily and Crazy, one wrong answer or running out of time ends the run.</> },
+  { head: 'Lives', body: <>In Classic you have <strong>three</strong> (one on Deathwish). A wrong answer costs one and keeps the clue. Running out of time or skipping costs one and brings a new clue.</> },
+  { head: 'Perks', body: <>Every fifth round of Classic, take one of three: an extra life, Ricochet again, more time, a first letter, or ×2 points for a while.</> },
   {
     head: 'Spelling',
     body: <>Close spellings, other names, plurals and accents all count. If the archive doesn’t know your answer, the game looks it up, and the clock waits.</>,
@@ -34,7 +36,7 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
   },
   {
     head: 'Should count',
-    body: <>If an answer is turned away without ending your run, it costs nothing. Think the game is wrong? Tap <strong>This should count</strong> to send the clue, your answer, the mode and the game version for review. No name or email.</>,
+    body: <>An answer the game doesn’t recognise costs nothing. Think the game is wrong? Tap <strong>This should count</strong> to send the clue, your answer, the mode and the game version for review. No name or email.</>,
   },
   { head: 'Once', body: <>Each answer can be used <strong>once</strong> per run.</> },
 ];
