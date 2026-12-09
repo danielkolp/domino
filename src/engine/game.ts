@@ -7,6 +7,7 @@ import { pluralPrompt } from './plural';
 import { rarity } from './rarity';
 import { easyAnchors, explain, extraQuestionsFor, questionsFor, type Question } from './questions';
 import { hash, rngFrom, shuffle, type Rng } from './rng';
+import { HOT_ANSWERS, HOT_MULT, LETTER_ROUNDS, offerFor, OVERTIME_ROUNDS, OVERTIME_SECONDS, PERK_EVERY, type PerkId } from './perks';
 import { partnerFor, riskyPool, RISKY } from './routes';
 import { MAX_LEVEL, multAt } from './score';
 import { candidates, pickQuestion, promptKey, relFamily, type PickContext, type Picked } from './selector';
@@ -72,6 +73,14 @@ export interface ClassicState {
   miss?: Miss;
   /** Wrong answers already paid for, as `clueId|answerId`: repeating one costs nothing. */
   paid?: string[];
+  /** Perks waiting to be picked: no clue is chosen until one is. */
+  offer?: PerkId[];
+  /** Perks taken this run, in order. */
+  perks?: PerkId[];
+  /** Rounds of extra time, rounds of letter hints, and answers of Hot hand left. */
+  overtime?: number;
+  letters?: number;
+  boost?: number;
   /** The answer is in; the next clue or fork is still being chosen (engine prepareNext). */
   pending?: boolean;
   /** While pending: the clue that proved a live-verified answer, so prepareNext can link from it. */
@@ -652,7 +661,8 @@ export function accept(
   const a = run.active!;
   const verdict: Verdict = { kind: 'accept', id, how };
   const points = rarity(g, a.picked.question, id, external).points;
-  const mult = a.mult ?? 1;
+  const boost = run.classic?.boost ?? 0;
+  const mult = boost ? Math.max(a.mult ?? 1, HOT_MULT) : a.mult ?? 1;
   const link: Link = {
     n: a.n,
     questionId: a.picked.question.id,
@@ -670,7 +680,10 @@ export function accept(
     ...(how === 'external' && { verified: 'external' as const }),
     ...(run.classic && { ...(a.route && { route: a.route }), mult, scored: Math.round(points * mult) }),
   };
-  const next: Run = { ...run, chain: [...run.chain, link], used: [...run.used, id] };
+  const next: Run = {
+    ...run, chain: [...run.chain, link], used: [...run.used, id],
+    ...(boost && { classic: { ...run.classic!, boost: boost - 1 } }),
+  };
   const got = [...(a.got ?? []), id];
   const need = a.need ?? 1;
   if (got.length < need) {
@@ -684,7 +697,13 @@ export function accept(
     // Classic stops here: prepareNext picks the next clue or fork once the reward has painted.
     const { miss: _miss, paid: _paid, fork: _fork, ...kept } = next.classic;
     const level = a.route === 'risky' ? Math.min(MAX_LEVEL, next.classic.level + 1) : next.classic.level;
-    return { run: { ...next, active: null, classic: { ...kept, level, pending: true, ...(proof && { proof }) } }, verdict, ...done };
+    const classic: ClassicState = {
+      ...kept, level, pending: true, ...(proof && { proof }),
+      ...(kept.overtime && { overtime: kept.overtime - 1 }),
+      ...(kept.letters && { letters: kept.letters - 1 }),
+    };
+    if (a.n % PERK_EVERY === 0) classic.offer = offerFor(transitionRng(next, 'perk'), classic);
+    return { run: { ...next, active: null, classic }, verdict, ...done };
   }
   const nextActive = advance(g, next, id, a.n + 1, proof);
   if (!nextActive) return { run: exhausted(next, a.tier.index), verdict };
@@ -707,7 +726,7 @@ export const isPending = (run: Run) => !!run.classic?.pending && !run.active && 
  */
 export function prepareNext(g: Graph, run: Run): Run {
   const last = run.chain.at(-1);
-  if (!run.classic || !isPending(run) || !last) return run;
+  if (!run.classic || !isPending(run) || !last || run.classic.offer) return run;
   const { pending: _pending, proof, fork: _fork, ...classic } = run.classic;
   const settled: Run = { ...run, classic };
   const next = advance(g, run, last.answer, last.n + 1, proof);
@@ -731,9 +750,37 @@ export function chooseRoute(_g: Graph, run: Run, choice: 'safe' | 'risky'): Run 
   return install({ ...run, classic }, fork[choice]);
 }
 
-/** Server and scripts: settle a pending Classic round on the safe clue. */
+/** Classic: take one of the perks on offer. The next clue is still to be prepared. */
+export function choosePerk(run: Run, id: PerkId): Run {
+  const state = run.classic;
+  if (!state?.offer?.includes(id) || run.over) return run;
+  const { offer: _offer, ...classic } = state;
+  const taken: ClassicState = { ...classic, perks: [...(classic.perks ?? []), id] };
+  if (id === 'life') taken.lives = (classic.lives ?? 1) + 1;
+  if (id === 'reload') taken.ricochetUsed = false;
+  if (id === 'overtime') taken.overtime = OVERTIME_ROUNDS;
+  if (id === 'letter') taken.letters = LETTER_ROUNDS;
+  if (id === 'hot') taken.boost = HOT_ANSWERS;
+  return { ...run, classic: taken };
+}
+
+/** The clock for the clue on screen, Overtime included. */
+export function clueSeconds(run: Run, active: Pick<Active, 'tier' | 'need'>): number {
+  return roundSeconds(active.tier, active.need, run.crowd) + (run.classic?.overtime ? OVERTIME_SECONDS : 0);
+}
+
+/** First letter: how the best-known open answer starts. */
+export function letterHint(g: Graph, run: Run): string | null {
+  const a = run.active;
+  if (!a || !run.classic?.letters) return null;
+  const [best] = examplesFor(g, run, a.picked.question);
+  return best ? g.entities.get(best)!.name.charAt(0).toUpperCase() : null;
+}
+
+/** Server and scripts: settle a pending Classic round, taking the first perk and the safe clue. */
 export function advanceNow(g: Graph, run: Run): Run {
-  return chooseRoute(g, prepareNext(g, run), 'safe');
+  const ready = run.classic?.offer ? choosePerk(run, run.classic.offer[0]) : run;
+  return chooseRoute(g, prepareNext(g, ready), 'safe');
 }
 
 /** How many linked subjects the fork search inspects, and how many other Safe clues it verifies. */

@@ -182,7 +182,7 @@ const server = createServer(async (req, res) => {
       const choice = body.choice === 'risky' ? 'risky' : 'safe';
       if (url.pathname === '/api/route' && body.choice !== 'safe' && body.choice !== 'risky') return send(res, 400, { error: 'choice must be safe or risky' });
       // Never trust a fork or proof from the client: the fork is recomputed from the chain.
-      const { fork, proof: _proof, ...classic } = body.run.classic;
+      const { fork, proof: _proof, offer: _offer, ...classic } = body.run.classic;
       if (body.run.active || body.run.over || (!classic.pending && !fork)) return send(res, 400, { error: 'nothing to prepare' });
       const prepared = prepareNext(g, { ...body.run, classic: { ...classic, pending: true } });
       const run = url.pathname === '/api/route' ? chooseRoute(g, prepared, choice) : prepared;

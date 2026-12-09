@@ -22,7 +22,9 @@ function play(opts: StartOptions, answers: number, choice: 'safe' | 'risky'): { 
     if (run.active) {
       steps.push({ level: run.classic!.level, route: run.active.route, mult: run.active.mult, n: run.active.n });
       run = answerRound(run);
-    } else if (run.classic?.fork) run = chooseRoute(g, run, choice);
+    // Perks are tested in lives.test.ts; here they are passed up.
+    } else if (run.classic?.offer) run = { ...run, classic: { ...run.classic, offer: undefined } };
+    else if (run.classic?.fork) run = chooseRoute(g, run, choice);
     else run = prepareNext(g, run);
   }
   return { run, steps };

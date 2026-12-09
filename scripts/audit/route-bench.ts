@@ -28,6 +28,7 @@ for (let i = 0; i < runs; i++) {
   let run: Run = startRun(g, { mode: 'free', seed: `BENCH-${i}`, difficulty, multi: i % 4 === 3, roguelike: true });
   while (run.chain.length < depth && !run.over) {
     if (!run.active) {
+      if (run.classic?.offer) run = { ...run, classic: { ...run.classic, offer: undefined } };
       const before = run;
       const t = performance.now();
       run = prepareNext(g, run);

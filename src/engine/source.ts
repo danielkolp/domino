@@ -6,8 +6,8 @@ import type { Entity } from '../graph/schema';
 import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
 import {
   accept, canRicochet, chooseRoute, giveUp, prepareNext, ricochet, startRun, submit, timeout,
-  type Active, type RicochetResult, type Run, type StartOptions, type SubmitResult,
-} from './game';
+  type Active, type RicochetResult, type Run, type StartOptions, type SubmitResult, choosePerk, letterHint } from './game';
+import type { PerkId } from './perks';
 import { judge, type Verdict } from './matcher';
 import { routePreview, type RoutePreview } from './routes';
 import { key } from './normalize';
@@ -52,6 +52,10 @@ export interface QuestionSource {
    * if another clue is on screen by then (Ricochet), the answer is refused as unverified.
    */
   acceptExternal(run: Run, ext: ExternalAnswer, typed: string, ms: number, questionId?: string): SubmitResult;
+  /** Classic: take a perk on offer (run.classic.offer). */
+  choosePerk(run: Run, id: PerkId): Run;
+  /** Classic with First letter: how an open answer starts. */
+  letterHint(run: Run): string | null;
   /** Classic, after a round: install the next clue, or offer a Safe/Risky fork (run.classic.fork). */
   prepareNext(run: Run): Run;
   /** Classic: take one side of the fork. */
@@ -94,6 +98,12 @@ export class LocalGraphSource implements QuestionSource {
   }
   prepareNext(run: Run): Run {
     return prepareNext(this.g, run);
+  }
+  choosePerk(run: Run, id: PerkId): Run {
+    return choosePerk(run, id);
+  }
+  letterHint(run: Run): string | null {
+    return letterHint(this.g, run);
   }
   chooseRoute(run: Run, choice: 'safe' | 'risky'): Run {
     return chooseRoute(this.g, run, choice);

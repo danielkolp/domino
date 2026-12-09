@@ -31,6 +31,8 @@ function play(opts: StartOptions, answers: number, choose = (i: number) => (i % 
   let prepared = 0;
   for (let i = 0; i < 400 && !run.over && run.chain.length < answers; i++) {
     if (run.active) run = answerRound(run);
+    // Perks are tested in lives.test.ts; here they are passed up.
+    else if (run.classic?.offer) run = { ...run, classic: { ...run.classic, offer: undefined } };
     else if (run.classic?.fork) run = chooseRoute(g, run, choose(forks.length));
     else {
       const before = run;

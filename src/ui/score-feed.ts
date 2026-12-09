@@ -47,7 +47,7 @@ export function awardFor(chain: readonly Link[], bestBefore: number): Award | nu
       : chain.length % MILESTONE_EVERY === 0 ? 'milestone'
       : link.points >= RARE_FROM ? 'rare'
       : 'tick';
-  const boost = mult > 1 ? ` · ${link.points} × ${mult} Risky` : '';
+  const boost = mult > 1 ? ` · ${link.points} × ${mult} ${link.route === 'risky' ? 'Risky' : 'Hot hand'}` : '';
   return {
     key: chain.length,
     points,

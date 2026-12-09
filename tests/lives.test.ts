@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { advanceNow, giveUp, startRun, submit, timeout, type Run, type StartOptions } from '../src/engine/game';
+import { advanceNow, choosePerk, clueSeconds, giveUp, letterHint, prepareNext, roundSeconds, startRun, submit, timeout, type Run, type StartOptions } from '../src/engine/game';
+import { MAX_LIVES, offerFor, type PerkId } from '../src/engine/perks';
+import { rngFrom } from '../src/engine/rng';
 import { questionsFor } from '../src/engine/questions';
 import { g } from './helpers';
 
@@ -69,5 +71,58 @@ describe('lives', () => {
     const old: Run = { ...run, classic: { level: 0, ricochetUsed: false } };
     expect(timeout(g, old, '').over?.reason).toBe('timeout');
     expect(submit(g, old, 'Munich', 1000).run.over?.reason).toBe('wrong');
+  });
+});
+
+/** A run just after its fifth answer, with a perk on offer. */
+function atOffer(seed = 'PERK-1', opts: Partial<StartOptions> = {}): Run {
+  let run = start({ seed, ...opts });
+  for (let i = 0; i < 4; i++) run = advanceNow(g, submit(g, run, right(run), 1000).run);
+  return submit(g, run, right(run), 1000).run;
+}
+const offering = (run: Run, id: PerkId): Run => ({ ...run, classic: { ...run.classic!, offer: [id] } });
+
+describe('perks', () => {
+  it('offers three after the fifth round, and holds the next clue until one is taken', () => {
+    const run = atOffer();
+    expect(run.classic!.offer).toHaveLength(3);
+    expect(atOffer().classic!.offer).toEqual(run.classic!.offer);
+    expect(prepareNext(g, run)).toBe(run);
+    const taken = choosePerk(run, run.classic!.offer![0]);
+    expect(taken.classic!.offer).toBeUndefined();
+    expect(taken.classic!.perks).toEqual([run.classic!.offer![0]]);
+    const next = prepareNext(g, taken);
+    expect(next.active ?? next.classic!.fork).toBeTruthy();
+  });
+
+  it('adds a life and reloads Ricochet', () => {
+    const run = atOffer();
+    expect(choosePerk(offering(run, 'life'), 'life').classic!.lives).toBe(4);
+    const spent: Run = { ...run, classic: { ...run.classic!, ricochetUsed: true } };
+    expect(choosePerk(offering(spent, 'reload'), 'reload').classic!.ricochetUsed).toBe(false);
+    expect(offerFor(rngFrom('x'), { lives: MAX_LIVES, ricochetUsed: false })).not.toContain('life');
+    expect(offerFor(rngFrom('x'), { lives: MAX_LIVES, ricochetUsed: false })).not.toContain('reload');
+  });
+
+  it('gives extra time and a first letter, then runs out', () => {
+    let run = advanceNow(g, offering(atOffer(), 'overtime'));
+    expect(clueSeconds(run, run.active!)).toBe(roundSeconds(run.active!.tier) + 15);
+    for (let i = 0; i < 4; i++) run = advanceNow(g, submit(g, run, right(run), 1000).run);
+    expect(run.classic!.overtime).toBe(1);
+
+    let hinted = advanceNow(g, offering(atOffer(), 'letter'));
+    const best = letterHint(g, hinted)!;
+    expect(hinted.active!.picked.question.answers.some((id) => g.entities.get(id)!.name.toUpperCase().startsWith(best))).toBe(true);
+    for (let i = 0; i < 3; i++) hinted = advanceNow(g, submit(g, hinted, right(hinted), 1000).run);
+    expect(letterHint(g, hinted)).toBeNull();
+  });
+
+  it('keeps Hot hand at ×2 or better, never above ×3', () => {
+    let run = advanceNow(g, offering(atOffer(), 'hot'));
+    for (let i = 0; i < 3; i++) run = advanceNow(g, submit(g, run, right(run), 1000).run);
+    expect(run.chain.slice(-3).map((l) => l.mult)).toEqual([2, 2, 2]);
+    expect(run.classic!.boost).toBe(0);
+    const risky: Run = { ...run, classic: { ...run.classic!, boost: 1 }, active: { ...run.active!, route: 'risky', mult: 3 } };
+    expect(submit(g, risky, right(risky), 1000).run.chain.at(-1)!.mult).toBe(3);
   });
 });
