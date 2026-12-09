@@ -48,7 +48,7 @@ describe('challenge links', () => {
         expect(theirs.active!.need).toBe(mine.active?.n === 1 ? mine.active.need : payload.n);
         expect(theirs.recentPrompts).toBeUndefined();
         expect(theirs.challenge).toBe(challengeId(payload));
-        expect(theirs.classic).toEqual({ level: 0, ricochetUsed: false });
+        expect(theirs.classic).toEqual({ level: 0, ricochetUsed: false, lives: 3 });
         expect(openingMissed(theirs, payload)).toBe(false);
       }
       if (opts.multi && payload.n) expect(mine.chain.filter((l) => l.n === 1).length).toBe(payload.n);

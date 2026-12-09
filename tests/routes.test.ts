@@ -128,7 +128,7 @@ describe('Classic forks', () => {
   it('never forks at the opening, in Daily or in Crazy, or without the opt-in', () => {
     const opening = startRun(g, { mode: 'free', seed: 'ROUTE-OPEN', roguelike: true });
     expect(opening.active!.route).toBeUndefined();
-    expect(opening.classic).toEqual({ level: 0, ricochetUsed: false });
+    expect(opening.classic).toEqual({ level: 0, ricochetUsed: false, lives: 3 });
     for (const opts of [
       { mode: 'daily', seed: dailySeed('2026-12-07'), dateKey: '2026-12-07', roguelike: true },
       { mode: 'free', seed: 'ROUTE-CRAZY', crowd: true, roguelike: true },

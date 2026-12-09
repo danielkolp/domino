@@ -66,12 +66,27 @@ export interface ClassicState {
   /** Multiplier level (engine/score.ts MULTS). */
   level: number;
   ricochetUsed: boolean;
+  /** Mistakes left before the run ends. Missing on runs saved before lives: one mistake ends those. */
+  lives?: number;
+  /** The last life spent, for the screen to explain. Cleared by the next correct answer. */
+  miss?: Miss;
+  /** Wrong answers already paid for, as `clueId|answerId`: repeating one costs nothing. */
+  paid?: string[];
   /** The answer is in; the next clue or fork is still being chosen (engine prepareNext). */
   pending?: boolean;
   /** While pending: the clue that proved a live-verified answer, so prepareNext can link from it. */
   proof?: VerifiedContext;
   fork?: Fork;
 }
+
+export interface Miss {
+  reason: 'wrong' | 'timeout' | 'gave_up';
+  /** What would have counted. */
+  examples: string[];
+}
+
+/** Lives a Classic run starts with: Deathwish keeps the old one-mistake rule. */
+export const livesFor = (difficulty?: Difficulty) => (difficulty === 'deathwish' ? 1 : 3);
 
 export interface Active {
   n: number;
@@ -482,7 +497,7 @@ export function startRun(g: Graph, opts: StartOptions): Run {
       && { recentPrompts: topic ? opts.recentPrompts.slice(-TOPIC_MEMORY) : opts.recentPrompts }),
     ...(opts.expandedVariety && opts.mode === 'free' && !crowd && !opts.challenge && !opts.opening && { expandedVariety: true }),
     active: null,
-    ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false } }),
+    ...(opts.mode === 'free' && !crowd && opts.roguelike && { classic: { level: 0, ricochetUsed: false, lives: livesFor(difficulty) } }),
     ...(opts.challenge && { challenge: opts.challenge }),
   };
   const n = opts.startAt ?? 1;
@@ -609,6 +624,8 @@ export interface SubmitResult {
   verdict: Verdict;
   /** Multiple-answer rounds: progress after an accepted answer. */
   progress?: { got: number; need: number };
+  /** A wrong answer that cost a life instead of ending the run. */
+  lifeLost?: boolean;
 }
 
 export function submit(g: Graph, run: Run, input: string, ms: number): SubmitResult {
@@ -616,7 +633,15 @@ export function submit(g: Graph, run: Run, input: string, ms: number): SubmitRes
   if (!a || run.over) return { run, verdict: { kind: 'empty' } };
   const verdict = judge(g, a.picked.question, input, new Set(run.used));
   if (verdict.kind === 'accept') return accept(g, run, verdict.id, input, ms, verdict.how);
-  if (verdict.kind === 'wrong') return { run: end(g, run, 'wrong', input, verdict.id), verdict };
+  if (verdict.kind === 'wrong') {
+    if (!canSpendLife(run)) return { run: end(g, run, 'wrong', input, verdict.id), verdict };
+    const paid = `${a.picked.question.id}|${verdict.id}`;
+    if (run.classic!.paid?.includes(paid)) return { run, verdict };
+    const spent = spendLife(g, run, 'wrong');
+    // Same clue, same clock, but the Risky bonus is gone with the life.
+    const { route: _route, ...kept } = a;
+    return { run: { ...spent, active: { ...kept, mult: 1 }, classic: { ...spent.classic!, paid: [...(spent.classic!.paid ?? []), paid] } }, verdict, lifeLost: true };
+  }
   return { run, verdict };
 }
 
@@ -657,9 +682,9 @@ export function accept(
   const done = need > 1 ? { progress: { got: need, need } } : {};
   if (next.classic) {
     // Classic stops here: prepareNext picks the next clue or fork once the reward has painted.
-    const { ricochetUsed } = next.classic;
+    const { miss: _miss, paid: _paid, fork: _fork, ...kept } = next.classic;
     const level = a.route === 'risky' ? Math.min(MAX_LEVEL, next.classic.level + 1) : next.classic.level;
-    return { run: { ...next, active: null, classic: { level, ricochetUsed, pending: true, ...(proof && { proof }) } }, verdict, ...done };
+    return { run: { ...next, active: null, classic: { ...kept, level, pending: true, ...(proof && { proof }) } }, verdict, ...done };
   }
   const nextActive = advance(g, next, id, a.n + 1, proof);
   if (!nextActive) return { run: exhausted(next, a.tier.index), verdict };
@@ -787,37 +812,79 @@ export interface RicochetResult {
  */
 export function ricochet(g: Graph, run: Run): RicochetResult {
   if (!canRicochet(run)) return { run, ok: false, reason: 'unavailable' };
+  const next = branch(g, run, 'ricochet');
+  if (!next) return { run, ok: false, reason: 'no-branch' };
+  return { run: install({ ...run, classic: { ...run.classic!, level: 0, ricochetUsed: true } }, next), ok: true };
+}
+
+/** A different clue for the round on screen, linked to the last answer (to the clue's own subject on the opener). */
+function branch(g: Graph, run: Run, salt: string): Active | null {
   const a = run.active!;
-  const last = run.chain.at(-1)!;
-  const from = last.answer;
-  const proofQuestion = g.entities.has(from) ? undefined : questionsFor(g, last.subject).find((q) => q.id === last.questionId);
+  const last = run.chain.at(-1);
+  const from = last?.answer ?? a.subject;
+  const proofQuestion = !last || g.entities.has(from) ? undefined : questionsFor(g, last.subject).find((q) => q.id === last.questionId);
   const ladder = ladderOf(g, run, from, proofQuestion && { question: proofQuestion, linked: [] });
-  const rng = transitionRng(run, 'ricochet');
+  // Each clue branches its own way, so a second miss in a round isn't handed the first one's reroll.
+  const rng = transitionRng(run, salt === 'ricochet' ? salt : `${salt}:${a.picked.question.id}`);
   const linked = [...new Set([...shuffle(rng, ladder.directional), ...shuffle(rng, ladder.neighbors)])].slice(0, 12);
   // Another subject first; the answer itself only when nothing else links.
   const stages = [[...linked, ...shuffle(rng, ladder.own).slice(0, 6)], [from]];
   for (const allowDeadEnds of [false, true]) {
     for (const ids of stages) {
       if (!ids.length) continue;
-      const picked = ask(g, run, ids, a.tier, `ricochet:${ids[0]}`, allowDeadEnds, a.need, from);
+      const picked = ask(g, run, ids, a.tier, `${salt}:${ids[0]}`, allowDeadEnds, a.need, from);
       if (!picked) continue;
       const subject = picked.question.subject;
-      const next = activeFrom(g, picked, { n: a.n, subject, tier: a.tier, ...(subject !== from && { via: from }), route: 'ricochet', mult: 1 }, a.need);
-      return { run: install({ ...run, classic: { ...run.classic!, level: 0, ricochetUsed: true } }, next), ok: true };
+      return activeFrom(g, picked, { n: a.n, subject, tier: a.tier, ...(subject !== from && { via: from }), route: 'ricochet', mult: 1 }, a.need);
     }
   }
-  return { run, ok: false, reason: 'no-branch' };
+  return null;
+}
+
+/* ---------- lives ---------- */
+
+const canSpendLife = (run: Run) => (run.classic?.lives ?? 1) > 1;
+
+function spendLife(g: Graph, run: Run, reason: Miss['reason']): Run {
+  const miss = { reason, examples: examplesFor(g, run, run.active!.picked.question) };
+  return { ...run, classic: { ...run.classic!, lives: run.classic!.lives! - 1, level: 0, miss } };
+}
+
+/**
+ * Time up or skipped with lives to spare: pay one and move to another clue. A clue with
+ * no linked branch moves on to any other clue the chain can reach; none at all ends the run.
+ */
+function missClue(g: Graph, run: Run, reason: 'timeout' | 'gave_up', typed: string): Run {
+  if (!canSpendLife(run)) return end(g, run, reason, typed);
+  const a = run.active!;
+  let next = branch(g, run, 'miss');
+  if (!next) {
+    const fresh = advance(g, run, run.chain.at(-1)?.answer ?? a.subject, a.n);
+    next = fresh && { ...fresh, route: 'ricochet', mult: 1 };
+  }
+  if (!next) return end(g, run, reason, typed);
+  return install(spendLife(g, run, reason), next);
 }
 
 export function timeout(g: Graph, run: Run, typed: string): Run {
   if (!run.active || run.over) return run;
-  return end(g, run, 'timeout', typed);
+  return missClue(g, run, 'timeout', typed);
 }
 
 /** The player doesn't know: end the run here and show what would have counted. */
 export function giveUp(g: Graph, run: Run, typed: string): Run {
   if (!run.active || run.over) return run;
-  return end(g, run, 'gave_up', typed);
+  return missClue(g, run, 'gave_up', typed);
+}
+
+/** The best-known answers still open: what would have counted. */
+function examplesFor(g: Graph, run: Run, q: Question): string[] {
+  const used = new Set(run.used);
+  const pool = q.answers.filter((id) => !used.has(id));
+  return (pool.length ? pool : q.answers)
+    .slice()
+    .sort((x, y) => g.entities.get(y)!.fame - g.entities.get(x)!.fame || (x < y ? -1 : 1))
+    .slice(0, 4);
 }
 
 function end(g: Graph, run: Run, reason: 'wrong' | 'timeout' | 'gave_up', typed: string, wrongId?: string): Run {
@@ -826,12 +893,7 @@ function end(g: Graph, run: Run, reason: 'wrong' | 'timeout' | 'gave_up', typed:
   const birthplace = wrongId && q.rel === 'born_city' && q.dir === 'inv'
     ? questionsFor(g, wrongId).find((candidate) => candidate.rel === 'born_city' && candidate.dir === 'fwd' && candidate.answers.length === 1)
     : undefined;
-  const used = new Set(run.used);
-  const pool = q.answers.filter((id) => !used.has(id));
-  const examples = (pool.length ? pool : q.answers)
-    .slice()
-    .sort((x, y) => g.entities.get(y)!.fame - g.entities.get(x)!.fame || (x < y ? -1 : 1))
-    .slice(0, 4);
+  const examples = examplesFor(g, run, q);
   return {
     ...run,
     active: null,
