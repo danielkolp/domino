@@ -8,7 +8,7 @@ import {
   challengeFor, challengeId, encodeChallenge, encodeReply, replyFor, rowsOf, type ChallengePayload, type ReplyPayload,
 } from '../../engine/challenge';
 import { averageMs, highestTier, type Run } from '../../engine/game';
-import { rarityLabel } from '../../engine/rarity';
+import { rarityLabel, rarityPips } from '../../engine/rarity';
 import { linkScore, scoreOf } from '../../engine/score';
 import { scorecard } from '../../engine/share';
 import { rememberChallenge } from '../../state/storage';
@@ -19,6 +19,7 @@ import { boardFor } from '../../engine/leaderboard';
 import { reportConfig } from '../../engine/report';
 import { ChallengeCompare } from '../components/ChallengeCompare';
 import { AnswerBook } from '../components/AnswerBook';
+import { CollectionButton } from '../components/GoldTile';
 import { Pips } from '../components/DominoTile';
 import { RichText } from '../components/RichText';
 import '../../styles/screens.css';
@@ -66,8 +67,6 @@ function verdictLine(run: Run): string {
   return 'Wrong answer.';
 }
 
-/** An answer's rarity as a domino face: one pip for the obvious, six for a deep cut. */
-const rarityPips = (points: number) => Math.max(1, Math.min(6, Math.ceil((points / 100) * 6)));
 
 /** Copy a link or text, or open the share sheet on a phone. */
 async function shareOut(text: string, url?: string): Promise<'copied' | 'shared' | 'failed' | 'cancelled'> {
@@ -137,7 +136,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('.answer-book[open]') || e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement)) return;
+      if (document.querySelector('.answer-book[open], .tile-collection[open]') || e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement)) return;
       const onButton = document.activeElement?.tagName === 'BUTTON';
       if (e.key === 'Enter') {
         if (onButton) return; // let the focused button act
@@ -187,6 +186,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                 </span>
               </div>
               <p className="res-facts">{facts}</p>
+              <CollectionButton won={run.chain.filter(l => l.gold).length}/>
               {record && <p className="res-record">{record}</p>}
               {!!run.classic?.perks?.length && <p className="res-record">Perks: {run.classic.perks.map((id) => PERKS[id].label).join(', ')}</p>}
             </Reveal>
@@ -246,7 +246,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                     <li key={i}>
                       {/* A round of several answers shares one clue: say it once. */}
                       {l.text !== run.chain[i - 1]?.text && <p className="res-clue"><RichText text={l.text} /></p>}
-                      <div className="res-bone" data-risk={l.route === 'risky'} data-top={l === top && n > 1}>
+                      <div className="res-bone" data-gold={!!l.gold} data-risk={l.route === 'risky'} data-top={l === top && n > 1}>
                         <span className="res-face" aria-hidden>
                           <Pips count={l.points === undefined ? 1 : rarityPips(l.points)} size={40} />
                         </span>
@@ -255,6 +255,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                           <span className="res-tags">
                             {[
                               l.points !== undefined && rarityLabel(l.points),
+                              l.gold && `gold · ${topicLabel(l.gold)}`,
                               l === top && n > 1 && 'your best',
                               l.route === 'risky' && `risky ×${l.mult ?? 1}`,
                               l.route === 'ricochet' && 'after a ricochet',

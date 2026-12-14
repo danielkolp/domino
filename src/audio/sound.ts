@@ -147,6 +147,15 @@ class SoundEngine {
     if (step >= 2) this.tone(t + 0.05, 'sine', pitch * 1.5, pitch * 1.5, 0.06, 0.04);
   }
 
+  /** A double strike and high overtone when a tile turns gold. */
+  gold() {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime + .07;
+    this.tone(t, 'sine', 784, 784, .16, .1);
+    this.tone(t + .095, 'triangle', 1175, 1175, .25, .08);
+    this.tone(t + .105, 'sine', 2349, 2349, .32, .04);
+  }
+
   /** The rarity meter climbing: higher and longer the rarer the answer. */
   charge(rating: number) {
     if (!this.ok) return;

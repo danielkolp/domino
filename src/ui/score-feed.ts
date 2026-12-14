@@ -84,8 +84,6 @@ export interface Stamp {
   key: number;
   /** The card's big number: how little-known the answer is, 0 to 100. */
   rating: number;
-  /** Yelled as the meter tops out; empty for a card that isn't about rarity. */
-  shout: string;
   title: string;
   sub: string;
   tone: 'gold' | 'rare' | 'deep' | 'risky' | 'best' | 'milestone' | 'heat';
@@ -93,13 +91,11 @@ export interface Stamp {
   tiles: number;
 }
 
-const shoutFor = (points: number) => (points >= 90 ? 'AIN’T NO WAY!' : points >= 70 ? 'YOU ATE THAT!' : points >= 50 ? 'W ANSWER!' : '');
-
 /** The card pulled for the last answer, if it earned one. Ordinary answers get none. */
 export function stampFor(chain: readonly Link[], award: Award | null): Stamp | null {
   const link = chain.at(-1);
   if (!link || !award || link.points === undefined) return null;
-  const card = { key: award.key, rating: link.points, shout: shoutFor(link.points) };
+  const card = { key: award.key, rating: link.points };
   const gain = `+${award.points}`;
   if (award.kind === 'best') return { ...card, title: 'New best', sub: gain, tone: 'best', tiles: 22 };
   // A deep cut outshines the risk or milestone it came with.

@@ -5,6 +5,7 @@ import { dailyNumber, todayKey } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import { DOMAINS, type Domain } from '../../graph/schema';
 import { Pips } from '../components/DominoTile';
+import { CollectionButton } from '../components/GoldTile';
 import { TopicPicker } from '../components/TopicPicker';
 import { useMedia } from '../hooks/useMedia';
 
@@ -154,7 +155,7 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
         </div>
         <div className="setup-reward">
           <strong>Rarer answers score more</strong>
-          <span><Pips count={1} size={16} />10 <span aria-hidden>→</span> <Pips count={6} size={16} />100</span>
+          <CollectionButton onPick={topic => onSettings({ ...settings, topic })}/>
         </div>
         <button type="submit" className="setup-start">Start run <span aria-hidden>↵</span></button>
       </form>

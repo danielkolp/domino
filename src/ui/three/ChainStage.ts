@@ -3,6 +3,8 @@ import { STAGES } from '../theme';
 import { contactBlob, disposeObject, faceTexture, leanAngles, glossyFloor, makeRenderer, tileGeometry, TILE } from './core';
 
 export interface StageItem {
+  pips?: number;
+  gold?: boolean;
   n: number;
   label: string;
   tier: number;
@@ -237,14 +239,14 @@ export class ChainStage {
     const s = STAGES[Math.max(0, Math.min(STAGES.length - 1, it.tier))];
     const accent = STAGES[Math.max(2, this.tier)].accent;
     const { tex } = faceTexture(this.renderer, {
-      bg: s.tile,
-      ink: s.tileInk,
-      top: it.tier + 1,
+      bg: it.gold ? '#ffcd62' : s.tile,
+      ink: it.gold ? '#361800' : s.tileInk,
+      top: it.pips ?? it.tier + 1,
       label: it.label,
       n: it.n,
       mark: this.best > 0 && it.n === this.best ? { text: 'PB', color: accent } : undefined,
     });
-    const body = new THREE.MeshStandardMaterial({ color: s.tile, roughness: 0.36 });
+    const body = new THREE.MeshStandardMaterial({ color: it.gold ? '#ffc043' : s.tile, roughness: it.gold ? .22 : .36 });
     const face = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.43, clearcoat: 0.32, clearcoatRoughness: 0.28 });
     // Groups: +x (the face, toward the next tile), -x, +y, -y, +z, -z.
     const mesh = new THREE.Mesh(tileGeometry(TILE.d, TILE.h, TILE.w), [face, body, body, body, body, body]);

@@ -1408,21 +1408,8 @@
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(to top, transparent 50%, #fff 50% calc(50% + 1px), transparent 0 70%, #fff 0 calc(70% + 1px), transparent 0 90%, #fff 0 calc(90% + 1px), transparent 0);
 }
-.pull-shout {
-  position: absolute; right: -88px; bottom: 104px; padding: 6px 12px; background: var(--tone); color: #0d0d0c; white-space: nowrap;
-  font: 800 24px/1 var(--font-display); letter-spacing: -0.02em; box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.55); opacity: 0;
-  animation: pull-shout 1.85s 0.75s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
-}
-.moment[data-tone='deep'] .pull-shout { font-size: 30px; }
 @keyframes pull-fill { from { transform: scaleY(0); } to { transform: scaleY(var(--fill)); } }
 @keyframes pull-fade { 0% { opacity: 0; } 6%, 82% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes pull-shout {
-  0% { opacity: 0; transform: scale(2.2) rotate(-10deg); }
-  12% { opacity: 1; transform: scale(0.92) rotate(-4deg); }
-  18%, 24%, 80% { opacity: 1; transform: rotate(-4deg); }
-  21% { transform: translateX(5px) rotate(-1deg); }
-  100% { opacity: 0; transform: translateY(-16px) rotate(-4deg); }
-}
 /* The flare before the card turns. */
 .moment-beam {
   position: absolute; left: -45px; bottom: -110px; width: 90px; height: 360px;
@@ -1483,7 +1470,6 @@
   .moment-tile, .moment-beam, .pull-face::after { display: none; }
   .pull, .pull-meter, .pull-meter i { animation: none; }
   .pull-meter i { transform: scaleY(var(--fill)); }
-  .pull-shout { animation: none; opacity: 1; }
 }
 
 /* ---------- Route chooser: in the clue card's place ---------- */

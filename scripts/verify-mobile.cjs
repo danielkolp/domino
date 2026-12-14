@@ -39,9 +39,16 @@ async function fit(page, selector, controls, label) {
       await setup.locator('[data-mode="deathwish"]').click();
       await fit(p, '.run-setup', ['select, .topic-button', '.setup-start', '.setup-reward', '[data-mode="deathwish"]'], 'Setup fits');
       assert.equal(await setup.evaluate(el => el.scrollHeight - el.clientHeight), 0, 'No Setup scroll');
+      await setup.locator('.collection-link').click();
+      await p.locator('.tile-collection[open]').waitFor();
+      assert.equal(await p.locator('.binder button').count(), 23);
+      await fit(p, '.tile-collection', ['header button', '.binder button:first-child'], 'Collection fits');
+      await p.keyboard.press('Escape');
+      await p.locator('.tile-collection').waitFor({ state: 'hidden' });
+      await setup.waitFor();
       await setup.getByRole('button', { name: /^start run/i }).click();
       await p.locator('.game-root h1').waitFor();
-      const core = ['h1', '#answer', 'button[type=submit]', '.game-hud-side', '.game-payout'];
+      const core = ['h1', '#answer', 'button[type=submit]', '.game-hud-side', '.game-payout', '.tile-goal', '.foil'];
       await fit(p, '.game-root', core, 'Gameplay fits');
       await p.locator('#answer').focus();
       if (keyboard) {

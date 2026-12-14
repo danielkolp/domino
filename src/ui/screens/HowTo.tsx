@@ -23,6 +23,10 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
     body: <><strong>Rarer answers score more.</strong> The archive ranks each answer by how well known it is compared with the other answers to that clue. Base scores range from 10 to 100. Ties share a score. Clues with fewer than five answers pay 10 each. After a run, explore the answers to see what each was worth.</>,
   },
   {
+    head: 'Gold tiles',
+    body: <>The gold target is optional. Match it once per clue to collect a topic tile. Shortcuts count using the name on the domino. For example, “Messi” earns a two-word tile for <strong>Lionel Messi</strong>. Open Gold tiles in setup to see your rarest matches and pick the next topic. Gold leaves your score unchanged.</>,
+  },
+  {
     head: 'Routes',
     body: <>In Classic (Free Play that isn’t Crazy) you often pick the next clue: <strong>Safe</strong> scores ×1, <strong>Risky</strong> is a harder clue that multiplies its points (×1.5, ×2, ×2.5, up to ×3, rising with each Risky you get right). You see the topic, never the clue, and the clock starts once you pick. Keys: 1 or ← Safe, 2 or → Risky.</>,
   },

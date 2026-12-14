@@ -19,6 +19,7 @@ export function RicochetButton({ state, disabled, urgent, shot, onClick }: Props
       <button
         type="button"
         className="ricochet"
+        aria-label={`Ricochet · ${LABEL[state]}`}
         data-state={state}
         data-urgent={urgent && state === 'ready'}
         disabled={disabled}

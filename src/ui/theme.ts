@@ -1,10 +1,6 @@
 import type { CSSProperties } from 'react';
 
-/**
- * "The light goes out", then changes colour. Tiers I–II are printed on warm
- * paper; Tier III is charcoal and acid green, then midnight blue, violet and
- * ember, so how far a run has gone shows at a glance.
- */
+/** Each tier changes the light on the table and its dominoes. */
 interface Stage {
   bg: string;
   ink: string;
@@ -21,7 +17,6 @@ interface Stage {
 }
 
 const PAPER = '#ece6d8';
-const INK = '#141413';
 
 /** A dark tier: pale `ink` (as r,g,b) on `bg`, one hot accent. */
 const night = (bg: string, ink: string, rgb: string, accent: string, grain: number, edge = ink): Stage => ({
@@ -30,9 +25,8 @@ const night = (bg: string, ink: string, rgb: string, accent: string, grain: numb
 });
 
 export const STAGES: Stage[] = [
-  { bg: PAPER, ink: INK, muted: 'rgba(20,20,19,.52)', rule: 'rgba(20,20,19,.16)', accent: INK, accentInk: PAPER, tile: INK, tileInk: PAPER, tileEdge: INK, tileShadow: 'rgba(20,20,19,.18)', grain: 0.07, dark: false },
-  // Late afternoon: the paper warms before the light goes.
-  { bg: '#ecc9a2', ink: '#1d120b', muted: 'rgba(29,18,11,.62)', rule: 'rgba(29,18,11,.2)', accent: '#8f2d12', accentInk: '#fbe9d6', tile: '#3a1c10', tileInk: '#f6dcc0', tileEdge: '#3a1c10', tileShadow: 'rgba(60,25,8,.25)', grain: 0.09, dark: false },
+  night('#0b1917', '#faf3e1', '250,243,225', '#d4fa75', .12),
+  night('#101e2b', '#fff0d9', '255,240,217', '#ffc16b', .12),
   night('#1a1917', PAPER, '236,230,216', '#d4fa75', 0.11),
   night('#0b1730', '#e6f0ff', '230,240,255', '#5fe1ff', 0.13),
   night('#1d0a30', '#f5e9ff', '245,233,255', '#ff74d4', 0.16),

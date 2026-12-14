@@ -5,6 +5,8 @@ import { webglAvailable } from '../three/core';
 import { DominoTile } from './DominoTile';
 
 export interface ChainItem {
+  pips?: number;
+  gold?: boolean;
   n: number;
   label: string;
   tier: number;
@@ -161,7 +163,7 @@ function Chain2D({ items, best, compact, collapsed, broken }: Props) {
               }
               transition={collapsed && !reduce ? { duration: 0.85, ease: 'easeOut' } : { duration: reduce ? 0 : 0.2 }}
             >
-              <DominoTile n={it.n} label={it.label} tier={it.tier} compact={compact} fresh={it.n === lastN && !collapsed} />
+              <DominoTile n={it.n} label={it.label} tier={it.tier} pips={it.pips} gold={it.gold} compact={compact} fresh={it.n === lastN && !collapsed} />
             </motion.div>
             {best > 0 && it.n === best && (
               <span

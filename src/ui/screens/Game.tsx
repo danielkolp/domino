@@ -2,13 +2,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sound } from '../../audio/sound';
 import { BUILD } from '../../build';
-import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficulty';
+import { DIFFICULTIES, runTier, tensionFor } from '../../config/difficulty';
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import { clueSeconds, isPending, livesFor, type Fork, type Run } from '../../engine/game';
 import { HOT_MULT, type PerkId } from '../../engine/perks';
 import { key } from '../../engine/normalize';
-import { rarityLabel } from '../../engine/rarity';
+import { rarityLabel, rarityPips } from '../../engine/rarity';
 import {
   alreadyReported, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
 } from '../../engine/report';
@@ -21,7 +21,10 @@ import { promptKey } from '../../engine/selector';
 import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { Chain, type ChainItem } from '../components/Chain';
-import { Moment } from '../components/Moment';
+import { GoldTile, RarityTrack } from '../components/GoldTile';
+import { Moment, TileBurst } from '../components/Moment';
+import { targetFor, gild } from '../../engine/gold';
+import { collect } from '../../state/collection';
 import { PerkChooser } from '../components/PerkChooser';
 import { RicochetButton } from '../components/RicochetButton';
 import { RouteChooser } from '../components/RouteChooser';
@@ -29,7 +32,7 @@ import type { StageEvents } from '../three/ChainStage';
 import { RichText, plain } from '../components/RichText';
 import { TimerBar, TimerDigits, useCountdown } from '../components/Timer';
 import { deadlineOf, elapsedOn, holdClock, showClue, type Clock } from '../clock';
-import { awardFor, countAt, heatOf, stampFor, type Award, type Stamp } from '../score-feed';
+import { awardFor, countAt, heatOf, stampFor, type Award } from '../score-feed';
 import { applyStage, stageVars } from '../theme';
 import { useMedia, useShortViewport } from '../hooks/useMedia';
 
@@ -109,12 +112,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const [value, setValue] = useState('');
   const [feedback, setFeedback] = useState<Feedback>(notice ? { msg: notice, key: 0 } : null);
   const [award, setAward] = useState<Award | null>(null);
-  const [stamp, setStamp] = useState<Stamp | null>(null);
-  useEffect(() => {
-    if (!stamp) return;
-    const t = window.setTimeout(() => setStamp(null), 2600);
-    return () => window.clearTimeout(t);
-  }, [stamp]);
+  const [prize, setPrize] = useState('');
   const [offer, setOffer] = useState<Offer | null>(null);
   const [collapsing, setCollapsing] = useState(false);
   const [impact, setImpact] = useState(0);
@@ -150,6 +148,15 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const tension = tensionFor(n);
   const clue = active ? `${active.n}:${active.picked.question.id}` : null;
   const qid = clue ?? (fork ? `fork:${fork.n}` : 'none');
+  const topic = run.topic ?? active?.picked.domain ?? run.chain.at(-1)?.gold ?? run.chain.at(-1)?.domain ?? 'geography';
+  // The selector's viable sample excludes used answers and remains fixed
+  // while the player fills out the rest of a multi-answer round.
+  const candidates = active?.picked.viable;
+  const target = useMemo(() => {
+    const names = (candidates ?? []).map(id => source.entity(id)?.name ?? '').filter(Boolean);
+    return targetFor(run.seed + qid, names);
+  }, [qid, source, run.seed, candidates]);
+  const won = !!active && run.chain.some(l => l.n === active.n && l.gold);
   const visiblePrompt = active && run.mode === 'free' ? promptKey(active.picked.question) : undefined;
   useEffect(() => {
     if (visiblePrompt) rememberPrompt(visiblePrompt);
@@ -329,15 +336,20 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   };
 
   const acceptRun = (next: Run, tierIndex: number) => {
+    const last = next.chain.at(-1)!;
+    const name = source.entity(last.answer)?.name ?? last.typed;
+    const gilded = gild(next.chain, topic, target, name);
+    const hit = gilded !== next.chain;
+    if (hit) next = { ...next, chain: gilded };
+    setPrize(hit ? collect(topic, { name, points: last.points ?? 10 }) : '');
     // Points and rarity are the engine's; the feed only words them.
     const a = awardFor(next.chain, scoreBest);
     sound.place(tierIndex);
     if (a?.kind === 'tick') sound.pip(heatOf(next.chain).quick - 1);
     else if (a) sound.fanfare(a.kind);
     setAward(a);
-    const card = stampFor(next.chain, a);
-    if (card?.shout) sound.charge(card.rating);
-    setStamp(card);
+    if (last.points && last.points >= 50) sound.charge(last.points);
+    else if (hit) sound.gold();
     setRun(next);
     setValue('');
     setFeedback(null);
@@ -503,6 +515,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     n: firstN + i,
     label: source.entity(l.answer)?.name ?? l.typed,
     tier: l.tier,
+    gold: !!l.gold,
+    pips: l.points ? rarityPips(l.points) : undefined,
   })), [run.chain, source, firstN]);
   const score = scoreOf(run.chain);
   const shownScore = useCountUp(score, !!reduce);
@@ -533,8 +547,22 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const big = !!award && award.kind !== 'tick';
   const heat = heatOf(run.chain);
   const lastPoints = run.chain.at(-1)?.points ?? 0;
+  const stamp = useMemo(() => award && lastPoints >= 50 ? stampFor(run.chain, award) : null, [award, lastPoints, run.chain]);
   const gainTier = lastPoints >= 90 ? 'deep' : lastPoints >= 70 ? 'rare' : lastPoints >= 50 ? 'gold' : 'common';
 
+  const goal = active && (
+    <div className="tile-goal" aria-live="polite">
+      <span>✦ {won ? 'Gold earned' : 'For gold'}</span>
+      <strong>{won ? (short ? '✓' : 'Collected') : target.label}</strong>
+    </div>
+  );
+  const art = (
+    <div className="print" key={qid}>
+      <div className="rosette" aria-hidden />
+      <GoldTile topic={topic}/>
+      <i aria-hidden>✦</i><i aria-hidden>✦</i>
+    </div>
+  );
   const toast = (
     <div className="game-toast micro" aria-live="polite" aria-atomic="true">
       {!award && !!lastPoints && <span className="last-gain">Last answer · {rarityLabel(lastPoints)} +{prev.scored ?? lastPoints}</span>}
@@ -549,7 +577,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
             exit={{ opacity: 0, transition: { duration: reduce ? 0.1 : 0.18 } }}
             transition={big && !reduce ? { type: 'spring', stiffness: 520, damping: 22 } : { duration: 0.16 }}
           >
-            {award.headline && <strong>{award.headline} · </strong>}
+            {(prize || award.headline) && <strong>{prize || award.headline} · </strong>}
             {award.text}
           </motion.span>
         )}
@@ -564,17 +592,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       data-report={!!shownOffer && !collapsing}
       data-short={short}
       data-tight={tight}
-      style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
+      style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(130px, 22vh, 300px)' }}
       onMouseDown={(e) => {
         if (!(e.target as Element).closest('button, input') && !collapsing) refocus();
       }}
     >
       {tier.index >= 5 && <div className="scanlines" aria-hidden />}
       {!collapsing && heat.level > 0 && <div className="heat-glow" data-level={heat.level} aria-hidden />}
-      {!collapsing && !short && stamp && <Moment key={`m${stamp.key}`} stamp={stamp} answer={source.entity(run.chain.at(-1)?.answer ?? '')?.name ?? run.chain.at(-1)?.typed ?? ''} />}
-
-      {/* Tier columns: six thin rules, the current one lit. */}
-      {!compact && <TierColumns current={tier.index} />}
+      {collapsing && !reduce && <TileBurst items={items} compact={compact} />}
 
       {/* Impact flash on every accepted answer; stronger for the bigger moments. */}
       <AnimatePresence>
@@ -595,6 +620,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       {/* Header */}
       <header className="relative z-10 flex items-baseline justify-between gap-4 px-4 pt-3 md:px-8 md:pt-4">
         <div className="flex min-w-0 items-baseline gap-4">
+          {short && active && <><GoldTile topic={topic}/>{goal}</>}
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
             domino
           </span>
@@ -628,12 +654,23 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
       {compact && !short && (
         <div className="stage-fade relative z-10" style={{ height: 'clamp(60px, 18%, 200px)', flex: 'none' }}>
-          <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
+          <div className="mobile-print">{art}<div><span className="micro">{topicLabel(topic)}</span>{goal}</div></div>
+          {!!items.length && <div className="mini-chain">
+            <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
+          </div>}
         </div>
       )}
 
       {/* Stage */}
       <main className="game-main relative z-10 grid flex-1 grid-cols-12 gap-x-4 px-4 md:px-8" style={{ minHeight: 0 }}>
+        {!compact && (
+          <aside className="showpiece">
+            <div className="edition micro">{topicLabel(topic)}</div>
+            {art}
+            {goal}
+            {award && prize && prev.gold === topic && <span className="gold-stamp" key={award.key}>✦ {prize}</span>}
+          </aside>
+        )}
         {/* Score leads; the chain length and the multiplier sit beside it. */}
         <section className="game-score col-span-12 md:col-span-4">
           <div className="game-hud">
@@ -651,7 +688,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 className="game-score-number font-black tabular-nums"
                 style={{
                   fontSize: compact ? (short ? 40 : 64) : 'clamp(64px, 9vw, 170px)',
-                  color: tier.index >= 2 ? 'var(--accent)' : 'var(--ink)',
+                  color: 'var(--accent)',
                   marginLeft: compact ? -2 : '-0.05em',
                 }}
                 role="img"
@@ -717,6 +754,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
             </div>
           </div>
           {compact && toast}
+          {compact && !short && <RarityTrack points={lastPoints} />}
         </section>
 
         {/* Question, or the route chooser in its place */}
@@ -739,7 +777,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                     <span>{pending ? 'Laying the next tile…' : ' '}</span>
                   ) : active.topicPivot ? (
                     <span>NEW TOPIC ▸ <span style={{ color: 'var(--ink)' }}>{subjectName}</span></span>
-                  ) : prevName ? (
+                  ) : prevName && !got.length ? (
                     <>
                       <span>
                         FROM ▸ <span style={{ color: 'var(--ink)' }}>{prevName}</span>
@@ -840,7 +878,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 autoCapitalize="words"
                 spellCheck={false}
                 enterKeyHint="go"
-                placeholder={perks ? 'Take a perk first' : fork ? 'Pick a route first' : run.chain.length === 0 ? (compact ? 'Your answer' : 'Type, then press Enter') : ''}
+                placeholder={perks ? 'Take a perk first' : fork ? 'Pick a route first' : 'Your answer'}
                 readOnly={checking}
                 disabled={collapsing || !!run.over}
                 aria-describedby="feedback"
@@ -864,7 +902,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className={feedback.calm ? 'inline-block' : 'inline-block shake'}>{feedback.msg}</span>
-                    : short && award ? <strong className="last-gain">{award.text}</strong>
+                    : short && award ? <strong className="last-gain">{prize && '✦ Gold · '}{award.text}</strong>
                     : perks
                       ? compact ? 'Tap a perk' : '1 · 2 · 3 to take a perk'
                     : fork
@@ -905,26 +943,24 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
       {!compact && (
         <footer className="relative z-10" style={{ height: 'var(--stage-h)' }}>
-          <Chain items={items} best={best} collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
+          {!items.length && !collapsing
+            ? <RarityTrack/>
+            : <>
+                <Chain items={items} best={best} collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
+                {stamp && !reduce && !collapsing && <Moment key={stamp.key} stamp={stamp} answer={prevName ?? prev.typed}/>}
+                {prev && !collapsing && (
+                  <div className="tile-receipt" key={items.length} data-pips={rarityPips(lastPoints)}>
+                    {prev.gold && <GoldTile topic={prev.gold}/>}
+                    <div>
+                      <span className="micro">{prev.gold && '✦ Gold · '}{rarityLabel(lastPoints)}</span>
+                      <strong>{prevName ?? prev.typed}</strong>
+                      <b>+{prev.scored ?? lastPoints}</b>
+                    </div>
+                  </div>
+                )}
+              </>}
         </footer>
       )}
-    </div>
-  );
-}
-
-function TierColumns({ current }: { current: number }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-0 grid grid-cols-6 px-8" aria-hidden>
-      {TIERS.map((t, i) => (
-        <div key={t.roman} className="relative" style={{ borderLeft: '1px solid var(--rule)' }}>
-          <div className="micro absolute left-2" style={{ bottom: 'calc(var(--stage-h) + 14px)', color: i === current ? 'var(--ink)' : 'var(--muted)', opacity: i === current ? 1 : 0.55 }}>
-            {String(i + 1).padStart(3, '0')}
-            <br />
-            TIER/<span style={{ color: i === current ? 'var(--accent)' : undefined }}>{t.label}</span>
-            <div className="mt-1" style={{ width: 10, height: 2, background: i <= current ? 'var(--accent)' : 'var(--rule)' }} />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

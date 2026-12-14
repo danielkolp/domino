@@ -30,6 +30,8 @@ export interface RunSettings {
 }
 
 export interface Link {
+  /** Topic tile collected with this answer. Cosmetic only. */
+  gold?: Domain;
   n: number;
   questionId: string;
   text: string;

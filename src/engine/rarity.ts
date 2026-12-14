@@ -29,6 +29,10 @@ const MIN_ANSWERS = 5;
 
 export const rarityLabel = (points: number) => RARITY_LABELS.find((r) => points >= r.min)!.label;
 
+/** The pip count on both the table and the results sheet follows the printed scale. */
+export const rarityPips = (points: number) =>
+  RARITY_LABELS.length - RARITY_LABELS.findIndex(r => points >= r.min);
+
 /** The actual range available from a clue's archive, including ties. */
 export function scoringRange(g: Graph, q: Question): [number, number] {
   let common = q.answers[0], rare = common;
