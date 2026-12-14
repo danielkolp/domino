@@ -6,8 +6,9 @@ import { DIFFICULTIES, TIERS, runTier, tensionFor } from '../../config/difficult
 import { topicLabel } from '../../config/topics';
 import { dailyNumber, pad3 } from '../../engine/daily';
 import { clueSeconds, isPending, livesFor, type Fork, type Run } from '../../engine/game';
-import type { PerkId } from '../../engine/perks';
+import { HOT_MULT, type PerkId } from '../../engine/perks';
 import { key } from '../../engine/normalize';
+import { rarityLabel } from '../../engine/rarity';
 import {
   alreadyReported, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
 } from '../../engine/report';
@@ -127,7 +128,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const reduce = useReducedMotion();
   const narrow = useMedia('(max-width: 767px)');
   const short = useShortViewport();
-  const tight = useShortViewport(300) && narrow;
+  const tight = useShortViewport(315);
   const compact = narrow || short;
 
   const forkAt = useRef(0);
@@ -519,12 +520,15 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const qLen = q ? plain(prompt).length : 0;
   const qSize = compact
     ? short
-      ? qLen > 130 && tight ? 16 : qLen > 80 ? 18 : qLen > 50 ? 21 : 24
+      ? qLen > 86 && tight ? 16 : qLen > 80 ? 18 : qLen > 50 ? 21 : 24
       : qLen > 80 ? 24 : qLen > 50 ? 28 : 32
     : `clamp(30px, ${qLen > 90 ? 3.1 : qLen > 60 ? 3.6 : 4.3}vw, ${qLen > 90 ? 56 : 72}px)`;
   const clueMinHeight = compact ? (short ? 0 : 64) : '2.3em';
   // The multiplier this round's answers earn, and how far the Risky ladder has climbed.
-  const roundMult = active?.mult ?? 1;
+  const roundMult = Math.max(active?.mult ?? 1, run.classic?.boost ? HOT_MULT : 1);
+  const range = useMemo(() => q && source.range(q), [q, source]);
+  const [low, high] = range?.map(v => Math.round(v * roundMult)) ?? [];
+  const payout = range && (low === high ? `${low} pts` : `Rarer answers earn more · ${low}–${high} pts`);
   const level = run.classic?.level ?? 0;
   const big = !!award && award.kind !== 'tick';
   const heat = heatOf(run.chain);
@@ -533,6 +537,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
   const toast = (
     <div className="game-toast micro" aria-live="polite" aria-atomic="true">
+      {!award && !!lastPoints && <span className="last-gain">Last answer · {rarityLabel(lastPoints)} +{prev.scored ?? lastPoints}</span>}
       <AnimatePresence initial={false}>
         {award && (
           <motion.span
@@ -556,6 +561,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     <div
       className="game-root relative flex flex-col overflow-hidden"
       data-compact={compact}
+      data-report={!!shownOffer && !collapsing}
       data-short={short}
       data-tight={tight}
       style={{ height: 'var(--vvh, 100dvh)', color: 'var(--ink)', ['--stage-h' as string]: 'clamp(200px, 34vh, 400px)' }}
@@ -565,7 +571,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     >
       {tier.index >= 5 && <div className="scanlines" aria-hidden />}
       {!collapsing && heat.level > 0 && <div className="heat-glow" data-level={heat.level} aria-hidden />}
-      {!collapsing && stamp && <Moment key={`m${stamp.key}`} stamp={stamp} answer={source.entity(run.chain.at(-1)?.answer ?? '')?.name ?? run.chain.at(-1)?.typed ?? ''} />}
+      {!collapsing && !short && stamp && <Moment key={`m${stamp.key}`} stamp={stamp} answer={source.entity(run.chain.at(-1)?.answer ?? '')?.name ?? run.chain.at(-1)?.typed ?? ''} />}
 
       {/* Tier columns: six thin rules, the current one lit. */}
       {!compact && <TierColumns current={tier.index} />}
@@ -600,7 +606,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
           <span title="Best score for this kind of run">
             PB/<span className="tabular-nums" style={{ color: 'var(--ink)' }}>{scoreBest}</span>
           </span>
-          {short && narrow ? (
+          {short ? (
             <button type="button" onClick={surrender} disabled={checking || !active || collapsing} className="game-util">
               {lives && lives > 1 ? 'Skip' : 'Give up'}
             </button>
@@ -653,13 +659,13 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               >
                 {shownScore}
               </motion.div>
-              {award && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
+              {award && !short && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
               {scoreBest > 0 && score > scoreBest && (
                 <span className="pb-badge" title={`Past your best of ${scoreBest}`}>New<br />best</span>
               )}
               </div>
               <div className="game-hud-meta micro" style={{ color: 'var(--muted)' }}>
-                <span aria-label={`Chain length ${run.chain.length}`}>
+                  <span className="chain-count" aria-label={`Chain length ${run.chain.length}`}>
                   CHAIN <span className="tabular-nums" style={{ color: 'var(--ink)' }}>{String(run.chain.length).padStart(2, '0')}</span>
                 </span>
                 {lives !== undefined && (
@@ -824,6 +830,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                   if (choosing || checking) return; // held back while a route or perk is picked or a lookup runs
                   setValue(e.target.value);
                   if (feedback) setFeedback(null);
+                  if (offer && offer.state !== 'sending') setOffer(null);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
@@ -839,9 +846,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                 aria-describedby="feedback"
               />
             </div>
-            {compact && !collapsing && (
-              <button type="submit" disabled={checking || !active} className="game-submit micro px-3" style={{ background: 'var(--ink)', color: 'var(--bg)' }}>
-                Submit
+            {!collapsing && (
+              <button type="submit" disabled={checking || !active} onPointerDown={e => e.preventDefault()} className="game-submit micro px-3">
+                Submit {!compact && <span aria-hidden>↵</span>}
               </button>
             )}
             </div>
@@ -857,6 +864,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className={feedback.calm ? 'inline-block' : 'inline-block shake'}>{feedback.msg}</span>
+                    : short && award ? <strong className="last-gain">{award.text}</strong>
                     : perks
                       ? compact ? 'Tap a perk' : '1 · 2 · 3 to take a perk'
                     : fork
@@ -865,11 +873,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
                       : prev?.verified && prevName
                       ? <span style={{ color: 'var(--ink)' }}><strong>{prevName}</strong> counts.</span>
-                      : active?.need ? <>{got.length} of {active.need} · every correct answer counts</>
-                      : run.multi ? 'Single-answer round'
-                      : compact || run.chain.length ? '' : '↵ Submit · Typos forgiven · No repeats'}
+                      : <span className="game-payout">{payout}{!compact && !run.chain.length && ' · Typos forgiven · No repeats'}</span>}
               </p>
-              {!collapsing && !(short && narrow) && (
+              {!collapsing && !short && (
                 <div className="flex flex-none items-center gap-2">
                   <button type="button" onClick={surrender} disabled={checking || !active} className="game-util">
                     {lives && lives > 1 ? 'Skip' : 'Give up'}

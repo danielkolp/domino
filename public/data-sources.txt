@@ -1,5 +1,16 @@
 Domino archive source credits
 
+Wikidata P161 supplies supplemental film and television cast records (CC0).
+The snapshot includes 22,859 credits across 971 works, including the eleven
+people listed for The Orville. These lists can grow as credits are added.
+https://www.wikidata.org/wiki/Property:P161
+https://www.wikidata.org/wiki/Q28429653
+
+Planet order and composition come from NASA’s Solar System guide.
+https://science.nasa.gov/solar-system/planets/
+Element groups, symbols and atomic numbers follow IUPAC’s periodic table.
+https://iupac.org/what-we-do/periodic-table-of-elements/
+
 GeoNames, https://www.geonames.org/
 Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
 Used countryInfo and cities15000 extracts. Domino filters populated-place
@@ -133,3 +144,35 @@ https://cloudatlas.wmo.int/en/cloud-genera.html
 
 OpenAI’s 2022 introduction to ChatGPT supports the clue about conversational AI.
 https://openai.com/index/chatgpt/
+
+Champion titles and role tags from Riot Data Dragon 16.23.1.
+https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/champion.json
+
+Acting nominations, roles and winners from the 1995–2026 Oscar ceremonies.
+Adapted from https://github.com/DLu/oscar_data (oscars.csv).
+
+BSD 2-Clause License
+
+Copyright (c) 2022, David V. Lu!!
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

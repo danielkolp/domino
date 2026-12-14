@@ -16,6 +16,7 @@
     "data:lexicon-aliases": "tsx scripts/knowledge/clean-lexicon-aliases.ts",
     "sim": "tsx scripts/sim-chains.ts",
     "report:banks": "tsx scripts/bank-report.ts",
+    "report:answers": "tsx scripts/answer-catalog.ts",
     "report:variety": "tsx scripts/variety-report.ts"
   },
   "dependencies": {

@@ -1,6 +1,8 @@
 # DOMINO
 
-A trivia roguelike where every answer tips over the next question.
+[Play Domino](https://danielkolp.github.io/domino/) · [Archive sources](public/data-sources.txt)
+
+A trivia roguelike where every answer tips over the next question. **Rarer answers score more.** Each clue shows the range of points its archive can pay, including your active multiplier. A common answer keeps the chain going. A deep cut can earn 100 points before bonuses.
 
 ```
 Name a European country.                → Germany
@@ -12,24 +14,28 @@ Which country gained Transylvania?       → Romania
 Name an engineer born in Romania.        → Henri Coandă
 ```
 
-The game has no question list. Questions are generated from a **knowledge graph** of
-entities and typed relationships, and the entity you type becomes the subject of
-the next question. A run ends when the clock runs out or when the archive can
-*prove* your answer wrong.
-
-The archive is a **knowledge graph assembled from open data**, not a list of questions:
+The game generates questions from an open-data knowledge graph and adds written, source-linked clues for specific topics.
 
 | Source | What it supplies |
 |---|---|
 | [Wikidata](https://www.wikidata.org/) (CC0) | ~120 categories (footballers, actors, video games, films, stadiums, companies, dishes …), their members' aliases, and facts: nationality, clubs, cast, director, developer, genre, country, manufacturer … |
 | [WordNet 3.1](https://wordnet.princeton.edu/) + [ConceptNet 5.7](https://conceptnet.io/) | everyday nouns and their taxonomy ("type of road vehicle", "fruit", "tool"), synonyms accepted as aliases |
 | GeoNames, OpenFootball, Nobel Prize Outreach | cities and countries, World Cup lineups, laureates |
+| [Academy Awards records](https://github.com/DLu/oscar_data), [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) | acting nominees, winners and roles from 1995–2026 ceremonies, champion titles and class tags in patch 16.23 |
 | Curated modules | hand-checked links for history, science, literature, art, language … |
 | Live Wikidata lookup | answers the bundled archive has never heard of (see *Validation*) |
 
-Questions are generated from the graph's relationships, and the entity you type becomes
-the subject of the next question. A run ends when the clock runs out or when the archive
-can *prove* your answer wrong.
+In Classic you start with three lives, or one on Deathwish. Each wrong answer costs a life. An unverified guess costs no lives. The game ends when you lose your last life or exhaust a chain.
+
+## Check an answer
+
+After a run, select **Explore answers & points**. Use the arrows to revisit any clue, including skipped questions. Search names and aliases, then expand a row for the explanation and any linked record. The book puts your answers first, including ones verified during play. For open questions it lists the bundled answers and accepted additions from this run. New answers can still qualify online.
+
+Rarity compares an answer's fame with the other answers to that clue. The archive estimates fame using reference coverage and curated rankings. Ties split the difference. Clues with fewer than five archive entries usually pay 10 points. The results tiles show the score after bonuses. The answer book lists the base points.
+
+Run `npm run report:answers` to regenerate the searchable source data as two compressed JSON Lines files in `.cache/catalog/`. Join each entry in `questions.jsonl.gz` to `names.jsonl.gz` by answer ID. The export includes directed relationships, clue-specific aliases, approved answers, source references and flags for online and football-roster verification. The full paged football index lives in `public/data/football-roster/`. Spelling tolerance, ambiguous surnames and partial matches are evaluated at play time.
+
+The acting import uses `npx tsx scripts/knowledge/awards.ts path/to/oscars.csv`. After building, `node scripts/knowledge/fetch-cast.mjs` resumes Wikidata cast queries from the local cache. The checked-in snapshot covers 971 works. The script waits between queries and retains completed batches when the public endpoint is busy.
 
 Choose **Start run** to pick a topic, a difficulty and **One** or **Several** answers per
 question. In *Several* mode a question asks for a list ("Name 3 footballers.", "Name 4

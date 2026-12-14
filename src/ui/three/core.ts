@@ -36,7 +36,7 @@ export function makeRenderer(): THREE.WebGLRenderer | null {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.setClearColor(0x000000, 0);
     r.domElement.style.display = 'block';
     r.domElement.style.width = '100%';

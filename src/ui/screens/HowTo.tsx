@@ -5,7 +5,7 @@ import { Pips } from '../components/DominoTile';
 import '../../styles/screens.css';
 
 const RULES: Array<{ head: string; body: ReactNode }> = [
-  { head: 'Answer', body: <>Type your answer and press <strong>Enter</strong>.</> },
+  { head: 'Answer', body: <>Type your answer and tap <strong>Submit</strong> or press <strong>Enter</strong>.</> },
   { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
   { head: 'Time', body: <>Each clue’s clock starts when it appears. In the Daily and Crazy, one wrong answer or running out of time ends the run.</> },
   { head: 'Lives', body: <>In Classic you have <strong>three</strong> (one on Deathwish). A wrong answer costs one and keeps the clue. Running out of time or skipping costs one and brings a new clue.</> },
@@ -20,7 +20,7 @@ const RULES: Array<{ head: string; body: ReactNode }> = [
   },
   {
     head: 'Score',
-    body: <>Every correct answer scores its <strong>rarity</strong>: how little-known it is in the archive, from 10 for the answer everyone thinks of to 100 for a deep cut. It says nothing about what other players type. Score is the headline; the chain is how long you lasted.</>,
+    body: <><strong>Rarer answers score more.</strong> The archive ranks each answer by how well known it is compared with the other answers to that clue. Base scores range from 10 to 100. Ties share a score. Clues with fewer than five answers pay 10 each. After a run, explore the answers to see what each was worth.</>,
   },
   {
     head: 'Routes',

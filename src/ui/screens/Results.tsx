@@ -18,6 +18,7 @@ import { ReportMissing } from '../components/ReportMissing';
 import { boardFor } from '../../engine/leaderboard';
 import { reportConfig } from '../../engine/report';
 import { ChallengeCompare } from '../components/ChallengeCompare';
+import { AnswerBook } from '../components/AnswerBook';
 import { Pips } from '../components/DominoTile';
 import { RichText } from '../components/RichText';
 import '../../styles/screens.css';
@@ -86,6 +87,7 @@ const linkBase = () => `${location.origin}${location.pathname}`;
 
 export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challenge, source, onRetry, onMenu }: Props) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [review, setReview] = useState<string>();
   const [linked, setLinked] = useState<'idle' | 'copied' | 'failed'>('idle');
   const linkTimer = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
@@ -101,7 +103,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
   const isNewScoreBest = scored && score > prevScoreBest && score > 0;
   const tier = TIERS[highestTier(run)];
   const avg = averageMs(run) / 1000;
-  const name = (id: string) => source.entity(id)?.name ?? id;
+  const name = (id: string) => source.entity(id)?.name ?? run.chain.find(l => l.answer === id)?.typed ?? id;
   const daily = run.mode === 'daily' && run.dateKey ? dailyNumber(run.dateKey) : null;
   const top = run.chain.filter((l) => l.points !== undefined).sort((a, b) => linkScore(b) - linkScore(a))[0];
   // Challenge a friend: Classic free play only. A challenge run sends its result back instead.
@@ -135,7 +137,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement)) return;
+      if (document.querySelector('.answer-book[open]') || e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement)) return;
       const onButton = document.activeElement?.tagName === 'BUTTON';
       if (e.key === 'Enter') {
         if (onButton) return; // let the focused button act
@@ -170,6 +172,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
 
   return (
     <main className="atlas" aria-labelledby="results-title">
+      {review && <AnswerBook initial={review} source={source} run={run} close={() => setReview(undefined)} />}
       <div className="res-scroll">
         <div className="res">
           <section className="res-col">
@@ -194,7 +197,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
               ) : (
                 <>
                   <h2 className="res-heading">
-                    Question {n + 1} stopped you
+                    Question {run.usedQuestions.length} stopped you
                   </h2>
                   <p className="atlas-question">
                     <RichText text={over!.prompt ?? missed.text} />
@@ -205,6 +208,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                       ? <>You typed {over!.reason === 'wrong' ? <s className="atlas-wrong">{over!.typed}</s> : <strong>{over!.typed}</strong>}</>
                       : 'You didn’t type anything.'}
                   </p>
+                  <button type="button" className="review-link" onClick={() => setReview(missed.id)}>Explore answers &amp; points <span aria-hidden>↗</span></button>
                   {over!.examples.length > 0 && (
                     <>
                       <h3 className="res-label">{missed.answers.length === 1 ? 'The answer' : 'You could have said'}</h3>
@@ -259,6 +263,9 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                         </p>
                         {l.points !== undefined && <span className="res-points">+{linkScore(l)}</span>}
                       </div>
+                      {l.questionId !== run.chain[i + 1]?.questionId && (
+                        <button className="review-link" type="button" onClick={() => setReview(l.questionId)}>Review answers <span aria-hidden>↗</span></button>
+                      )}
                     </li>
                   ))}
                 </ol>

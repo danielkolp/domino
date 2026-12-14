@@ -30,7 +30,7 @@ interface Props {
 
 export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const phone = useMedia('(max-width: 767px)');
+  const phone = useMedia('(max-width: 767px), (pointer: coarse) and (max-height: 570px)');
   const difficulty = settings.difficulty ?? 'classic';
   const featured = featuredTopics(dailyNumber(todayKey()));
   const otherTopics = byLabel.filter((topic) => !featured.includes(topic));
@@ -151,6 +151,10 @@ export function RunSetup({ settings, onSettings, onStart, onClose }: Props) {
               ))}
             </div>
           </fieldset>
+        </div>
+        <div className="setup-reward">
+          <strong>Rarer answers score more</strong>
+          <span><Pips count={1} size={16} />10 <span aria-hidden>→</span> <Pips count={6} size={16} />100</span>
         </div>
         <button type="submit" className="setup-start">Start run <span aria-hidden>↵</span></button>
       </form>

@@ -10,6 +10,7 @@ import genreParents from '../../knowledge/wd/genre-parents.json';
 import manualQids from './qids.manual.json';
 import { resolvedQid } from './qids';
 import clueAnswers from '../../knowledge/clue-answers.json';
+import cast from '../../knowledge/cast.json';
 import { MAX_NEW_ANSWER_FAME, NEW_ANSWER_FAME, newAnswers } from '../../knowledge/approved';
 import { REL, cap } from '../relations';
 import type { DataModule, Domain, Edge, Entity, EType } from '../schema';
@@ -744,6 +745,21 @@ export function knowledgeModule(existing: DataModule[], withRelationships = true
         const tag = `complete:${c.rel}|${c.dir}|${c.group ?? ''}`;
         if (!subject.tags.includes(tag)) subject.tags.push(tag);
       }
+    }
+  }
+
+  // P161 records appearances, including cameos. It need not imply an acting
+  // occupation. Keep these credits scoped to the named work and performer.
+  if (withRelationships) {
+    for (const [number, name, links, titles] of cast as [number, string, number, number[]][]) {
+      const qid = 'Q' + number;
+      const works = titles.map(n => byQid.get('Q' + n)).filter(t => t?.type === 'film' || t?.type === 'show');
+      if (!works.length) continue;
+      const person = byQid.get(qid) ?? addEntity({
+        id: freshId(qid), qid, name, type: 'person', domain: 'film',
+        fame: refFame(links), aliases: number === 40644990 ? ['Jason Lee', 'Jay Lee'] : number === 16236657 ? ['Anne Christine Winters'] : [], tags: [],
+      });
+      for (const work of works) addEdge(work!.id, 'starring', person.id, 'film');
     }
   }
 

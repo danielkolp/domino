@@ -29,6 +29,17 @@ const MIN_ANSWERS = 5;
 
 export const rarityLabel = (points: number) => RARITY_LABELS.find((r) => points >= r.min)!.label;
 
+/** The actual range available from a clue's archive, including ties. */
+export function scoringRange(g: Graph, q: Question): [number, number] {
+  let common = q.answers[0], rare = common;
+  for (const id of q.answers) {
+    const fame = g.entities.get(id)!.fame;
+    if (fame > g.entities.get(common)!.fame) common = id;
+    if (fame < g.entities.get(rare)!.fame) rare = id;
+  }
+  return [rarity(g, q, common).points, rarity(g, q, rare).points];
+}
+
 /** The archive's fame for an item Wikidata covers in `links` Wikipedias (as for reference items). */
 export function fameFromLinks(links: number): number {
   return links >= 150 ? 5 : links >= 80 ? 4 : links >= 40 ? 3 : links >= 15 ? 2 : 1;

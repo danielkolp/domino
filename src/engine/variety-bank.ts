@@ -1,4 +1,6 @@
 import countries from '../graph/data/open-countries.snapshot.json';
+import acting from '../knowledge/acting.json';
+import champions from '../knowledge/league-roles.json';
 import type { Graph } from '../graph/graph';
 import type { Domain, EType } from '../graph/schema';
 import { EASY_CLUES } from './easy-clues';
@@ -142,11 +144,26 @@ export function varietyBank(g: Graph): ReadonlyMap<string, Question[]> {
     add(subject, code, 'country_code', `Which country has the two-letter ISO code ${code}?`, [answer],
       `${code} is the ISO 3166-1 alpha-2 code for ${g.entities.get(answer)!.name}.`, 'geography', 3.35, false,
       'https://www.iso.org/iso-3166-country-codes.html');
+    const capital = (g.out.get(answer) ?? []).filter(e => e.rel === 'capital');
+    if (capital.length === 1) {
+      const city = g.entities.get(capital[0].o)!;
+      const country = g.entities.get(answer)!;
+      if (key(city.name).includes(key(country.name))) continue;
+      add(subject, code, 'map_capital', `Which country has ${city.name} as its capital and ${code} as its ISO code?`,
+        [answer], `${city.name} is the capital of ${country.the ? 'the ' : ''}${country.name} (${code}).`,
+        'geography', 2.95, city.fame === 5 && country.fame === 5, `https://www.geonames.org/countries/${code}/`);
+    }
   }
 
   // The standard atomic-number order makes each answer unique. Period sets have
   // complete membership; skip a set if this graph is missing even one element.
-  const elements = symbols.map((symbol) => find(symbol, 'element'));
+  // The archive drops single-letter aliases to avoid collisions outside chemistry.
+  const singles: Record<string, string> = {
+    H: 'hydrogen', B: 'boron', C: 'carbon', N: 'nitrogen', O: 'oxygen', F: 'fluorine',
+    P: 'phosphorus', S: 'sulfur', K: 'potassium', V: 'vanadium', W: 'tungsten',
+    Y: 'yttrium', U: 'uranium', I: 'iodine',
+  };
+  const elements = symbols.map(symbol => find(singles[symbol] ?? symbol, 'element'));
   for (const [i, answer] of elements.entries()) {
     if (!answer || (g.entities.get(answer)?.fame ?? 0) < 3) continue;
     const z = i + 1;
@@ -162,6 +179,111 @@ export function varietyBank(g: Graph): ReadonlyMap<string, Question[]> {
     add('periodic_table', String(period), 'element_period', `Name an element in period ${period} of the periodic table.`,
       answers as string[], `Period ${period} contains atomic numbers ${ends[i - 1] + 1} through ${ends[i]}.`,
       'science', 4.15, false, 'https://iupac.org/what-we-do/periodic-table-of-elements/');
+  }
+
+  const iupac = 'https://iupac.org/what-we-do/periodic-table-of-elements/';
+  for (const [label, list] of Object.entries({
+    'an alkali metal': 'Li Na K Rb Cs Fr',
+    'an alkaline earth metal': 'Be Mg Ca Sr Ba Ra',
+    'a halogen': 'F Cl Br I At Ts',
+    'a noble gas': 'He Ne Ar Kr Xe Rn Og',
+    'an element in the carbon group': 'C Si Ge Sn Pb Fl',
+    'an element in the nitrogen group': 'N P As Sb Bi Mc',
+    'an element in the oxygen group': 'O S Se Te Po Lv',
+  })) {
+    const ids = list.split(' ').map(s => elements[symbols.indexOf(s)]);
+    if (ids.every((id): id is string => !!id)) add('periodic_table', list.split(' ')[0], 'chem_group',
+      `Name ${label}.`, ids, `The symbols in this group are ${list.split(' ').join(', ')}.`, 'science', 3.7, false, iupac);
+  }
+
+  for (const q of bank.get('periodic_table') ?? []) {
+    q.answerAliases = q.answers.flatMap(id => {
+      const name = symbols[elements.indexOf(id)];
+      return name ? [{id, name}] : [];
+    });
+  }
+
+  // Planet order and the two groups on either side of the main belt.
+  const nasa = 'https://science.nasa.gov/solar-system/planets/';
+  const planets = ['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune'].map(n => find(n, 'planet'));
+  if (planets.every((id): id is string => !!id)) {
+    for (const [i, id] of planets.entries()) {
+      const rank = ['first','second','third','fourth','fifth','sixth','seventh','eighth'][i];
+      add('solar_system', String(i), 'orbit_order', `Which planet is ${rank} from the Sun?`, [id],
+        `${g.entities.get(id)!.name} is the ${rank} planet from the Sun.`, 'space', 2.5, true, nasa);
+    }
+    add('solar_system', 'inner', 'planet_set', 'Name a rocky planet in our Solar System.', planets.slice(0,4),
+      'Mercury, Venus, Earth and Mars have solid, rocky surfaces.', 'space', 2.3, true, nasa);
+    add('solar_system', 'outer', 'planet_set', 'Name a planet beyond the asteroid belt in our Solar System.', planets.slice(4),
+      'Jupiter, Saturn, Uranus and Neptune orbit beyond the main asteroid belt.', 'space', 2.3, true, nasa);
+  }
+
+  // Inverse links with two constraints, based on the existing complete tournament records.
+  for (const edge of g.in.get('soccer_men_s_fifa_world_cup') ?? []) {
+    if (edge.rel !== 'member_of') continue;
+    const edition = edge.s;
+    const year = g.entities.get(edition)!.name.match(/\d{4}/)?.[0];
+    if (!year) continue;
+    const players = (rel: string) => new Set((g.in.get(edition) ?? []).filter(e => e.rel === rel).map(e => e.s));
+    const starters = players('started_at');
+    const scorers = [...players('scored_at')].filter(id => starters.has(id));
+    if (scorers.length >= 10) add(edition, year, 'cup_double',
+      `Name a player who scored and made at least one start at the ${year} men’s World Cup.`,
+      scorers, 'The goal and the start can come from different matches at the same tournament.',
+      'soccer', +year < 1990 ? 5.2 : 4.1, false, 'https://github.com/openfootball/worldcup.json');
+  }
+
+  const league = 'lol_playable_champions';
+  const riot = 'https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/champion.json';
+  const roster = new Map((g.in.get(league) ?? []).filter(e => e.rel === 'member_of').map(e => [key(g.entities.get(e.s)!.name), e.s]));
+  const roles = new Map<string, string[]>();
+  for (const [name, title, ...tags] of champions) {
+    const id = roster.get(key(name));
+    if (!id) continue;
+    add(league, id, 'champion_title', `Which League of Legends champion has the title “${title}”?`,
+      [id], `Riot lists ${name} as “${title}”.`, 'lol', 3.75, false, riot);
+    for (const tag of tags) {
+      const list = roles.get(tag) ?? [];
+      list.push(id);
+      roles.set(tag, list);
+    }
+  }
+  if (roster.size === champions.length) for (const [tag, ids] of roles) {
+    add(league, tag, 'champion_class', `Name a League of Legends champion with Riot’s ${tag} tag in patch 16.23.`,
+      ids, 'Either of the two class tags listed by Riot counts.', 'lol', 3.4, true, riot);
+  }
+
+  const nominations = acting as [number, string, string, string, string, string, number][];
+  const ceremony = (year: number) => `https://www.oscars.org/oscars/ceremonies/${year}`;
+  const classes = new Map<string, typeof nominations>();
+  for (const row of nominations) {
+    const [year, category, person, name, film, role, won] = row;
+    const group = year + category;
+    const list = classes.get(group) ?? [];
+    list.push(row);
+    classes.set(group, list);
+    const title = find(film, 'film');
+    // A remake with the same title can have a different cast. Only anchor to
+    // a film when its cast independently confirms the performer.
+    const anchor = title && g.out.get(title)?.some(e => e.o === person && e.rel === 'starring') ? title : 'kg_actor';
+    if (key(role).includes(key(name)) || key(film).includes(key(name))) continue;
+    add(anchor, `${year}-${person}-${category}`, 'oscar_role',
+      `Who ${won ? 'won' : 'was nominated for'} Best ${category} at the ${year} Oscars for playing ${role} in *${film}*?`,
+      [person], `${name} ${won ? 'won' : 'was nominated for'} Best ${category} for *${film}* at the ${year} ceremony.`,
+      'film', won ? 3.2 : 4.4, false, ceremony(year));
+  }
+  for (const [group, rows] of classes) {
+    const [year, category] = rows[0];
+    if (rows.length !== 5) continue;
+    add('kg_actor', group, 'oscar_list', `Name a nominee for Best ${category} at the ${year} Oscars.`,
+      rows.map(r => r[2]), rows.map(r => `${r[3]} — *${r[4]}*${r[6] ? ' (winner)' : ''}`).join(' · '),
+      'film', 4.8, false, ceremony(year));
+  }
+  for (const category of new Set(nominations.map(r => r[1]))) {
+    const winners = nominations.filter(r => r[1] === category && r[6]);
+    add('kg_actor', category, 'oscar_win', `Name a winner of Best ${category} at the Oscars from 1995 through 2026.`,
+      [...new Set(winners.map(r => r[2]))], 'The dates refer to the Oscar ceremonies, including both endpoints.',
+      'film', 3.1, true, 'https://awardsdatabase.oscars.org/');
   }
 
   banks.set(g, bank);

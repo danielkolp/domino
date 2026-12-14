@@ -122,7 +122,7 @@ export class MenuStage {
     key.shadow.bias = -0.0005;
     Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 30 });
     key.shadow.camera.updateProjectionMatrix();
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     key.shadow.normalBias = 0.02;
     key.intensity = 1.15;
     const fill = new THREE.HemisphereLight('#ffffff', '#1d1d20', 0.55);

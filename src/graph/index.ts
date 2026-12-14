@@ -1,4 +1,5 @@
 import { buildGraph, type Graph } from './build';
+import acting from '../knowledge/acting.json';
 import { answerBanks } from './data/answer-banks';
 import art from './data/art';
 import architecture from './data/architecture';
@@ -52,9 +53,25 @@ CURATED.push(answerBanks(CURATED));
 
 /** Curated graph + Wikidata snapshot (merged under curated precedence). */
 export function allModules(withRelationships = true): DataModule[] {
-  const existing = [...CURATED, wikidataModule(CURATED)];
+  // Imports enrich records in place. Another build in the same process must
+  // never change names or Wikidata IDs underneath an already indexed graph.
+  const curated = structuredClone(CURATED);
+  const existing = [...curated, wikidataModule(curated)];
   const withOpen = [...existing, openDataModule(existing)];
-  return [...withOpen, knowledgeModule(withOpen, withRelationships)];
+  const knowledge = knowledgeModule(withOpen, withRelationships);
+  const modules = [...withOpen, knowledge];
+  // Keep award records attached to existing people, including performers the
+  // graph had only filed as musicians or athletes.
+  const known = new Set(modules.flatMap(m => m.edges.filter(e => e.rel === 'member_of' && e.o === 'kg_actor').map(e => e.s)));
+  for (const [, , id, name] of acting as [number, string, string, string, ...unknown[]][]) {
+    if (known.has(id)) continue;
+    known.add(id);
+    if (id.startsWith('oscar_')) knowledge.entities.push({
+      id, name, type: 'person', fame: 3, domain: 'film', tags: [], aliases: name === 'Aunjanue Ellis' ? ['Aunjanue Ellis-Taylor'] : [],
+    });
+    knowledge.edges.push({ s: id, rel: 'member_of', o: 'kg_actor', topic: 'film' });
+  }
+  return modules;
 }
 
 let cached: Graph | null = null;

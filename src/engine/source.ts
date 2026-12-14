@@ -6,12 +6,14 @@ import type { Entity } from '../graph/schema';
 import { hasFootballRoster, lookupFootballRoster, type FootballPage } from '../knowledge/football-roster';
 import {
   accept, canRicochet, chooseRoute, giveUp, prepareNext, ricochet, startRun, submit, timeout,
-  type Active, type RicochetResult, type Run, type StartOptions, type SubmitResult, choosePerk, letterHint } from './game';
+  type Active, type Link, type RicochetResult, type Run, type StartOptions, type SubmitResult, choosePerk, letterHint } from './game';
 import type { PerkId } from './perks';
 import { judge, type Verdict } from './matcher';
 import { routePreview, type RoutePreview } from './routes';
 import { key } from './normalize';
-import { fameFromLinks } from './rarity';
+import { fameFromLinks, scoringRange } from './rarity';
+import { reviewQuestion, reviewAnswers, reviewReason, type AnswerRow } from './review';
+import type { Question } from './questions';
 import { LIVE_BUDGET_MS, canVerify, verifyAnswer, type ExternalAnswer, type VerifyResult } from './verify';
 
 type SourceStart = StartOptions;
@@ -38,6 +40,10 @@ export interface QuestionSource {
   timeout(run: Run, typed: string): Run;
   giveUp(run: Run, typed: string): Run;
   entity(id: string): Entity | undefined;
+  question(id: string): Question | undefined;
+  answers(q: Question, chain: Link[]): AnswerRow[];
+  reason(q: Question, id: string): string;
+  range(q: Question): [number, number];
   /** Can the active question be checked beyond the archive (Wikidata in free play; the bundled football roster in either mode)? */
   canVerify(run: Run): boolean;
   /** What the archive alone says about `input`, without changing the run. */
@@ -120,6 +126,10 @@ export class LocalGraphSource implements QuestionSource {
   entity(id: string): Entity | undefined {
     return this.g.entities.get(id) ?? this.external.get(id);
   }
+  question(id: string) { return reviewQuestion(this.g, id); }
+  answers(q: Question, chain: Link[]) { return reviewAnswers(this.g, q, chain, id => this.entity(id)); }
+  reason(q: Question, id: string) { return reviewReason(this.g, q, id); }
+  range(q: Question) { return scoringRange(this.g, q); }
   canVerify(run: Run): boolean {
     if (!run.active) return false;
     const q = run.active.picked.question;
