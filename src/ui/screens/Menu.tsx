@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import type { DailyRecord } from '../../state/storage';
-import { FallingDominoes } from '../components/FallingDominoes';
-import { GRAVITY_MAX, GRAVITY_MIN, GravitySlider } from '../components/GravitySlider';
-import { LookPicker } from '../components/LookPicker';
-import { isLook, type Look } from '../three/menu-looks';
+import { Brand } from '../components/Brand';
 import { RunSetup } from './RunSetup';
 import '../../styles/screens.css';
 
@@ -26,24 +23,20 @@ interface Props {
   onToggleSound(): void;
 }
 
-const LOOK_KEY = 'domino.tiles';
-function savedLook(): Look {
-  try {
-    const v = localStorage.getItem(LOOK_KEY);
-    return isLook(v) ? v : 'classic';
-  } catch {
-    return 'classic';
-  }
-}
+const HomeScene = lazy(() => import('../components/FallingDominoes').then(m => ({ default: m.FallingDominoes })));
+const TileLab = lazy(() => import('./TileLab'));
 
-const GRAVITY_KEY = 'domino.gravity';
-function savedGravity(): number {
-  try {
-    const v = Number(localStorage.getItem(GRAVITY_KEY));
-    return v >= GRAVITY_MIN && v <= GRAVITY_MAX ? v : 1;
-  } catch {
-    return 1;
-  }
+const marks = {
+  run: 'M7 4L20 12 7 20Z',
+  daily: 'M3 6H21V21H3ZM8 3V8M16 3V8M4 11H20M9 16H15',
+  board: 'M6 4H18V9A6 6 0 0 1 6 9ZM6 6H2Q2 13 7 13M18 6H22Q22 13 17 13M12 16V21M8 21H16',
+  how: 'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12ZM9 9C9 4 19 6 14 11L12 13V14M12 17V17.2',
+  lab: 'M4 3H14V21H4Z M4 12H14M9 7.5V7.6M9 16.5V16.6M18 5L22 19',
+  on: 'M3 9V15H7L13 20V4L7 9ZM17 9Q19 12 17 15M20 6Q24 12 20 18',
+  off: 'M3 9V15H7L13 20V4L7 9ZM17 10L22 15M22 10L17 15',
+};
+function Icon({ name }: {name: keyof typeof marks}) {
+  return <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" fill={name==='run' ? 'currentColor' : 'none'} strokeWidth={2.25}><path d={marks[name]}/></svg>;
 }
 
 const isTyping = (el: Element | null) =>
@@ -51,31 +44,40 @@ const isTyping = (el: Element | null) =>
 
 export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onLeaderboard, onToggleSound }: Props) {
   const [setup, setSetup] = useState(false);
-  const [look, setLook] = useState<Look>(savedLook);
-  const pickLook = (l: Look) => {
-    setLook(l);
-    try {
-      localStorage.setItem(LOOK_KEY, l);
-    } catch {
-      /* private mode: it just won't be remembered */
-    }
-  };
-  const [gravity, setGravity] = useState(savedGravity);
-  const pickGravity = (g: number) => {
-    setGravity(g);
-    try {
-      localStorage.setItem(GRAVITY_KEY, String(g));
-    } catch {
-      /* private mode: it just won't be remembered */
-    }
-  };
+  const [lab, setLab] = useState(false);
+  const [scene, setScene] = useState(false);
+  useEffect(() => {
+    if (setup || lab) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+    let timer = 0;
+    let idle = 0;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback?.(idle);
+    };
+    const schedule = () => {
+      cancel();
+      if (reduced.matches || nav.connection?.saveData || (nav.deviceMemory ?? 4) <= 2) {
+        setScene(false);
+        return;
+      }
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(() => setScene(true), { timeout: 1800 });
+        else setScene(true);
+      }, 1100);
+    };
+    schedule();
+    reduced.addEventListener('change', schedule);
+    return () => { cancel(); reduced.removeEventListener('change', schedule); };
+  }, [setup, lab]);
   const actions = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    if (setup) return;
+    if (setup || lab) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement) || document.activeElement?.matches('a[href]')) return;
-      // The tile-style menu handles its own keys.
+      if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement) || document.activeElement?.matches('a[href]')) return;
+      // Utility buttons handle their own keys.
       if (document.activeElement?.closest('[data-own-keys]')) return;
       const focusIdx = actions.current.findIndex((b) => b === document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -101,99 +103,66 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setup, onDaily, onHowTo, onLeaderboard, onToggleSound]);
+  }, [setup, lab, onDaily, onHowTo, onLeaderboard, onToggleSound]);
 
   const n = (x: number) => x.toLocaleString('en-US');
-  const items: Array<{ label: string; key: string; onClick(): void; primary?: boolean; aria?: string }> = [
-    { label: 'Start run', key: '↵', onClick: () => setSetup(true), primary: true },
+  const items = [
+    { label: 'Start run', icon: 'run', key: '↵', onClick: () => setSetup(true) },
     {
-      label: daily ? `Daily #${pad3(dailyNumber)} · ${daily.chain} ${daily.chain === 1 ? 'answer' : 'answers'}` : `Daily #${pad3(dailyNumber)}`,
-      key: 'D',
-      onClick: onDaily,
-      aria: daily ? `Daily challenge ${dailyNumber}, played, chain ${daily.chain}. View result.` : undefined,
+      label: daily ? 'Daily result' : 'Daily challenge', icon: 'daily',
+      key: 'D', onClick: onDaily,
     },
-    ...(onLeaderboard ? [{ label: 'Leaderboard', key: 'L', onClick: onLeaderboard }] : []),
-    { label: 'How to play', key: '?', onClick: onHowTo },
-    { label: muted ? 'Sound off' : 'Sound on', key: 'M', onClick: onToggleSound, aria: muted ? 'Sound is off. Turn on.' : 'Sound is on. Turn off.' },
-  ];
+    ...(onLeaderboard ? [{ label: 'Leaderboard', icon: 'board' as const, key: 'L', onClick: onLeaderboard }] : []),
+    { label: 'How to play', icon: 'how', key: '?', onClick: onHowTo },
+  ] as const;
 
   return (
-    <main className="menu">
-      <div className="grain" />
-
-      <header className="menu-top">
-        <div className="flex items-baseline gap-4">
-          <span className="text-[19px] font-extrabold tracking-[-0.05em]">domino</span>
-          <span className="micro hidden sm:inline" style={{ color: 'var(--muted)' }}>
-            Chain trivia against the clock
-          </span>
-          <LookPicker value={look} onChange={pickLook} />
-          <GravitySlider value={gravity} onChange={pickGravity} />
+    <main className="arcade">
+      <header className="arcade-bar">
+        <div className="records">
+          <span>Runs <b>{n(runs)}</b></span>
+          <span title="Best score with your current settings">Best <b>{n(best)}</b></span>
         </div>
-        <div className="flex items-baseline gap-5">
-          <span className="micro" style={{ color: 'var(--muted)' }}>
-            Runs <span style={{ color: 'var(--ink)' }}>{pad3(runs)}</span>
-          </span>
-          <span className="micro" title="Best score for the run you have set up">
-            <span style={{ color: 'var(--muted)' }}>PB/</span>
-            <span style={{ color: 'var(--accent)' }}>{pad3(best)}</span>
-          </span>
+        <div className="utilities" data-own-keys>
+          <button type="button" onClick={() => setLab(true)}><Icon name="lab"/>Tile lab</button>
+          <button type="button" onClick={onToggleSound} aria-label="Sound" aria-pressed={!muted} aria-keyshortcuts="M">
+            <Icon name={muted ? 'off' : 'on'}/><span>Sound {muted ? 'off' : 'on'}</span>
+          </button>
         </div>
       </header>
-
-      <FallingDominoes className="menu-dominoes" paused={setup} look={look} gravity={gravity} />
-
-      <h1 className="sr-only">Domino</h1>
-
-      <section className="menu-tagline">
-        <h2>
-          <span style={{ color: 'var(--accent)' }}>Every answer</span>
-          <br />
-          tips over
-          <br />
-          <span style={{ color: 'var(--accent)' }}>the next question.</span>
-        </h2>
-        <div className="menu-byline">
-          <div>
-            <div className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
-              Go obscure. It pays more.
-            </div>
-            <div className="mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
-              Just know you’ll be asked about it next.
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <nav className="menu-actions" aria-label="Main menu">
-        <ul>
-          {items.map((it, i) => (
-            <li key={it.key}>
+      <div className="arcade-stage">
+        <h1 className="sr-only">Domino</h1>
+        <Brand>
+          {scene && !lab && <Suspense fallback={null}>
+            <HomeScene className="home-dominoes" paused={setup} ambient/>
+          </Suspense>}
+        </Brand>
+        <nav aria-label="Main menu" className="arcade-keys">
+          <h2>Every answer<br/>tips over<br/><em>the next question.</em></h2>
+          <p>Beat the clock. Go obscure. It pays more.</p>
+          <ul>{items.map((item,i) => (
+            <li key={item.key}>
               <button
-                ref={(el) => {
-                  actions.current[i] = el;
-                }}
-                className={`menu-action${it.primary ? ' primary' : ''}`}
-                onClick={it.onClick}
-                aria-label={it.aria}
-                aria-keyshortcuts={it.key === '↵' ? 'Enter' : it.key}
+                ref={el => { actions.current[i] = el; }}
+                onClick={item.onClick} className={'press press-' + item.icon}
+                aria-keyshortcuts={i === 0 ? 'Enter' : item.key}
               >
-                <span className="label">{it.label}</span>
-                <span className="key" aria-hidden>
-                  {it.key}
-                </span>
+                <Icon name={item.icon}/>
+                {item.label}
+                {item.icon === 'daily' && <small>#{pad3(dailyNumber)}</small>}
+                <kbd aria-hidden>{item.key}</kbd>
               </button>
             </li>
-          ))}
-        </ul>
-      </nav>
-
-      <footer className="menu-foot">
-        <span className="micro" style={{ color: 'var(--muted)' }}>
-          {n(stats.entities)} answers · {n(stats.edges)} links between them
-        </span>
-        <a className="micro underline pointer-events-auto" href={`${import.meta.env.BASE_URL}data-sources.txt`}>Data sources</a>
+          ))}</ul>
+        </nav>
+      </div>
+      <footer className="arcade-bar">
+        <span>{n(stats.entities)} answers · {n(stats.edges)} links</span>
+        <a href={`${import.meta.env.BASE_URL}data-sources.txt`}>Data sources ↗︎</a>
       </footer>
+      {lab && <Suspense fallback={<p role="status" className="app-notice">Loading tiles…</p>}>
+        <TileLab close={() => setLab(false)} />
+      </Suspense>}
       {setup && (
         <RunSetup
           settings={settings}
