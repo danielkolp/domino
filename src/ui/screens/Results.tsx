@@ -18,6 +18,7 @@ import { ReportMissing } from '../components/ReportMissing';
 import { boardFor } from '../../engine/leaderboard';
 import { reportConfig } from '../../engine/report';
 import { ChallengeCompare } from '../components/ChallengeCompare';
+import { RunTicket } from '../components/RunRack';
 import { AnswerBook } from '../components/AnswerBook';
 import { CollectionButton } from '../components/GoldTile';
 import { Pips } from '../components/DominoTile';
@@ -186,6 +187,7 @@ export function Results({ run, best, prevBest, scoreBest, prevScoreBest, challen
                 </span>
               </div>
               <p className="res-facts">{facts}</p>
+              {scored && <RunTicket run={run} title={context}/>}
               <CollectionButton won={run.chain.filter(l => l.gold).length}/>
               {record && <p className="res-record">{record}</p>}
               {!!run.classic?.perks?.length && <p className="res-record">Perks: {run.classic.perks.map((id) => PERKS[id].label).join(', ')}</p>}

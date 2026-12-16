@@ -7,6 +7,7 @@ import '../../styles/screens.css';
 const RULES: Array<{ head: string; body: ReactNode }> = [
   { head: 'Answer', body: <>Type your answer and tap <strong>Submit</strong> or press <strong>Enter</strong>.</> },
   { head: 'Chain', body: <>The next question usually follows your answer. If you answer “Japan,” it might ask for Japan’s capital.</> },
+  { head: 'Full set', body: <>Earn all five rarities in one run to unlock a <strong>prism ticket</strong>. The pips use your points before multipliers. Save your ticket on the results screen.</> },
   { head: 'Time', body: <>Each clue’s clock starts when it appears. In the Daily and Crazy, one wrong answer or running out of time ends the run.</> },
   { head: 'Lives', body: <>In Classic you have <strong>three</strong> (one on Deathwish). A wrong answer costs one and keeps the clue. Running out of time or skipping costs one and brings a new clue.</> },
   { head: 'Perks', body: <>Every fifth round of Classic, take one of three: an extra life, Ricochet again, more time, a first letter, or ×2 points for a while.</> },

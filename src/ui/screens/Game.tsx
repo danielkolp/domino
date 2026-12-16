@@ -12,7 +12,7 @@ import { rarityLabel, rarityPips } from '../../engine/rarity';
 import {
   alreadyReported, recordReport, reportAnswer, reportConfig, reportKey, reportMode,
 } from '../../engine/report';
-import { MAX_LEVEL, multAt, scoreOf } from '../../engine/score';
+import { MAX_LEVEL, multAt, scoreOf, linkScore } from '../../engine/score';
 import { LIVE_BUDGET_MS } from '../../engine/verify';
 
 /** Longest the clock is held for lookups in one round, per answer it needs. */
@@ -20,7 +20,9 @@ const HOLD_CAP_MS = 12_000;
 import { promptKey } from '../../engine/selector';
 import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
-import { Chain, type ChainItem } from '../components/Chain';
+import { fullSet } from '../full-set';
+import { Hand, RunRack, type RunTile } from '../components/RunRack';
+import { Wordmark } from '../components/Poster';
 import { GoldTile, RarityTrack } from '../components/GoldTile';
 import { Moment, TileBurst } from '../components/Moment';
 import { targetFor, gild } from '../../engine/gold';
@@ -28,7 +30,6 @@ import { collect } from '../../state/collection';
 import { PerkChooser } from '../components/PerkChooser';
 import { RicochetButton } from '../components/RicochetButton';
 import { RouteChooser } from '../components/RouteChooser';
-import type { StageEvents } from '../three/ChainStage';
 import { RichText, plain } from '../components/RichText';
 import { TimerBar, TimerDigits, useCountdown } from '../components/Timer';
 import { deadlineOf, elapsedOn, holdClock, showClue, type Clock } from '../clock';
@@ -78,7 +79,6 @@ const COLLAPSE_MS = 1180;
 const TOAST_MS = 2500;
 /** Keys can't pick a route this soon after the chooser appears (a held or doubled key). */
 const CHOOSER_GRACE_MS = 250;
-const stageEvents: StageEvents = { onImpact: (strength) => sound.clack(strength) };
 
 /** The number on screen counts towards `target`; a new target mid-count starts from where it is. */
 function useCountUp(target: number, jump: boolean): number {
@@ -511,13 +511,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
   // One tile per answer (several answers can share a question number in Several mode).
   const firstN = initial.active?.n ?? 1;
-  const items = useMemo<ChainItem[]>(() => run.chain.map((l, i) => ({
-    n: firstN + i,
+  const items = useMemo<RunTile[]>(() => run.chain.map((l, i) => ({
+    n: firstN + i, value: linkScore(l),
     label: source.entity(l.answer)?.name ?? l.typed,
     tier: l.tier,
     gold: !!l.gold,
     pips: l.points ? rarityPips(l.points) : undefined,
   })), [run.chain, source, firstN]);
+  const hand = useMemo(() => fullSet(run.chain), [run.chain]);
   const score = scoreOf(run.chain);
   const shownScore = useCountUp(score, !!reduce);
   const prev = run.chain[run.chain.length - 1];
@@ -542,7 +543,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const roundMult = Math.max(active?.mult ?? 1, run.classic?.boost ? HOT_MULT : 1);
   const range = useMemo(() => q && source.range(q), [q, source]);
   const [low, high] = range?.map(v => Math.round(v * roundMult)) ?? [];
-  const payout = range && (low === high ? `${low} pts` : `Rarer answers earn more · ${low}–${high} pts`);
+  const payout = range && (low === high ? `${low} pts` : `${low}–${high} pts · Rarer pays more`);
   const level = run.classic?.level ?? 0;
   const big = !!award && award.kind !== 'tick';
   const heat = heatOf(run.chain);
@@ -622,7 +623,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         <div className="flex min-w-0 items-baseline gap-4">
           {short && active && <><GoldTile topic={topic}/>{goal}</>}
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
-            domino
+            <svg aria-label="Domino" role="img" viewBox="-20 -32 631 138" width="96" fill="currentColor"><g transform="skewX(-9)"><Wordmark/></g></svg>
           </span>
           <span className="micro hidden truncate sm:inline" style={{ color: 'var(--muted)' }}>
             {label}
@@ -655,9 +656,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       {compact && !short && (
         <div className="stage-fade relative z-10" style={{ height: 'clamp(60px, 18%, 200px)', flex: 'none' }}>
           <div className="mobile-print">{art}<div><span className="micro">{topicLabel(topic)}</span>{goal}</div></div>
-          {!!items.length && <div className="mini-chain">
-            <Chain items={items} best={best} compact collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
-          </div>}
         </div>
       )}
 
@@ -668,6 +666,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
             <div className="edition micro">{topicLabel(topic)}</div>
             {art}
             {goal}
+            <Hand chain={run.chain}/>
             {award && prize && prev.gold === topic && <span className="gold-stamp" key={award.key}>✦ {prize}</span>}
           </aside>
         )}
@@ -696,9 +695,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
               >
                 {shownScore}
               </motion.div>
-              {award && !short && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
+              {award && !short && !reduce && <b key={`pop${award.key}`} className="score-pop" aria-hidden>+{award.points}</b>}
               {scoreBest > 0 && score > scoreBest && (
-                <span className="pb-badge" title={`Past your best of ${scoreBest}`}>New<br />best</span>
+                <span className="pb-badge" title={`Past your best of ${scoreBest}`}>New best</span>
               )}
               </div>
               <div className="game-hud-meta micro" style={{ color: 'var(--muted)' }}>
@@ -754,7 +753,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
             </div>
           </div>
           {compact && toast}
-          {compact && !short && <RarityTrack points={lastPoints} />}
+          {compact && !short && <Hand chain={run.chain}/>}
         </section>
 
         {/* Question, or the route chooser in its place */}
@@ -902,7 +901,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       : 'Incorrect.'
                   : feedback
                     ? <span key={feedback.key} className={feedback.calm ? 'inline-block' : 'inline-block shake'}>{feedback.msg}</span>
-                    : short && award ? <strong className="last-gain">{prize && '✦ Gold · '}{award.text}</strong>
+                    : short && award ? <strong className="last-gain">{prize && '✦ Gold · '}{award.text}{hand.lastNew && (' · Full set ' + hand.collected.size + '/5')}</strong>
                     : perks
                       ? compact ? 'Tap a perk' : '1 · 2 · 3 to take a perk'
                     : fork
@@ -911,7 +910,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
                       ? <span style={{ color: 'var(--ink)' }}>Did you mean <strong>{prevName}</strong>? Counted.</span>
                       : prev?.verified && prevName
                       ? <span style={{ color: 'var(--ink)' }}><strong>{prevName}</strong> counts.</span>
-                      : <span className="game-payout">{payout}{!compact && !run.chain.length && ' · Typos forgiven · No repeats'}</span>}
+                      : <span className="game-payout">{payout}{!compact && !run.chain.length && ' · No repeats'}</span>}
               </p>
               {!collapsing && !short && (
                 <div className="flex flex-none items-center gap-2">
@@ -946,18 +945,8 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
           {!items.length && !collapsing
             ? <RarityTrack/>
             : <>
-                <Chain items={items} best={best} collapsed={collapsing} broken={collapsing} tier={tier.index} events={stageEvents} />
+                <RunRack items={items} best={best} falling={collapsing} />
                 {stamp && !reduce && !collapsing && <Moment key={stamp.key} stamp={stamp} answer={prevName ?? prev.typed}/>}
-                {prev && !collapsing && (
-                  <div className="tile-receipt" key={items.length} data-pips={rarityPips(lastPoints)}>
-                    {prev.gold && <GoldTile topic={prev.gold}/>}
-                    <div>
-                      <span className="micro">{prev.gold && '✦ Gold · '}{rarityLabel(lastPoints)}</span>
-                      <strong>{prevName ?? prev.typed}</strong>
-                      <b>+{prev.scored ?? lastPoints}</b>
-                    </div>
-                  </div>
-                )}
               </>}
         </footer>
       )}

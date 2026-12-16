@@ -3,22 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0b0b0a" />
+    <meta name="theme-color" content="#09231e" />
     <meta name="description" content="DOMINO is chain trivia: every answer tips over the next question. Keep the chain going until you miss or the clock runs out." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>DOMINO</title>
     <style>
-      html { background: #0b0b0a; }
+      html { background: #09231e; }
       #boot {
         position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-        background: #0b0b0a; color: #f1ecdf; font-family: 'Inter Tight Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #09231e; color: #f1ecdf; font-family: 'Inter Tight Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
         transition: opacity 0.45s ease;
       }
       #boot.done { opacity: 0; pointer-events: none; }
       #boot .word { font-size: 34px; font-weight: 900; letter-spacing: -0.06em; line-height: 1; }
       #boot .track { width: min(240px, 60vw); height: 2px; border-radius: 2px; overflow: hidden; background: rgba(241, 236, 223, 0.12); }
       /* Transform only, so it keeps moving while the main thread is busy building the archive. */
-      #boot .fill { height: 100%; background: #d4fa75; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
+      #boot .fill { height: 100%; background: #c1fa6c; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
       #boot .note { font: 500 11px/1.4 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(241, 236, 223, 0.44); }
       @media (prefers-reduced-motion: reduce) { #boot .fill { transition: none !important; } }
     </style>
