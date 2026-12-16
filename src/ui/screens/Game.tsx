@@ -22,7 +22,6 @@ import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { fullSet } from '../full-set';
 import { ChainSculpture, Hand, RunRack, type RunTile } from '../components/RunRack';
-import { Wordmark } from '../components/Brand';
 import { RarityTrack } from '../components/GoldTile';
 import { Moment, TileBurst } from '../components/Moment';
 import { targetFor, gild } from '../../engine/gold';
@@ -600,7 +599,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         <div className="flex min-w-0 items-baseline gap-4">
           {short && active && goal}
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
-            <svg aria-label="Domino" role="img" viewBox="-20 -32 631 138" width="96" fill="currentColor"><g transform="scale(.98 1)"><Wordmark/></g></svg>
+            domino
           </span>
           <span className="micro hidden truncate sm:inline" style={{ color: 'var(--muted)' }}>
             {label}

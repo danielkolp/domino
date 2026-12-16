@@ -28,11 +28,10 @@ footer.arcade-bar { border-top: 1px solid var(--rule); font-size: clamp(12px,.98
   flex: 1; display: grid; grid-template-columns: 55fr 39fr; gap: 6%; align-items: center;
   max-width: min(100%,152vh,1530px); width: 100%; margin: auto;
 }
-.domino-brand { margin:0; width:100%; color:#a3aa93; align-self:center; }
+.domino-brand { margin:0; width:100%; color:var(--ink); align-self:center; }
 .brand-emblem { display:block; width:100%; height:100%; overflow:visible; }
-.brand-indices { font-family:var(--font-label); }
+.brand-wordmark { font:800 66px/1 var(--font-display); letter-spacing:-.05em; }
 .brand-tile { transform-origin:0 0; }
-.brand-trace, .brand-trace-late { opacity:.62; }
 .arcade-keys { width:100%; container-type:inline-size; }
 .arcade-keys h2 {
   font: 775 10cqw/.94 var(--font-display); text-transform:uppercase; letter-spacing:-.052em;
@@ -102,15 +101,12 @@ footer.arcade-bar { border-top: 1px solid var(--rule); font-size: clamp(12px,.98
 }
 @media (prefers-reduced-motion:no-preference) {
   .brand-tile { animation:brand-pivot 6s cubic-bezier(.45,.08,.4,.98) infinite; }
-  .brand-trace { animation:brand-trace 6s ease infinite; }
-  .brand-trace-late { animation:brand-trace 6s 1.1s ease infinite; }
   .press { transition: background .16s ease, border-color .16s ease; }
   @keyframes brand-pivot {
     0%, 100% { transform:rotate(-15deg) translateX(-10px); }
     42% { transform:rotate(15deg) translateX(11px); }
     53%, 63% { transform:rotate(11deg) translateX(8px); }
   }
-  @keyframes brand-trace { 0%,100% { opacity:.42; } 42% { opacity:.82; } 70% { opacity:.46; } }
 }
 
 /* Game and results keep the older tier palette and score contrast. */

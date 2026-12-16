@@ -5,7 +5,7 @@ import { rarityPips, RARITY_LABELS } from '../../engine/rarity';
 import { scoreOf } from '../../engine/score';
 import type { ChainItem } from './Chain';
 import { Pips } from './DominoTile';
-import { Wordmark } from './Brand';
+import interTightUrl from '@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2?url';
 
 const palette = ['#e9e4d8', '#d0dbc0', '#b1cdb6', '#8db79b', '#d4fa75'];
 const tint = (pips = 1) => palette[pips - 1];
@@ -92,9 +92,24 @@ export function RunTicket({ run, title }: { run: Run; title: string }) {
 
   const save = async () => {
     if (!image.current) return;
-    const data = new XMLSerializer().serializeToString(image.current);
-    const url = URL.createObjectURL(new Blob([data], {type: 'image/svg+xml'}));
+    let url: string | undefined;
     try {
+      // SVG used as an image cannot load external font files. Embed the same
+      // local Inter Tight face in the exported copy, not in the page bundle.
+      const res = await fetch(interTightUrl);
+      if (!res.ok) throw new Error('Wordmark font unavailable');
+      const font = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        void res.blob().then(blob => reader.readAsDataURL(blob), reject);
+      });
+      const exported = image.current.cloneNode(true) as SVGSVGElement;
+      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = `@font-face{font-family:"Inter Tight Variable";font-weight:100 900;src:url(${font}) format("woff2");}`;
+      exported.prepend(style);
+      const data = new XMLSerializer().serializeToString(exported);
+      url = URL.createObjectURL(new Blob([data], {type: 'image/svg+xml'}));
       const source = new Image();
       source.src = url;
       await source.decode();
@@ -112,7 +127,7 @@ export function RunTicket({ run, title }: { run: Run; title: string }) {
     } catch {
       setError(true);
     } finally {
-      URL.revokeObjectURL(url);
+      if (url) URL.revokeObjectURL(url);
     }
   };
 
@@ -122,7 +137,7 @@ export function RunTicket({ run, title }: { run: Run; title: string }) {
       <defs><linearGradient id="prism" x2="1" y2="0.6">{palette.map((c,i) =>
         <stop key={c} offset={i/4} stopColor={c}/>)}</linearGradient></defs>
       <path d="M15 0H485Q500 0 500 15V94a16 16 0 0 0 0 32V205Q500 220 485 220H15Q0 220 0 205V126a16 16 0 0 0 0 -32V15Q0 0 15 0" fill={complete ? "url(#prism)" : "#e9e4d8"}/>
-      <g transform="translate(34 26) scale(.19)"><Wordmark/></g>
+      <text x="32" y="43" fontFamily='"Inter Tight Variable", "Inter Tight", "Helvetica Neue", Arial, sans-serif' fontSize="28" fontWeight="800" letterSpacing="-.05em">domino</text>
       <text x="472" y="42" textAnchor="end" fontSize={title.length > 32 ? 12 : 16}>{title}</text>
       <text x="23" y="133" fontSize={score>9999 ? 58 : 78} letterSpacing="-4">{score}</text>
       <path d="M252 63V143" stroke="#141612" strokeDasharray="4 4" strokeWidth="2"/>
