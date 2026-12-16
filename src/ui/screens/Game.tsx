@@ -21,9 +21,9 @@ import { promptKey } from '../../engine/selector';
 import { installId, load, rememberPrompt, update } from '../../state/storage';
 import type { QuestionSource } from '../../engine/source';
 import { fullSet } from '../full-set';
-import { Hand, RunRack, type RunTile } from '../components/RunRack';
-import { Wordmark } from '../components/Poster';
-import { GoldTile, RarityTrack } from '../components/GoldTile';
+import { ChainSculpture, Hand, RunRack, type RunTile } from '../components/RunRack';
+import { Wordmark } from '../components/Brand';
+import { RarityTrack } from '../components/GoldTile';
 import { Moment, TileBurst } from '../components/Moment';
 import { targetFor, gild } from '../../engine/gold';
 import { collect } from '../../state/collection';
@@ -115,7 +115,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
   const [prize, setPrize] = useState('');
   const [offer, setOffer] = useState<Offer | null>(null);
   const [collapsing, setCollapsing] = useState(false);
-  const [impact, setImpact] = useState(0);
   const [checking, setChecking] = useState(false);
   const lookup = useRef<AbortController | null>(null);
   const attempts = useRef({ qid: '', keys: new Set<string>() });
@@ -353,7 +352,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
     setRun(next);
     setValue('');
     setFeedback(null);
-    setImpact((k) => k + 1);
     if (next.over) finish(next); // archive exhausted: a win of sorts
   };
 
@@ -557,13 +555,6 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       <strong>{won ? (short ? '✓' : 'Collected') : target.label}</strong>
     </div>
   );
-  const art = (
-    <div className="print" key={qid}>
-      <div className="rosette" aria-hidden />
-      <GoldTile topic={topic}/>
-      <i aria-hidden>✦</i><i aria-hidden>✦</i>
-    </div>
-  );
   const toast = (
     <div className="game-toast micro" aria-live="polite" aria-atomic="true">
       {!award && !!lastPoints && <span className="last-gain">Last answer · {rarityLabel(lastPoints)} +{prev.scored ?? lastPoints}</span>}
@@ -602,28 +593,14 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
       {!collapsing && heat.level > 0 && <div className="heat-glow" data-level={heat.level} aria-hidden />}
       {collapsing && !reduce && <TileBurst items={items} compact={compact} />}
 
-      {/* Impact flash on every accepted answer; stronger for the bigger moments. */}
-      <AnimatePresence>
-        {impact > 0 && !reduce && (
-          <motion.div
-            key={impact}
-            className="pointer-events-none fixed inset-0 z-40"
-            style={{ background: 'var(--accent)' }}
-            initial={{ opacity: big ? 0.22 : 0.1 }}
-            animate={{ opacity: 0 }}
-            transition={{ duration: big ? 0.4 : 0.22, ease: 'easeOut' }}
-          />
-        )}
-      </AnimatePresence>
-
       <TimerBar left={shownLeft} total={duration} tension={tension} />
 
       {/* Header */}
       <header className="relative z-10 flex items-baseline justify-between gap-4 px-4 pt-3 md:px-8 md:pt-4">
         <div className="flex min-w-0 items-baseline gap-4">
-          {short && active && <><GoldTile topic={topic}/>{goal}</>}
+          {short && active && goal}
           <span className="font-black tracking-[-0.06em]" style={{ fontSize: 22 }}>
-            <svg aria-label="Domino" role="img" viewBox="-20 -32 631 138" width="96" fill="currentColor"><g transform="skewX(-9)"><Wordmark/></g></svg>
+            <svg aria-label="Domino" role="img" viewBox="-20 -32 631 138" width="96" fill="currentColor"><g transform="scale(.98 1)"><Wordmark/></g></svg>
           </span>
           <span className="micro hidden truncate sm:inline" style={{ color: 'var(--muted)' }}>
             {label}
@@ -655,7 +632,7 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
 
       {compact && !short && (
         <div className="stage-fade relative z-10" style={{ height: 'clamp(60px, 18%, 200px)', flex: 'none' }}>
-          <div className="mobile-print">{art}<div><span className="micro">{topicLabel(topic)}</span>{goal}</div></div>
+          <div className="mobile-print"><ChainSculpture items={items}/><div><span className="micro">{topicLabel(topic)}</span>{goal}</div></div>
         </div>
       )}
 
@@ -664,10 +641,9 @@ export function Game({ initial, source, best, scoreBest, muted, notice, onToggle
         {!compact && (
           <aside className="showpiece">
             <div className="edition micro">{topicLabel(topic)}</div>
-            {art}
+            <ChainSculpture items={items}/>
             {goal}
             <Hand chain={run.chain}/>
-            {award && prize && prev.gold === topic && <span className="gold-stamp" key={award.key}>✦ {prize}</span>}
           </aside>
         )}
         {/* Score leads; the chain length and the multiplier sit beside it. */}

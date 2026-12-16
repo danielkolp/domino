@@ -9,7 +9,7 @@ import { MenuStage } from '../three/MenuStage';
  * Every few seconds the first is pushed and the row goes down, then stands
  * back up. Static under reduced motion; renders nothing without WebGL.
  */
-export function FallingDominoes({ className, style, paused = false, look = 'classic', gravity = 1 }: { className?: string; style?: CSSProperties; paused?: boolean; look?: Look; gravity?: number }) {
+export function FallingDominoes({ className, style, paused = false, look = 'classic', gravity = 1, ambient = false }: { className?: string; style?: CSSProperties; paused?: boolean; look?: Look; gravity?: number; ambient?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const reduce = !!useReducedMotion();
   const stage = useRef<MenuStage | null>(null);
@@ -21,20 +21,32 @@ export function FallingDominoes({ className, style, paused = false, look = 'clas
   gravityRef.current = gravity;
 
   useEffect(() => {
-    if (!host.current || !webglAvailable()) return;
-    const s = MenuStage.create(host.current, reduce);
+    const el = host.current;
+    if (!el || !webglAvailable()) return;
+    const s = MenuStage.create(el, reduce, ambient);
+    if (!s) return;
     stage.current = s;
-    if (pausedRef.current) s?.setPaused(true);
+    el.dataset.ready = 'true';
+    const onLost = () => {
+      delete el.dataset.ready;
+      el.style.visibility = 'hidden';
+      s.setPaused(true);
+    };
+    const canvas = el.querySelector('canvas');
+    canvas?.addEventListener('webglcontextlost', onLost);
+    if (pausedRef.current || document.hidden) s.setPaused(true);
     s?.setLook(lookRef.current);
     s?.setGravity(gravityRef.current);
     const onVisibility = () => s?.setPaused(document.hidden || pausedRef.current);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      canvas?.removeEventListener('webglcontextlost', onLost);
+      delete el.dataset.ready;
       stage.current = null;
       s?.dispose();
     };
-  }, [reduce]);
+  }, [reduce, ambient]);
 
   useEffect(() => {
     stage.current?.setLook(look);

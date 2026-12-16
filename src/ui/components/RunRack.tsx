@@ -5,9 +5,9 @@ import { rarityPips, RARITY_LABELS } from '../../engine/rarity';
 import { scoreOf } from '../../engine/score';
 import type { ChainItem } from './Chain';
 import { Pips } from './DominoTile';
-import { Wordmark } from './Poster';
+import { Wordmark } from './Brand';
 
-const palette = ['#fff4d7', '#c1fa6c', '#7ae1ed', '#d1adff', '#ffd177'];
+const palette = ['#e9e4d8', '#d0dbc0', '#b1cdb6', '#8db79b', '#d4fa75'];
 const tint = (pips = 1) => palette[pips - 1];
 
 export interface RunTile extends ChainItem {
@@ -34,13 +34,36 @@ export const RunRack = memo(function RunRack({ items, best, falling }: {
   </ol>;
 });
 
+/** The same cascade as the home scene, without a second WebGL context.
+ *  Answer pips drive the visible trail. Perspective and tile depth are CSS. */
+export const ChainSculpture = memo(function ChainSculpture({ items }: { items: RunTile[] }) {
+  const trail = items.slice(-4);
+  return <div className="chain-sculpture" aria-hidden="true">
+    <div className="chain-plinth">
+      {[0, 1, 2, 3].map(i => {
+        const item = trail[trail.length - 4 + i];
+        return <div key={i} className="chain-marker" style={{
+          '--step': i, '--material': item ? tint(item.pips) : null,
+        } as CSSProperties}>
+          <div className="chain-hinge" key={item?.n ?? 'empty'} data-next={i === 3 && !!item} data-filled={!!item}>
+            <div className="chain-surface">
+              <Pips count={item?.pips ?? i + 1}/>
+              <Pips count={item?.gold ? 6 : (item ? 1 : 0)}/>
+            </div>
+          </div>
+        </div>;
+      })}
+    </div>
+  </div>;
+});
+
 /** Match the five rarity bands, in any order, while the chain is alive. */
 export const Hand = memo(function Hand({ chain }: { chain: Run['chain'] }) {
   const { collected, complete, lastNew } = fullSet(chain);
   return <div className="set" data-complete={complete}>
     <div aria-live="polite">
       <strong>{complete ? 'Full set ✦' : 'Full set · ' + collected.size + '/5'}</strong>
-      <small>{complete ? 'Prism ticket earned' : 'Find one of each rarity'}</small>
+      <small>{complete ? 'Foil ticket earned' : 'Find one of each rarity'}</small>
     </div>
     <ol aria-label="Rarity collection">{[...RARITY_LABELS].reverse().map(({label,min},i) => {
       const owned = collected.has(i+1);
@@ -95,14 +118,14 @@ export function RunTicket({ run, title }: { run: Run; title: string }) {
 
   return <div className="ticket">
     <svg ref={image} viewBox="0 0 500 220" width="500" height="220" aria-label="Score ticket" role="img"
-      fill="#09231e" fontFamily="Arial, sans-serif" fontWeight="bold">
+      fill="#141612" fontFamily="Arial, sans-serif" fontWeight="bold">
       <defs><linearGradient id="prism" x2="1" y2="0.6">{palette.map((c,i) =>
         <stop key={c} offset={i/4} stopColor={c}/>)}</linearGradient></defs>
-      <path d="M15 0H485Q500 0 500 15V94a16 16 0 0 0 0 32V205Q500 220 485 220H15Q0 220 0 205V126a16 16 0 0 0 0 -32V15Q0 0 15 0" fill={complete ? "url(#prism)" : "#fff4d7"}/>
-      <g transform="translate(34 26) skewX(-11) scale(.19)"><Wordmark/></g>
+      <path d="M15 0H485Q500 0 500 15V94a16 16 0 0 0 0 32V205Q500 220 485 220H15Q0 220 0 205V126a16 16 0 0 0 0 -32V15Q0 0 15 0" fill={complete ? "url(#prism)" : "#e9e4d8"}/>
+      <g transform="translate(34 26) scale(.19)"><Wordmark/></g>
       <text x="472" y="42" textAnchor="end" fontSize={title.length > 32 ? 12 : 16}>{title}</text>
       <text x="23" y="133" fontSize={score>9999 ? 58 : 78} letterSpacing="-4">{score}</text>
-      <path d="M252 63V143" stroke="#09231e" strokeDasharray="4 4" strokeWidth="2"/>
+      <path d="M252 63V143" stroke="#141612" strokeDasharray="4 4" strokeWidth="2"/>
       <text x="278" y="119" fontSize="58" letterSpacing="-3">{count}</text>
       <text x="278" y="141" fontSize="14">{count === 1 ? 'ANSWER' : 'ANSWERS'}</text>
       {complete && <text x="470" y="85" textAnchor="end" fontSize="17">FULL SET</text>}
@@ -112,7 +135,7 @@ export function RunTicket({ run, title }: { run: Run; title: string }) {
         const pips = rarityPips(l.points ?? 0);
         return <g key={i} transform={`translate(${250 + (i - recent.length/2)*54} 163)`}>
           <rect x="9" width="35" height="35" rx="5" fill={tint(pips)}/>
-          <g transform="translate(9)"><Pips count={pips} size={35} color="#09231e"/></g>
+          <g transform="translate(9)"><Pips count={pips} size={35} color="#141612"/></g>
         </g>;
       })}
     </svg>

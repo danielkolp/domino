@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { pad3 } from '../../engine/daily';
 import type { RunSettings } from '../../engine/game';
 import type { DailyRecord } from '../../state/storage';
-import { Poster } from '../components/Poster';
+import { Brand } from '../components/Brand';
 import { RunSetup } from './RunSetup';
 import '../../styles/screens.css';
 
@@ -23,6 +23,7 @@ interface Props {
   onToggleSound(): void;
 }
 
+const HomeScene = lazy(() => import('../components/FallingDominoes').then(m => ({ default: m.FallingDominoes })));
 const TileLab = lazy(() => import('./TileLab'));
 
 const marks = {
@@ -44,13 +45,39 @@ const isTyping = (el: Element | null) =>
 export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, onSettings, onStart, onDaily, onHowTo, onLeaderboard, onToggleSound }: Props) {
   const [setup, setSetup] = useState(false);
   const [lab, setLab] = useState(false);
+  const [scene, setScene] = useState(false);
+  useEffect(() => {
+    if (setup || lab) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+    let timer = 0;
+    let idle = 0;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback?.(idle);
+    };
+    const schedule = () => {
+      cancel();
+      if (reduced.matches || nav.connection?.saveData || (nav.deviceMemory ?? 4) <= 2) {
+        setScene(false);
+        return;
+      }
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(() => setScene(true), { timeout: 1800 });
+        else setScene(true);
+      }, 1100);
+    };
+    schedule();
+    reduced.addEventListener('change', schedule);
+    return () => { cancel(); reduced.removeEventListener('change', schedule); };
+  }, [setup, lab]);
   const actions = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (setup || lab) return;
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement) || document.activeElement?.matches('a[href]')) return;
-      // Utility buttons and the mascot handle their own keys.
+      // Utility buttons handle their own keys.
       if (document.activeElement?.closest('[data-own-keys]')) return;
       const focusIdx = actions.current.findIndex((b) => b === document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -105,10 +132,14 @@ export function Menu({ best, runs, dailyNumber, daily, muted, stats, settings, o
       </header>
       <div className="arcade-stage">
         <h1 className="sr-only">Domino</h1>
-        <Poster/>
+        <Brand>
+          {scene && !lab && <Suspense fallback={null}>
+            <HomeScene className="home-dominoes" paused={setup} ambient/>
+          </Suspense>}
+        </Brand>
         <nav aria-label="Main menu" className="arcade-keys">
-          <h2>Your answer sets<br/><em>the next question.</em></h2>
-          <p>Beat the clock. Rarer answers score more.</p>
+          <h2>Every answer<br/>tips over<br/><em>the next question.</em></h2>
+          <p>Beat the clock. Go obscure. It pays more.</p>
           <ul>{items.map((item,i) => (
             <li key={item.key}>
               <button

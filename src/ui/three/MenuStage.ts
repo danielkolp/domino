@@ -97,17 +97,26 @@ export class MenuStage {
   /** Jello's own show until someone touches it: wait, push the first tile, let the run fall and settle, stand back up. */
   private show: { phase: 'wait' | 'fall' | 'rewind'; t: number } = { phase: 'wait', t: 0 };
 
-  static create(host: HTMLElement, reduced: boolean) {
+  static create(host: HTMLElement, reduced: boolean, ambient = false) {
     const r = makeRenderer();
-    return r ? new MenuStage(host, r, reduced) : null;
+    if (!r) return null;
+    try {
+      return new MenuStage(host, r, reduced, ambient);
+    } catch {
+      r.domElement.remove();
+      r.dispose();
+      return null;
+    }
   }
 
   private constructor(
     private host: HTMLElement,
     renderer: THREE.WebGLRenderer,
     private reduced: boolean,
+    private ambient: boolean,
   ) {
     this.renderer = renderer;
+    if (ambient) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     host.appendChild(renderer.domElement);
     this.fall = topple(this.n, SPACING, TILE.d, TILE.h);
     this.cycle = this.cycleLength();
@@ -117,7 +126,8 @@ export class MenuStage {
     key.position.set(-2.5, 10, 3.5);
     key.target.position.set(6, 0, 0);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const shadowSize = ambient ? 1024 : 2048;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
     key.shadow.radius = 6;
     key.shadow.bias = -0.0005;
     Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 30 });
@@ -772,7 +782,9 @@ export class MenuStage {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private needsDraw = true;
   private resize() {
+    this.needsDraw = true;
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (!w || !h) return;
@@ -813,7 +825,7 @@ export class MenuStage {
   private frame = (ms: number) => {
     this.raf = requestAnimationFrame(this.frame);
     // The menu is ambient: 30 fps is plenty, and halves the cost on phones.
-    if (this.slow && ms - this.lastDraw < 30) return;
+    if ((this.slow || this.ambient) && ms - this.lastDraw < 30) return;
     this.lastDraw = ms;
     if (!this.t0) this.t0 = ms;
     if (ms - this.t0 >= this.cycle * 1000) {
@@ -826,6 +838,7 @@ export class MenuStage {
     const { first, rest } = this.fall;
     const end = STAND + this.n * this.step + this.step * 1.5;
     if (t < STAND) {
+      if (this.ambient && this.angles.every(a => a === 0) && !this.needsDraw) return;
       this.angles.fill(0, 0, this.n);
     } else if (t < end + HOLD) {
       cascadeAngles(t - STAND, this.n, this.step, first, rest, this.angles);
@@ -838,6 +851,7 @@ export class MenuStage {
     const dt = this.lastFrame ? Math.min(1 / 20, (ms - this.lastFrame) / 1000) : 0;
     this.lastFrame = ms;
     this.cascadeGlass(t, end, dt);
+    this.needsDraw = false;
     this.draw();
   };
 
