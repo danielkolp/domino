@@ -7,10 +7,7 @@ import { jelloColor, jelloGlow, skin, type FaceMaps, type Look } from './menu-lo
 import { bindSkin, JELLY, JellyWorld, skin as skinJelly, type Pose } from './jelly';
 import { SHARD_GRAVITY, Shards } from './shatter';
 
-// Blanks and low numbers up front, like a set fresh out of the box.
-const FACES: Array<[number, number]> = [
-  [1, 0], [1, 1], [2, 1], [1, 3], [4, 3], [3, 5], [6, 2], [5, 6], [2, 4], [6, 6], [0, 3], [5, 5],
-];
+import { SHOW_FACES as FACES } from './faces';
 
 const SPACING = 1.1;
 const IVORY = '#f6f6f4';

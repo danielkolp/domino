@@ -1,52 +1,56 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { Pips } from './DominoTile';
+import { SHOW_FACES } from '../three/faces';
 
-/** An edge-lit domino falling through the same succession as the game.
- *  Geometry only: no image, JS animation or WebGL. */
+/** The home scene is drawn before the heavier renderer is ready. It keeps the
+ *  same twelve faces, diagonal camera angle, and cascade without a GPU. */
 export function Brand({ children }: { children?: ReactNode }) {
   return (
     <figure className="domino-brand" aria-hidden="true">
       <svg className="brand-emblem" viewBox="0 16 560 416" fill="none">
         <defs>
           <linearGradient id="brand-face" x1="0" x2="1" y1="0" y2="1">
-            <stop stopColor="#405635"/>
-            <stop offset=".58" stopColor="#223423"/>
-            <stop offset="1" stopColor="#131e17"/>
+            <stop stopColor="#fffef7"/>
+            <stop offset=".52" stopColor="#dfded4"/>
+            <stop offset="1" stopColor="#bbbdb2"/>
           </linearGradient>
           <linearGradient id="brand-edge" x1="0" x2="1" y1="0" y2="1">
-            <stop stopColor="#eefcb9"/>
-            <stop offset=".47" stopColor="#a5cc77"/>
-            <stop offset="1" stopColor="#527255"/>
+            <stop stopColor="#eeeee4"/>
+            <stop offset="1" stopColor="#898e82"/>
           </linearGradient>
           <radialGradient id="brand-halo">
-            <stop stopColor="#9fcb6854"/>
+            <stop stopColor="#9fcb6845"/>
             <stop offset="1" stopColor="#9fcb6800"/>
           </radialGradient>
           <radialGradient id="brand-shadow">
-            <stop stopColor="#000" stopOpacity=".85"/>
+            <stop stopColor="#000" stopOpacity=".8"/>
             <stop offset="1" stopColor="#000" stopOpacity="0"/>
           </radialGradient>
         </defs>
         <ellipse cx="282" cy="201" rx="235" ry="178" fill="url(#brand-halo)"/>
-        <ellipse cx="283" cy="310" rx="141" ry="23" fill="url(#brand-shadow)"/>
-        <g className="brand-study">
-        <g transform="translate(284 312)">
-          <g className="brand-tile">
-            <g transform="rotate(17) skewY(-13)">
-              <rect x="-45" y="-208" width="109" height="207" rx="10" fill="#172118" stroke="#698159"/>
-              <rect x="-55" y="-204" width="109" height="207" rx="10" fill="url(#brand-face)" stroke="url(#brand-edge)" strokeWidth="2"/>
-              <rect x="-50" y="-199" width="99" height="197" rx="7" stroke="#d9fcc226"/>
-              <path d="M-46-100H45" stroke="#b0cd93b0" strokeWidth="1.6"/>
-              <g fill="#142219" stroke="#b4dca1">
-                <circle cx="-28" cy="-176" r="9"/>
-                <circle cx="27" cy="-126" r="9"/>
-                <circle cy="-74" r="9"/>
-                <circle cx="-28" cy="-24" r="9"/>
-                <circle cx="27" cy="-24" r="9"/>
+        <g className="brand-cascade">
+          <ellipse cx="280" cy="280" rx="146" ry="34" transform="rotate(-17 280 280)" fill="url(#brand-shadow)"/>
+          {[...SHOW_FACES].reverse().map(([top, bottom], back) => {
+            const step = SHOW_FACES.length - 1 - back;
+            // Draw back to front. Tile geometry is in local coordinates with
+            // its origin at the hinge, so each one tips around its own base.
+            return <g key={step} transform={`translate(${162 + step * 20.3} ${313 - step * 6.5})`}>
+              <g className="brand-hinge" style={{
+                '--fall-delay': `${step * .11}s`,
+                '--fall-angle': step === 11 ? '72deg' : '49deg',
+                '--rest-squash': step === 11 ? .62 : .87,
+              } as CSSProperties}>
+                <path d="M-18-57q0-2.5 2.1-3.1l5-2.4q1.5-.7 3 .1L4-57.7q3 .9 3 4.6V-5.5q0 2.7-2.5 4.4L-.8 2.3l-15-5.1Z" fill="url(#brand-edge)"/>
+                <g transform="skewY(19)">
+                  <rect x="-18" y="-53" width="19" height="56" rx="2.5" fill="url(#brand-face)" stroke="#f2f0e7" strokeWidth=".5"/>
+                  <path d="M-17-25.4H0" stroke="#62685c" strokeWidth=".7"/>
+                  <circle cx="-8.5" cy="-25.4" r=".8" fill="#e4e3da"/>
+                  <g transform="translate(-17 -48)" color="#292d26"><Pips count={top} size={17}/></g>
+                  <g transform="translate(-17 -20.5)" color="#292d26"><Pips count={bottom} size={17}/></g>
+                </g>
               </g>
-              <path d="M-54-196Q-54-204-47-204H44" stroke="#e9ffb8" strokeOpacity=".88" strokeLinecap="round"/>
-            </g>
-          </g>
-        </g>
+            </g>;
+          })}
         </g>
         <text className="brand-wordmark" x="280" y="413" textAnchor="middle" fill="currentColor">domino</text>
       </svg>
